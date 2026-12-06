@@ -17,12 +17,12 @@ Diese Datei ist der Wiedereinstieg, falls die Arbeit unterbrochen wird (z. B. Us
 | B Datenblätter | fertig, gemergt. 30/30 Mutationen erkannt; Fix EZE-Muster (Unterstrich) |
 | C Portal | Gerüst fertig, gemergt. 19/19 Mutationen erkannt. **Selektoren fehlen** (Martins Portal-Login funktioniert nicht) → Probelauf überspringt mit Warnung |
 | Zusammengeführt | `feature/duisburg-netzanmeldung`, 1361 Tests grün, 0 Warnungen. Smoke-Test lokal: Host startet (Development, ValidateOnBuild), `/health` 200, Migration `product_datasheet_values` angelegt, Admin ohne Key 401 |
-| Review (opus) | läuft |
+| Review (opus) | 5 wichtige + 6 kleine Befunde; alle behoben außer Nr. 6 (Screenshot nicht in Alarm-Mail, bewusst). `7e6614c`, 1387 grün, 12/12 Fix-Mutationen erkannt |
 | A6 instance.json | **blockiert:** Token stand unter `HubSpot:ApiKey` (kein `pat-`-Format, 401), `HubSpot:AccessToken` leer. Martin legt Private App an und trägt `pat-…` unter `HubSpot:AccessToken` ein. Danach: `GET /crm/v3/pipelines/deals` und `GET /crm/v3/properties/deals` (nur eigene Properties) per PowerShell lesen, Zuordnung vorschlagen, nach Bestätigung eintragen |
 
 ## Nächste Schritte
-1. Review-Befunde beheben → Tests grün → ggf. Mutationsprüfung für neu getestetes Verhalten → Commit „Review-Befunde behoben“.
-2. `docs/context/05-status-offene-fragen.md` auf Stand 06.12. bringen.
+1. ~~Review-Befunde beheben~~ erledigt.
+2. ~~Status-Doku 06.12.~~ erledigt.
 3. Push + ein PR auf `main` (PR-Text: Was, Änderungen A/B/C, Tests/Mutationen, Review, Konfiguration, offene Punkte).
 4. To-do-Liste für Martin (Konfiguration, HubSpot, Michael).
 5. A6 nach Token.
