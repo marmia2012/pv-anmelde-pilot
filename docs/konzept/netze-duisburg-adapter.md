@@ -1,8 +1,8 @@
 # Netze-Duisburg-Adapter: Unterlagen erzeugen
 
-Stand: 06.11.2026 · intern. Code: `src/Netzbetreiber/PvAutopilot.Netzbetreiber.NetzeDuisburg/`. Plan: [docs/plans/2026-11-06-netze-duisburg-formulare.md](../plans/2026-11-06-netze-duisburg-formulare.md).
+Stand: 06.12.2026 · intern. Code: `src/Netzbetreiber/PvAutopilot.Netzbetreiber.NetzeDuisburg/`. Plan: [docs/plans/2026-11-06-netze-duisburg-formulare.md](../plans/2026-11-06-netze-duisburg-formulare.md).
 
-Der Adapter füllt die Formulare von Netze Duisburg aus der NAB-Datenkarte und stellt das Antragspaket zusammen. Der Versand ist davon getrennt (`Channels/`); Kanal laut Beschluss 09.11.2026: **Portal** (Default von `Netzbetreiber:NetzeDuisburg:Channel`, der Mail-Kanal bleibt als Code).
+Der Adapter füllt die Formulare von Netze Duisburg aus der NAB-Datenkarte und stellt das Antragspaket zusammen. Der Versand ist davon getrennt. Kanal laut Beschluss 09.11.2026: **Portal** (Default von `Netzbetreiber:NetzeDuisburg:Channel`) in `Channels/Portal/` (Gerüst ohne aufgenommene Klickstrecke), siehe [Versand über das Portal](#versand-über-das-portal). Der Mail-Kanal (`Channels/Channels.cs`, Platzhalter) bleibt als Code.
 
 ## Bausteine
 
@@ -185,6 +185,41 @@ Hinweis: Die Feldschrift (`/DA`) einiger Felder im Zählerantrag verweist auf ei
 - Fehlende oder falsche Werte werden **in der Datenkarte** nachgetragen (HubSpot bzw. Reonic), nicht im PDF. Die Felder bleiben zwar editierbar, aber jedes erneute Erzeugen (Retry, Wechsel DryRun → Review, Neueinreichung) baut die Formulare aus der Datenkarte neu und überschreibt Änderungen im PDF.
 - Damit ein neu erzeugtes Formular dem archivierten gleicht, ist das E.1-Datum stabil: Eintritt der aktuellen Revision in `NetzbetreiberResolved` (ein Resume nach Blockade zählt nicht), ohne solchen Übergang der Anlagezeitpunkt des Vorgangs. Die anderen Formulare enthalten kein Erzeugungsdatum (E.8: Inbetriebnahmedatum des Vorgangs).
 
+## Versand über das Portal
+
+Code: `Channels/Portal/`. Umfang: nur die **Netzanmeldung**; die Fertigmeldung (E.8) im Portal ist ein eigenes Feature (Probelauf: Warnung und übersprungen; Versand: `SubmissionNotSentException`).
+
+| Datei | Aufgabe |
+|---|---|
+| `NetzeDuisburgPortalChannel.cs` | `ISubmissionChannel`: `RehearseAsync` (DryRun-Probelauf) und `SendAsync` (Review/Live) → `NetzeDuisburgPortalFlow` |
+| `NetzeDuisburgPortalFlow.cs` | Ablauf ohne Browser-Details, mit einer Fake-Sitzung testbar |
+| `NetzeDuisburgPortalSession.cs` | Schnittstelle `INetzeDuisburgPortalSession` (Login, Antrag anlegen, Seiten füllen, Upload, Entwurf, Absenden, Screenshot), Basis `NetzeDuisburgPortalSession` mit der Absenden-Sperre, `INetzeDuisburgPortalSessionFactory` |
+| `PlaywrightNetzeDuisburgPortalSession.cs` | Playwright-Implementierung (headless Chromium je Lauf, `de-DE`) |
+| `NetzeDuisburgSelectors.cs` | **alle** Selektoren zentral, `IsComplete` |
+
+**Ablauf**
+
+- Probelauf (DryRun): Login → Antrag anlegen → Seiten aus der Datenkarte füllen → Upload (erzeugte Formulare aus dem Paket, Anhänge der Datenkarte über `IDocumentContentResolver`) → Entwurf speichern, falls das Portal das kann. Rückgabe: Entwurfsnummer (nur im Log). Jeder Fehler → `AutomationException` (technisch: Retry, dann blockiert), Ledger bleibt `DryRun`. Doppelte Entwürfe bei wiederholten DryRuns sind akzeptiert (Beschluss 06.12.).
+- Versand (Review nach Freigabe, Live): dieselbe Strecke ohne Entwurf, dann Absenden; Vorgangsnummer → `ExternalReference`. Fehler **vor** dem Absenden-Klick (inkl. Sitzung öffnen, Abbruch, Absenden-Schaltfläche nicht gefunden) → `SubmissionNotSentException` (gefahrlos wiederholbar). Fehler **beim oder nach** dem Klick (z. B. keine Vorgangsnummer) → `AutomationException`; der Ledger bleibt auf `Sending` und meldet den Versand als „unklar“ (manuelle Prüfung). Das Schließen des Browsers nach dem Absenden kann den Versand nicht mehr „unklar“ machen (Fehler dort nur Warnung).
+- Die Datenkarte reist im `ApplicationPackage` mit (`DataCard`, als personenbezogen markiert; Paket nie loggen).
+
+**Absenden-Sperre (doppelt)**
+
+1. Nur `NetzeDuisburgPortalFlow.SendAsync` ruft den Absenden-Schritt auf; der Probelauf kennt ihn nicht.
+2. `NetzeDuisburgPortalSession.SubmitAsync` wirft `InvalidOperationException`, solange `SubmitAllowed` nicht gesetzt ist. `AllowSubmit()` ruft nur `SendAsync` auf, direkt vor dem Klick.
+
+**TEMPORÄR: Klickstrecke noch nicht aufgenommen.** Bis Martins `playwright codegen`-Skript übernommen ist, sind alle Selektoren leer (`// aus codegen-Skript`) und `NetzeDuisburgSelectors.IsComplete == false`. Solange gilt:
+- `RehearseAsync` loggt die Warnung „Portal-Probelauf übersprungen: Klickstrecke noch nicht aufgenommen“ und gibt `null` zurück – DryRun-Demos auf Staging laufen weiter.
+- `SendAsync` wirft `SubmissionNotSentException` (nichts versendet, Ledger `Failed`).
+- `PortalUser`/`PortalPassword` sind nicht Pflicht. Sobald die Selektoren vollständig sind und `Channel=Portal` gilt, bricht der Start ohne Zugangsdaten ab.
+- `FillPagesAsync` der Playwright-Sitzung wirft `NotImplementedException`, bis die Feldzuordnung umgesetzt ist.
+
+**Screenshots** nach dem Ausfüllen, nach dem Upload, nach Entwurf/Absenden und bei Fehlern, nur wenn `Netzbetreiber:NetzeDuisburg:ScreenshotDirectory` gesetzt ist (Volume). Sie enthalten Kundendaten: nie ins Log, nie in Fehlermeldungen; dort steht nur die Screenshot-ID (Zeit, Einreichungsschlüssel, Schritt). Sie gehen derzeit auch nicht als Anhang in die Alarm-Mail.
+
+**Feldzuordnung Portal ← Datenkarte:** folgt aus dem codegen-Skript (je Portalseite Feld → Datenkarten-Feld), wird hier ergänzt.
+
+**Zugangsdaten:** `Netzbetreiber__NetzeDuisburg__PortalUser` / `__PortalPassword` (nur ENV), siehe [konfiguration.md](../konfiguration.md#netzbetreiber-netzbetreibercode).
+
 ## Offen
 
 - Datenblattwerte sind umgesetzt ([datenblatt-werte.md](datenblatt-werte.md)); offen bleibt die Prüfung der KI-Werte an echten Datenblättern.
@@ -201,4 +236,4 @@ Hinweis: Die Feldschrift (`/DA`) einiger Felder im Zählerantrag verweist auf ei
   - Wallbox > 4,2 kW Ladeleistung → Mantelbogen (separater Zähler, MK 2, Fachplaner Michael, Unterschrift) – noch nicht umgesetzt.
   - E.2 „Inselbetrieb vorgesehen = ja“ (Dataflow) auch bei Anlagen ohne Speicher bzw. Notstrom?
   - E.8 „Drosselung auf 70 % im Umrichter“ vs. E.3 dauerhafte Begrenzung auf 60 %.
-- Portal-Klickstrecke (Beschluss 09.11.: immer Portal), Lageplan-Adapter.
+- Portal (Beschluss 09.11.: immer Portal): Klickstrecke und Feldzuordnung aus dem codegen-Skript; Inbetriebnahme/Fertigmeldung über das Portal; Aufräumen alter Screenshots; Lageplan-Adapter.

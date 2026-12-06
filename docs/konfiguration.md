@@ -66,7 +66,7 @@ Spalte **Start**: ✗ = Host startet ohne gültigen Wert nicht.
 
 | Schlüssel | Wo | Default | Wirkung | Start |
 |---|---|---|---|---|
-| `Submission__Mode` | ENV / APP | `DryRun` | `DryRun`: Unterlagen werden erzeugt und abgelegt, **nichts versendet**. `Review`: vor jedem Versand ist eine Freigabe in HubSpot nötig (Trigger `ReviewApproved`). `Live`: vollautomatischer Versand | |
+| `Submission__Mode` | ENV / APP | `DryRun` | `DryRun`: Unterlagen werden erzeugt und abgelegt, **nichts versendet**; der Versandkanal läuft als Probelauf mit (Portal Netze Duisburg: ausfüllen bis vor „Absenden“, ggf. Entwurf; Entscheidung Martin 06.12., siehe [prozesssteuerung.md](konzept/prozesssteuerung.md)). `Review`: vor jedem Versand ist eine Freigabe in HubSpot nötig (Trigger `ReviewApproved`). `Live`: vollautomatischer Versand | |
 | `Submission__ContinueAfterDryRun` | APP (Staging) / ENV | `false` (Staging: `true`) | Nur Demo: nach einem DryRun weiterlaufen, als wäre versendet worden. Nur mit `Mode=DryRun` und nie in `Production` erlaubt. Wer Staging auf `Review`/`Live` stellt, muss hier `false` setzen | ✗ |
 
 ### Admin-Endpunkte
@@ -188,6 +188,9 @@ Je Netzbetreiber-Adapter ein Unterabschnitt.
 | `Netzbetreiber:NetzeDuisburg:Channel` | INST | `Portal` | Antragsweg: `Portal` oder `Mail`. Beschluss 09.11.2026: immer Portal; `Mail` bleibt als Code. Unterlagen sind identisch, nur der Versandkanal wechselt |
 | `Netzbetreiber:NetzeDuisburg:MailRecipient` | INST | leer | Empfängeradresse beim Kanal `Mail` |
 | `Netzbetreiber__NetzeDuisburg__PortalUrl` | APP | Login-URL des SAP-Portals | Einstieg beim Kanal `Portal` |
+| `Netzbetreiber__NetzeDuisburg__PortalUser` | ENV (Secret) | leer | Benutzer des Installateur-Zugangs im Portal Netze Duisburg. **Startvalidierung (✗):** Pflicht, sobald `Channel=Portal` **und** die Klickstrecke aufgenommen ist (`NetzeDuisburgSelectors.IsComplete`). TEMPORÄR, solange die Selektoren fehlen: nicht Pflicht, der Kanal meldet sich nicht an |
+| `Netzbetreiber__NetzeDuisburg__PortalPassword` | ENV (Secret) | leer | Passwort dazu; gleiche Startvalidierung wie `PortalUser`. Nie loggen, nie in `instance.json` |
+| `Netzbetreiber__NetzeDuisburg__ScreenshotDirectory` | ENV | leer | Verzeichnis auf dem Railway-Volume (z. B. `/data/screenshots/netze-duisburg`) für Screenshots der Portal-Klickstrecke (nach dem Ausfüllen, nach dem Upload, Entwurf/Absenden, bei Fehlern). Dateiname `{UTC-Zeit}-{Vorgang}_{Einreichungsart}[_r{Revision}]-{Schritt}.png`. Screenshots enthalten Kundendaten: nur auf dem Volume, im Log nur die Screenshot-ID. Leer = keine Screenshots. Aufräumen ist noch nicht umgesetzt |
 | `Netzbetreiber:NetzeDuisburg:RequiredAttachments` | INST | `EvuVollmacht`, `Schaltplan` | Pflichtanhänge der Netzanmeldung (Werte von `DocumentKind`, z. B. `Lageplan`, `Datenblatt`, `Einheitenzertifikat`, `NaSchutzZertifikat`, `NaSchutzPruefbericht`). Fehlt einer in der Datenkarte → fachliche Prüfung schlägt fehl (HubSpot-Task). Alle übrigen Anhänge der Netzanmeldung sind optional: fehlen sie, nur Warnung im Log (`Optionaler Anhang fehlt`). Eine gesetzte Liste **ersetzt** den Default komplett, z. B. `"RequiredAttachments": ["EvuVollmacht", "Schaltplan", "Lageplan"]` bzw. ENV `Netzbetreiber__NetzeDuisburg__RequiredAttachments__0=EvuVollmacht` |
 
 Die Formularvorlagen (E.1, E.2, E.3, E.8, Zählerantrag) sind im Duisburg-Adapter eingebettet und nicht konfigurierbar; Feld-Mapping in [konzept/netze-duisburg-adapter.md](konzept/netze-duisburg-adapter.md).
