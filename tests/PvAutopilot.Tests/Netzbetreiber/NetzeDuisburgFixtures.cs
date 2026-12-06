@@ -59,9 +59,26 @@ internal static class NetzeDuisburgFixtures
         NetzeDuisburgOptions? options = null,
         ILogger<NetzeDuisburgFormGenerator>? formLogger = null,
         ILogger<NetzeDuisburgAdapter>? adapterLogger = null) =>
-        new(Options.Create(options ?? new NetzeDuisburgOptions()), new NetzeDuisburgMailChannel(), new NetzeDuisburgPortalChannel(),
+        new(Options.Create(options ?? new NetzeDuisburgOptions()), new NetzeDuisburgMailChannel(), PortalChannel(),
             Generator(formLogger),
             adapterLogger ?? NullLogger<NetzeDuisburgAdapter>.Instance);
+
+    /// <summary>Portal-Kanal ohne Browser: Sitzung und Dokumentabruf werfen, falls sie doch erreicht werden.</summary>
+    public static NetzeDuisburgPortalChannel PortalChannel() =>
+        new(new NetzeDuisburgPortalFlow(new NoPortalSessions(), new NoDocumentContent(), NullLogger<NetzeDuisburgPortalFlow>.Instance),
+            NullLogger<NetzeDuisburgPortalChannel>.Instance);
+
+    private sealed class NoPortalSessions : INetzeDuisburgPortalSessionFactory
+    {
+        public Task<INetzeDuisburgPortalSession> OpenAsync(string runId, CancellationToken ct) =>
+            throw new InvalidOperationException("Im Test wird kein Portal geöffnet.");
+    }
+
+    private sealed class NoDocumentContent : PvAutopilot.Core.Sources.IDocumentContentResolver
+    {
+        public Task<PvAutopilot.Core.Sources.DocumentContent> GetContentAsync(DocumentRef document, CancellationToken ct) =>
+            throw new InvalidOperationException("Im Test wird kein Dokument geladen.");
+    }
 
     public static AnmeldeProcess Process(NabDataCard? card, DateOnly? inbetriebnahme = null)
     {

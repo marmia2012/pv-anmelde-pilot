@@ -27,6 +27,18 @@ public sealed class NetzeDuisburgOptions
     public Uri PortalUrl { get; set; } =
         new("https://portal.netze-duisburg.de/sap/bc/ui5_ui5/sap/zumcui5_cg_m/index.html#/Logon");
 
+    /// <summary>Benutzer des Installateur-Zugangs im Portal. Secret – nur per Umgebungsvariable setzen.</summary>
+    public string PortalUser { get; set; } = string.Empty;
+
+    /// <summary>Passwort des Installateur-Zugangs im Portal. Secret – nur per Umgebungsvariable setzen.</summary>
+    public string PortalPassword { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Verzeichnis für Screenshots der Portal-Klickstrecke (Railway-Volume). Screenshots enthalten Kundendaten:
+    /// nur hier ablegen, nie loggen. Leer = keine Screenshots.
+    /// </summary>
+    public string ScreenshotDirectory { get; set; } = string.Empty;
+
     /// <summary>
     /// Pflichtanhänge der Netzanmeldung: fehlt einer, ist das ein fachliches Problem. Nicht gesetzt =
     /// <see cref="DefaultRequiredAttachments"/>. Bewusst ohne Default-Liste in der Property, weil der
@@ -120,7 +132,8 @@ public sealed class NetzeDuisburgAdapter(
         logger.LogInformation(
             "Paket vorbereitet: {Einreichungsart}, {Formulare} Formulare, {Anhaenge} Anhänge",
             kind, documents.Count, attachments.Count);
-        return Task.FromResult(new ApplicationPackage(process.Id, kind, Code, documents, attachments));
+        // Datenkarte mitgeben: Der Portal-Kanal füllt die Portalseiten daraus.
+        return Task.FromResult(new ApplicationPackage(process.Id, kind, Code, documents, attachments, DataCard: card));
     }
 
     private List<string> ValidateNetzanmeldung(NabDataCard card)

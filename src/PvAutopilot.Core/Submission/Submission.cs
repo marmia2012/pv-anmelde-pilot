@@ -39,13 +39,18 @@ public sealed record SubmissionKey(Guid ProcessId, SubmissionKind Kind, int Revi
     public override string ToString() => Value;
 }
 
+/// <param name="DataCard">
+/// Datenkarte, aus der das Paket erzeugt wurde. Gebraucht von Kanälen, die Formularseiten selbst ausfüllen
+/// (Portal Netze Duisburg). Enthält personenbezogene Daten – das Paket nie loggen oder destrukturieren.
+/// </param>
 public sealed record ApplicationPackage(
     Guid ProcessId,
     SubmissionKind Kind,
     string NetzbetreiberCode,
     IReadOnlyList<GeneratedDocument> Documents,
     IReadOnlyList<DocumentRef> Attachments,
-    int Revision = 0)
+    int Revision = 0,
+    [property: Logging.PersonalData] NabDataCard? DataCard = null)
 {
     public SubmissionKey Key => new(ProcessId, Kind, Revision);
 
