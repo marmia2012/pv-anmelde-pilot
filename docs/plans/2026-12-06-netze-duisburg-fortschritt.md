@@ -15,10 +15,11 @@ Diese Datei ist der Wiedereinstieg, falls die Arbeit unterbrochen wird (z. B. Us
 | Teil | Branch | Stand |
 |---|---|---|
 | Basis (Plan + Schnittstelle) | `feature/duisburg-netzanmeldung` | committet |
-| A Korrekturen | `feature/duisburg-a-fixes` | offen |
+| A Korrekturen | `feature/duisburg-a-fixes` | **fertig und in den Basis-Branch gemergt** (`9333266`): 1074 grün, Mutationsprüfung 14/14 erkannt |
 | B Datenblätter | `feature/duisburg-b-datasheets` | offen |
-| C Portal | `feature/duisburg-c-portal` | offen (Selektoren warten auf codegen-Skript von Martin) |
-| A6 instance.json | – | offen (Zuordnung braucht Bestätigung von Martin) |
+| C Portal | `feature/duisburg-c-portal` | Gerüst umgesetzt (`cea9c7c`, `489b677`, 1054 grün); Tests-Agent läuft. Selektoren blockiert (Portal-Login Martin geht nicht) → Probelauf überspringt mit Warnung. Merge erst nach B (braucht `IDocumentContentResolver`-Implementierung). Offen für Live: Inbetriebnahme über Portal nicht umgesetzt; Screenshots nur auf Volume, nicht in Alarm-Mail (PII) |
+| A6 instance.json | – | **blockiert:** Token stand unter `HubSpot:ApiKey` (kein `pat-`-Format, 401), `HubSpot:AccessToken` leer. Martin legt Private App an und trägt `pat-…` unter `HubSpot:AccessToken` ein. Danach Pipelines + eigene Deal-Properties lesen (Skript-Idee: PowerShell, Ausgabe nach %TEMP%audehs-structure), Zuordnung vorschlagen |
 
 ## Log
-- 06.12.: Plan freigegeben, Basis-Branch angelegt.
+- 06.12.: Plan freigegeben, Basis-Branch angelegt. Drei Entwicklungs-Agents (A sonnet, B sonnet, C opus) in den Worktrees `C:/projects/pv-wt-{a-fixes,b-datasheets,c-portal}` gestartet.
+- Danach je Teil: Test-Agent (sonnet) → Testlauf (haiku) → Mutationsprüfung (haiku) → zusammenführen in `feature/duisburg-netzanmeldung` → ein Review (opus) über den Gesamt-Diff → PR.
