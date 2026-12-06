@@ -17,10 +17,10 @@
 | Audit-Log | HubSpot (Notizen am Deal, gefiltert nach `HubSpot:AuditLevel`) + technisches Log (Serilog, vollständig) |
 | Ablage erzeugter Dokumente | HubSpot-Dateien (privat, `/pv-autopilot/<dealId>`) + Notiz mit Anhängen am Deal |
 | Postfach anschlussplanung@reinsolar.de | Exchange/M365 → Microsoft Graph |
-| KI | OpenAI-API über reinsolars Plattformzugang; eigene Usage-Limits, kein Training. Einsatz: Mails klassifizieren, Datenblätter auslesen, Antwortentwürfe (Mensch sendet) |
+| KI | OpenAI-API über reinsolars Plattformzugang; eigene Usage-Limits, kein Training. Einsatz: Mails klassifizieren, Datenblätter auslesen, Antwortentwürfe (Mensch sendet). **Datenblätter auslesen ist umgesetzt** (Dez. 2026): Responses API mit PDF-Eingabe und Structured Outputs, Modell konfigurierbar (`OpenAI:Model`), nur das Reonic-Katalog-Datenblatt, Ergebnis je Produkt und Datenblatt-Hash in Postgres gecacht und per Admin-Endpunkt korrigierbar. Konzept: `docs/konzept/datenblatt-werte.md` |
 | MaStR | Playwright im Webportal mit Kundenlogin aus HubSpot (kommt über ein Webformular auf der reinsolar-Website). SOAP-Webdienst scheidet aus (bräuchte Vollmacht für alle Kunden). Passwort wird nach der Registrierung **nicht** gelöscht, es bleibt am Deal: bewusste Abweichung vom Beschluss 26.10. (Termin 3) auf Martins Wunsch, Bestätigung durch Michael am 09.11. offen |
 | Lageplan | TIM-online bzw. WMS Geobasis NRW (ALKIS) – Schnittstelle noch zu prüfen |
-| Datenblätter | Vorerst SharePoint; später ggf. als Anhang am HubSpot-Artikel |
+| Datenblätter | Datenblatt je Produkt aus dem Reonic-Katalog (Werte per KI, s. o.); Zertifikate aus SharePoint (`{Wurzel}/{Hersteller}/{Modell}/`, Dateinamen-Muster in der Instanzkonfiguration, Adapter umgesetzt, Graph-App und Ordner stehen noch aus). Dokumentabruf über `IDocumentContentResolver` |
 | Auftragsübernahme Reonic → HubSpot | Nach der Unterschrift in Reonic (Webhook `residentialOffer_signed`, HMAC) überträgt ein eigener Job außerhalb der Anmelde-State-Machine die unterschriebene Variante an den Deal: alle Positionen als Artikel mit Bruttopreis, `Auftrag*`-Properties, Unterschriftsdatum, PDF. Deal nur über `integrations.hubspotDealId`; nie ersetzen oder löschen. Ersetzt die KI-Übertragung (Termin 4, 09.11.). Konzept: `docs/konzept/reonic-hubspot-auftrag.md` |
 | Fehler fachlich | HubSpot-Task |
 | Fehler technisch | 3–5 Retries, dann Mail an Martin (mit Screenshot), Status „blockiert“ am Deal |

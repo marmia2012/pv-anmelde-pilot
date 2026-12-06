@@ -74,6 +74,7 @@ Bewusst leer: Anlagenart Rückbau · Anmeldevordruck „Anmeldung zum Netzanschl
 | Energieart: Sonne | ja |
 | Erzeugungseinheiten: Hersteller / Typ / Anzahl baugleicher Einheiten | **erster** Wechselrichter: Hersteller / Modell / Anzahl |
 | EZA: Max. Wirkleistung (kW) | Summe WR-Leistung (`WechselrichterLeistungKw`) |
+| EZA: Max. Scheinleistung (kVA) | Summe `ScheinleistungKva` × Anzahl, **nur wenn für alle WR bekannt** (Katalog oder Datenblatt, [datenblatt-werte.md](datenblatt-werte.md)), sonst leer |
 | Netzeinspeisung | nur wenn alle WR dieselbe Phasenzahl aus dem Katalog haben: 1 → 1-phasig, 2 → 2-phasig, 3 → **Drehstrom** (dreiphasiger Umrichter; „3-phasig“ steht für drei einphasige Einheiten). Sonst leer |
 | Inselbetrieb vorgesehen? | ja (Dataflow) |
 | Motorischer Anlauf vorgesehen? | nein (Dataflow) |
@@ -93,7 +94,7 @@ Messkonzept-Zuordnung (neutraler Wert der Datenkarte → Netze-Duisburg-Katalog 
 | Sonstiges (siehe Bemerkung) | „Messkonzept: <Bemerkung>“ |
 | unbekannter Wert | „Messkonzept: <Wert>“ |
 
-Bewusst leer: Max. Scheinleistung (Datenblatt) · Energieart Wind/Wasser/Sonstige · BHKW-Felder · Blindleistungskompensation „vorhanden mit“, Stufen, kleinste Stufe, Verdrosselungsgrad.
+Bewusst leer: Energieart Wind/Wasser/Sonstige · BHKW-Felder · Blindleistungskompensation „vorhanden mit“, Stufen, kleinste Stufe, Verdrosselungsgrad.
 
 ## E.3 Datenblatt Speicher (nur mit Speicher)
 
@@ -102,7 +103,12 @@ Bewusst leer: Max. Scheinleistung (Datenblatt) · Energieart Wind/Wasser/Sonstig
 | Anlagenanschrift (3 Felder) | Betreiber-Name, Anlagenadresse |
 | Anlagenerrichter: Firma, Ort | `Errichter.Firma`, `Errichter.Ort` |
 | Speichersystem: Hersteller/Typ / Anzahl | `Speicher.Hersteller Speicher.Modell` / 1 (die Datenkarte kennt genau einen Speicher) |
-| AC-gekoppelt / DC-gekoppelt | `Speicher.Kopplung`, nur wenn bekannt |
+| AC-gekoppelt / DC-gekoppelt | `Speicher.Kopplung` (Katalog, sonst Datenblatt), nur wenn bekannt |
+| Anschluss: Nutzbare Speicherkapazität (kWh) | `Speicher.NutzbareKapazitaetKwh` (Datenblatt) |
+| Anschluss: Inselnetz bildendes System | angehakt bei `Speicher.Inselnetzfaehig = true` (Datenblatt) |
+| Anschluss: Wechselstrom / Drehstrom | Phasen des Speicher-Umrichters (Datenblatt): 1 → Wechselstrom, 3 → Drehstrom; sonst leer. Ersetzt die Dataflow-Regel „AC → Wechselstrom, DC → Drehstrom“ |
+| Umrichter: Hersteller/Typ, Anzahl | `UmrichterHersteller UmrichterTyp` (Datenblatt), Anzahl 1 nur wenn der Umrichter genannt ist |
+| Umrichter: Verschiebungsfaktor, Scheinleistung, Wirkleistung, Bemessungsstrom | `Speicher.Verschiebungsfaktor`, `ScheinleistungKva`, `WirkleistungKw`, `BemessungsstromA` (Datenblatt) |
 | Allpolige Trennung vom Netz bei Netzersatzbetrieb | ja (Dataflow) |
 | NA-Schutz nach VDE-AR-N 4105 vorhanden | ja (Dataflow) |
 | Anschlusskonzept: Nummer der Abbildung | 8 (Dataflow) |
@@ -114,7 +120,7 @@ Bewusst leer: Max. Scheinleistung (Datenblatt) · Energieart Wind/Wasser/Sonstig
 | dauerhaft auf % begrenzt / ja | 60 / ja (Dataflow) |
 | Nachweis Errichter: Ausweis-Nr / bei Netzbetreiber | `Errichter.Eintragungsnummer` / `Errichter.EingetragenBeiNetzbetreiber` |
 
-Bewusst leer: Errichter Straße/Telefon (Errichter-Konfiguration kommt mit dem HubSpot-Branch) · Inselnetz bildendes System (je Produkt, Datenblatt) · Wechselstrom L1/L2/L3 bzw. Drehstrom (Dataflow „AC → Wechselstrom, DC → Drehstrom“ braucht die Phasen des Speicher-Umrichters; nicht im Plan, offen) · nutzbare Speicherkapazität · Umrichter Hersteller/Typ, Anzahl, Verschiebungsfaktor, Scheinleistung, Wirkleistung, Bemessungsstrom (Datenblatt) · Primärenergieträger getrennt erfasst, Einspeisevergütungen korrekt erfasst (nicht im Dataflow) · Ferngesteuert ja · Bemerkungen · Unterschrift Errichter, Ort/Datum.
+Bewusst leer: Errichter Straße/Telefon (Errichter-Konfiguration kommt mit dem HubSpot-Branch) · Wechselstrom L1/L2/L3 (Außenleiter) · Datenblattfelder, die das Datenblatt nicht nennt · Primärenergieträger getrennt erfasst, Einspeisevergütungen korrekt erfasst (nicht im Dataflow) · Ferngesteuert ja · Bemerkungen · Unterschrift Errichter, Ort/Datum.
 
 ## E.8 Inbetriebsetzungsprotokoll
 
@@ -123,20 +129,21 @@ Bewusst leer: Errichter Straße/Telefon (Errichter-Konfiguration kommt mit dem H
 | Anlagenanschrift (3 Felder) | Betreiber-Name, Anlagenadresse |
 | Anlagenerrichter: Firma, Ort | `Errichter.Firma`, `Errichter.Ort` |
 | Max. Wirkleistung (kW) | Summe WR-Leistung, wie in E.2 (Übereinstimmung E.2/E.8) |
+| Max. Scheinleistung (kVA) | wie E.2 (nur wenn für alle WR bekannt) |
 | Modulleistung (kWp) | `GesamtleistungKwp` (Dataflow „installierte kWp“) |
 | Übereinstimmung von E.2 und E.3 mit Anlagenaufbau | ja |
 | Abrechnungsmessung: Vorinbetriebsetzung & Inbetriebsetzungsprüfung | ja |
 | Einheitenzertifikate vorhanden? | ja |
 | Zertifikat für Leistungsflussüberwachung am NAP | nein (Dataflow „Leistungsüberwachung = Nein“) |
 | Zertifikat für NA-Schutz vorhanden | ja |
+| Integrierter NA-Schutz: eingestellter Wert U> (V) | `WechselrichterPosition.UGroesserV` (Datenblatt), nur wenn alle WR denselben Wert haben |
 | Drosselung auf 70 % im Umrichter | ja (Dataflow „Drosselung = Ja“) |
 | Energieflussrichtungssensor – Funktionstest bestanden | ja |
 | Datum der Inbetriebsetzung | `AnmeldeProcess.Inbetriebnahmedatum` |
 
 Bewusst leer:
-- Max. Scheinleistung (Datenblatt bzw. „aus Anfrage“, kommt mit den Datenblattwerten).
 - Errichter Straße/Telefon (siehe E.3).
-- Integrierter NA-Schutz: Dataflow „ja“, das Formular fragt aber nur den eingestellten Wert U> ab (Datenblatt/Einstellung) → leer.
+- Integrierter NA-Schutz: Dataflow „ja“, das Formular fragt nur den eingestellten Wert U> ab; leer, wenn das Datenblatt ihn nicht nennt.
 - Zentraler NA-Schutz (Wert U>, Auslösetest, Ruhestromprinzip) – integrierter NA-Schutz.
 - Zertifizierte technische Steuerung 70 %, fernsteuerbare Leistungsreduzierung (E.3: ferngesteuert nein).
 - **Ab Abschnitt „Symmetrie“ (offen, Martin klärt):** Symmetriebedingung (dreiphasiger Umrichter, Aufteilung L1–L3 vorhanden/neu, Symmetrieeinrichtung), Blindleistungsverfahren (Q(U), cos φ(P), fester cos φ + Wert), TF-Sperren (gefordert ja/nein, eingebaut, Prüfprotokoll), PAV,E-Überwachung (Funktionstest, eingestellte Wirkleistung).
@@ -178,7 +185,7 @@ Hinweis: Die Feldschrift (`/DA`) einiger Felder im Zählerantrag verweist auf ei
 
 ## Offen
 
-- Datenblattwerte (Scheinleistung, Bemessungsstrom, nutzbare Kapazität, Verschiebungsfaktor, U>, AC/DC-Kopplung und Phasen des Speichers, Inselnetzfähigkeit) – Produktstamm/KI.
+- Datenblattwerte sind umgesetzt ([datenblatt-werte.md](datenblatt-werte.md)); offen bleibt die Prüfung der KI-Werte an echten Datenblättern.
 - Unterschrift (Bild von Michael) für E.1, E.3, E.8, Zählerantrag.
 - Errichter Straße/Telefon/E-Mail (E.3, E.8) – kommt mit der Errichter-Konfiguration.
 - **Kundenadresse in der Datenkarte** (nach dem Merge des HubSpot-Branchs): Anschlussnehmer, abweichender Betreiber, Anschlussnutzer und Grundstückseigentümer nutzen bis dahin die Anlagenadresse.
