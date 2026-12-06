@@ -75,6 +75,14 @@ Spalte **Start**: ✗ = Host startet ohne gültigen Wert nicht.
 |---|---|---|---|
 | `Admin__ApiKey` | ENV | leer | Erwarteter Wert im Header `X-Admin-Key` für alle `/admin/*`-Endpunkte. **Leer = Admin-Endpunkte gesperrt** (immer 401). Langen Zufallswert verwenden |
 
+Datenblattwerte (Produktdaten ohne Personenbezug, Konzept: [datenblatt-werte.md](konzept/datenblatt-werte.md)):
+
+| Endpunkt | Wirkung |
+|---|---|
+| `GET /admin/products/datasheet-values?hersteller=&modell=` | alle gespeicherten Werte (Filter optional): Id, Hersteller, Modell, Hash des Datenblatts, Herkunft `ki`/`manuell`, KI-Modell, Werte |
+| `PUT /admin/products/datasheet-values/{id}` | Werte korrigieren (Body: alle Felder der Werte, nicht angegebene = leer); setzt die Herkunft auf `manuell`. Manuelle Werte überschreibt die KI nie. 400 bei unplausiblen Werten (Phasen nicht 1–3, negative Werte, cos φ außerhalb 0–1) |
+| `DELETE /admin/products/datasheet-values/{id}` | Eintrag löschen; der nächste Vorgang liest das Datenblatt neu aus |
+
 ### HubSpot (`HubSpot`)
 
 | Schlüssel | Wo | Default | Wirkung | Start |
@@ -128,13 +136,48 @@ Errichter der Instanz für alle Vorgänge. Liefert der Deal einen eigenen Errich
 
 Einrichtung in Reonic: Webhook-URL `https://<host>/webhooks/reonic`, Event `residentialOffer_signed` (optional `residentialOffer_signatureWithdrawn`, wird nur geloggt), Secret = `Reonic__WebhookSecret`. Fest im Code: Webhook-Body höchstens 256 KB; ohne Secret oder Signatur-/Zeitstempel-Header 401, ohne den Body zu lesen. Download von `signedPdfUrl` über einen eigenen HttpClient ohne API-Key, nur https, höchstens 20 MB; Job-Retries 30 s/2/10/30 min, danach Alarm. Eine gemeldete, aber in Reonic nicht sichtbare Signatur zählt als technischer Fehler (Retry). Ein HubSpot-Deal wird vor dem ersten Write für die Signatur beansprucht (`order:<dealId>`); ein abgelehnter `PATCH` der `Auftrag*`-Properties (4xx außer 429) alarmiert einmal (`alert:order-patch:<signatur>`) und blockiert Artikel und PDF nicht.
 
-### SharePoint (`SharePoint`) – Adapter noch nicht umgesetzt
+### Microsoft Graph (`Graph`)
 
-| Schlüssel | Wo | Default | Wirkung |
-|---|---|---|---|
-| `SharePoint:SiteId` | INST | leer | Graph-Site-ID der Produktunterlagen |
-| `SharePoint:DriveId` | INST | leer | Graph-Drive-ID (Dokumentbibliothek) |
-| `SharePoint:ProductRootPath` | INST | leer | Wurzelordner, darunter `{Hersteller}/{Modell}/` |
+App-Registrierung mit Client-Credentials; dieselbe Registrierung nutzt später das Postfach (Graph-Mail). Token: `https://login.microsoftonline.com/<Tenant>/oauth2/v2.0/token`, Scope `https://graph.microsoft.com/.default`, im Speicher zwischengehalten.
+
+| Schlüssel | Wo | Default | Wirkung | Start |
+|---|---|---|---|---|
+| `Graph__TenantId` | ENV | leer | Verzeichnis-(Mandanten-)ID der App-Registrierung | |
+| `Graph__ClientId` | ENV | leer | Anwendungs-(Client-)ID | |
+| `Graph__ClientSecret` | ENV | leer | Client-Secret. Sind die drei Werte nicht gesetzt, schlägt jeder SharePoint-Abruf technisch fehl (Start-Log warnt, wenn SharePoint konfiguriert ist) | |
+
+### SharePoint (`SharePoint`)
+
+Produktunterlagen (Zertifikate) je Komponente; das Datenblatt kommt aus Reonic, nicht von hier. Ordner `{ProductRootPath}/{Hersteller}/{Modell}/`, Namen bereinigt (`/ \ : * ? " < > | # %` → `-`). Konzept: [datenblatt-werte.md](konzept/datenblatt-werte.md#sharepoint).
+
+| Schlüssel | Wo | Default | Wirkung | Start |
+|---|---|---|---|---|
+| `SharePoint:SiteId` | INST | leer | Graph-Site-ID der Produktunterlagen (zur Dokumentation; die Abrufe laufen über `DriveId`) | |
+| `SharePoint:DriveId` | INST | leer | Graph-Drive-ID (Dokumentbibliothek). **Leer = SharePoint nicht konfiguriert**: keine Produktunterlagen von dort, einmalige Warnung beim Start | |
+| `SharePoint:ProductRootPath` | INST | leer | Wurzelordner, darunter `{Hersteller}/{Modell}/` | |
+| `SharePoint:DocumentPatterns` | INST | Standardmuster für `Einheitenzertifikat`, `NaSchutzZertifikat`, `NaSchutzPruefbericht` (siehe `instance.json`) | Dokumentart (Name aus `DocumentKind`) → Liste regulärer Ausdrücke für den Dateinamen, Groß-/Kleinschreibung egal. Eine genannte Art ersetzt ihren Standard; eine Datei bekommt höchstens eine Art. Für `Datenblatt` gibt es **keinen** Standard (kommt aus Reonic, keine Doppelanhänge) | ✗ bei unbekannter Art oder ungültigem Ausdruck |
+
+Verhalten: Ordner fehlt → leere Liste und Warnung `Keine Produktunterlagen in SharePoint: <Hersteller> <Modell>`. Graph 401/403 → technischer Fehler mit Hinweis auf App-Registrierung und Sites-Leserecht; 429/5xx → Backoff 2/4/8/16 s, danach technischer Fehler (Retry der Prozesssteuerung). Das Bearer-Token geht nur an `graph.microsoft.com`.
+
+### OpenAI (`OpenAI`)
+
+Liest die technischen Werte aus dem Reonic-Datenblatt (Responses API, PDF als Datei-Eingabe, Structured Outputs). Konzept: [datenblatt-werte.md](konzept/datenblatt-werte.md).
+
+| Schlüssel | Wo | Default | Wirkung | Start |
+|---|---|---|---|---|
+| `OpenAI__ApiKey` | ENV | leer | API-Key aus dem Account des Kunden. **Leer = KI-Auslesen aus**: Datenblattfelder bleiben leer, einmalige Warnung beim Start | |
+| `OpenAI__Model` | ENV / INST | leer (kein Default im Code) | Modell der Responses API. **Pflicht, sobald ein Key gesetzt ist** | ✗ wenn Key gesetzt und Modell leer |
+| `OpenAI__TimeoutSeconds` | ENV / APP | `120` | Höchstdauer eines Aufrufs in Sekunden (1–600); Timeout = technischer Fehler (Retry) | ✗ außerhalb 1–600 |
+
+Fehler: 429/5xx/Timeout/401/403/404 → technischer Fehler (Retry der Prozesssteuerung, dann „blockiert“); 400 (Dokument abgelehnt), unvollständige oder nicht schemakonforme Antwort → leere Werte, Warnung, nichts wird gespeichert (nächster Lauf versucht es erneut). Antwort-Bodies werden nie geloggt; das Log nennt Produkt, Anzahl gefundener Werte und Tokens.
+
+### Dokumentabruf (`Documents`)
+
+Abruf der Dateien hinter einem Dokumentverweis (Reonic, SharePoint, HubSpot-Dateien) für das Auslesen der Datenblätter und später den Portal-Upload.
+
+| Schlüssel | Wo | Default | Wirkung | Start |
+|---|---|---|---|---|
+| `Documents__MaxBytes` | ENV / APP | `26214400` (25 MB) | größtes Dokument in Bytes. Ein größeres Dokument ist ein fachliches Problem; bei einem Datenblatt meldet die Datenkarte „Datenblatt zu groß für das automatische Auslesen“. Der Reonic-Download für das Auftrags-PDF behält sein festes Limit von 20 MB | ✗ wenn ≤ 0 |
 
 ### Netzbetreiber (`Netzbetreiber:<Code>`)
 
@@ -185,8 +228,8 @@ Stehen bereits auskommentiert in der `.env.example` und werden mit den jeweilige
 
 | Schlüssel | Zweck |
 |---|---|
-| `Graph__TenantId`, `Graph__ClientId`, `Graph__ClientSecret`, `Graph__Mailbox` | Microsoft Graph: SharePoint-Datenblätter, Postfach `anschlussplanung@` |
-| `OpenAI__ApiKey` | Mails klassifizieren, Datenblätter auslesen |
+| `Graph__Mailbox` | Postfach `anschlussplanung@` (Graph-Mail; nutzt `Graph__TenantId/ClientId/ClientSecret`, siehe oben) |
+| `OpenAI__ApiKey` (weitere Einsätze) | Mails klassifizieren, Antwortentwürfe; Datenblätter lesen ist umgesetzt (siehe oben) |
 | `Alerts__Recipient` | Empfänger der Alarm-Mails bei technischen Fehlern |
 
 ## 4. HubSpot-Trigger-Regeln (`HubSpot:TriggerRules`)

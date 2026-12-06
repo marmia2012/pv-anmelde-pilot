@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PvAutopilot.Core.DataCard;
+using PvAutopilot.Core.Datasheets;
 using PvAutopilot.Core.Notifications;
 using PvAutopilot.Core.Processes;
 using PvAutopilot.Core.Submission;
@@ -16,6 +17,7 @@ public sealed class AutopilotDbContext(DbContextOptions<AutopilotDbContext> opti
     public DbSet<SubmissionRecord> Submissions => Set<SubmissionRecord>();
     public DbSet<NetzbetreiberPlzEntry> NetzbetreiberPlz => Set<NetzbetreiberPlzEntry>();
     public DbSet<CrmWriteRecord> CrmWrites => Set<CrmWriteRecord>();
+    public DbSet<ProductDatasheetValues> DatasheetValues => Set<ProductDatasheetValues>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -30,6 +32,8 @@ public sealed class AutopilotDbContext(DbContextOptions<AutopilotDbContext> opti
             b.Property(w => w.Key).HasMaxLength(200);
             b.Property(w => w.ExternalId).HasMaxLength(64);
         });
+
+        ConfigureDatasheetValues(modelBuilder.Entity<ProductDatasheetValues>());
 
         modelBuilder.Entity<NetzbetreiberPlzEntry>(b =>
         {
@@ -85,6 +89,26 @@ public sealed class AutopilotDbContext(DbContextOptions<AutopilotDbContext> opti
             t.Property(x => x.Note).HasMaxLength(500);
         });
         b.Navigation(p => p.Transitions).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+
+    private static void ConfigureDatasheetValues(EntityTypeBuilder<ProductDatasheetValues> b)
+    {
+        b.ToTable("product_datasheet_values");
+        b.HasKey(e => e.Id);
+        b.Property(e => e.Hersteller).HasMaxLength(200);
+        b.Property(e => e.Modell).HasMaxLength(200);
+        b.Property(e => e.Produktart).HasConversion<string>().HasMaxLength(20);
+        // SHA-256 als Hex: 64 Zeichen.
+        b.Property(e => e.DatasheetHash).HasMaxLength(64);
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.AiModel).HasMaxLength(100);
+        b.Property(e => e.Values)
+            .HasColumnType("jsonb")
+            .HasConversion(
+                values => JsonSerializer.Serialize(values, DataCardJson),
+                json => JsonSerializer.Deserialize<DatasheetValues>(json, DataCardJson)!);
+        // Ein Eintrag je Produkt und Datenblattstand; parallele Läufe laufen in diesen Konflikt und lesen den Gewinner.
+        b.HasIndex(e => new { e.Hersteller, e.Modell, e.DatasheetHash }).IsUnique();
     }
 
     private static void ConfigureSubmission(EntityTypeBuilder<SubmissionRecord> b)

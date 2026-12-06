@@ -78,6 +78,10 @@ public sealed class HubSpotApiClient(HttpClient http)
     public Task<HubSpotFile?> GetFileAsync(string fileId, CancellationToken ct) =>
         GetOrNullAsync<HubSpotFile>($"files/v3/files/{Escape(fileId)}", ct);
 
+    /// <returns><c>null</c>, wenn die Datei nicht (mehr) existiert (404).</returns>
+    public Task<HubSpotSignedUrl?> GetFileSignedUrlAsync(string fileId, CancellationToken ct) =>
+        GetOrNullAsync<HubSpotSignedUrl>($"files/v3/files/{Escape(fileId)}/signed-url", ct);
+
     public async Task<IReadOnlyList<HubSpotPipeline>> GetPipelinesAsync(string objectType, CancellationToken ct) =>
         (await GetRequiredAsync<HubSpotPipelinesResponse>($"crm/v3/pipelines/{Escape(objectType)}", ct)).Results ?? [];
 

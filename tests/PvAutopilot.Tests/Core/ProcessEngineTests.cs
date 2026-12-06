@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using PvAutopilot.Core;
+using PvAutopilot.Core.Datasheets;
 using PvAutopilot.Core.Mastr;
 using PvAutopilot.Core.Netzbetreiber;
 using PvAutopilot.Core.Notifications;
@@ -189,6 +190,7 @@ public class ProcessEngineTests
         services.AddSingleton<ICrmProjectSource, FakeCrmSource>();
         services.AddSingleton<IPlanningDataSource, FakePlanningSource>();
         services.AddSingleton<IProductDocumentSource, NoProductDocuments>();
+        services.AddSingleton<IProductDatasheetStore, InMemoryDatasheetStore>();
         services.AddSingleton<INetzbetreiberResolver>(new FakeResolver());
         services.AddSingleton<INetzbetreiberAdapter, FakeAdapter>();
         services.AddSingleton<ISubmissionLedger, InMemoryLedger>();

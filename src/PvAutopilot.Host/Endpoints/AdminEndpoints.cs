@@ -20,6 +20,8 @@ public static class AdminEndpoints
     {
         var admin = app.MapGroup("/admin").AddEndpointFilter(RequireAdminKey);
 
+        admin.MapDatasheetValueEndpoints();
+
         admin.MapPut("/netzbetreiber-plz", async (HttpRequest request, NetzbetreiberPlzImporter importer, CancellationToken ct) =>
         {
             using var reader = new StreamReader(request.Body);

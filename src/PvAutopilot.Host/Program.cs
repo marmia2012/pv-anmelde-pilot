@@ -2,6 +2,7 @@ using Hangfire;
 using Hangfire.PostgreSql;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+using PvAutopilot.Ai.OpenAi;
 using PvAutopilot.Sources.HubSpot;
 using PvAutopilot.Registries.Mastr;
 using PvAutopilot.Netzbetreiber.NetzeDuisburg;
@@ -37,6 +38,7 @@ builder.Services
     .AddHubSpot(builder.Configuration)
     .AddReonic(builder.Configuration)
     .AddSharePoint(builder.Configuration)
+    .AddOpenAi(builder.Configuration)
     .AddNetzeDuisburg(builder.Configuration)
     .AddMastr(builder.Configuration);
 

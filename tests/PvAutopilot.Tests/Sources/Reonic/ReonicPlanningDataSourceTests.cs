@@ -44,7 +44,8 @@ public class ReonicPlanningDataSourceTests
         Assert.Equal(new ModulPosition("Hersteller A", "Modul 450", 450m, 20m), Assert.Single(data.Module));
         var wr = Assert.Single(data.Wechselrichter);
         Assert.Equal((8000m, 1m, 3), (wr.LeistungW, wr.Anzahl, wr.Phasen));
-        Assert.Equal(new Batteriespeicher("Hersteller C", "Speicher 2.56", 10.24m, null), data.Speicher);
+        Assert.Equal(new Batteriespeicher("Hersteller C", "Speicher 2.56", 10.24m, null), data.Speicher! with { Datenblatt = null });
+        Assert.Equal(DocumentKind.Datenblatt, data.Speicher.Datenblatt?.Kind);
         Assert.Equal(new Wallbox("Hersteller D", "Wallbox 11", 11m), data.Wallbox);
 
         var zaehler = Assert.Single(data.Zaehler);
