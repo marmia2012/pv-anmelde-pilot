@@ -240,6 +240,19 @@ public class SharePointOptionsTests
         Assert.Contains(eze.Patterns, r => r.IsMatch("EINHEITENZERTIFIKAT.pdf"));
     }
 
+    [Theory]
+    [InlineData("EZE_Hersteller.pdf", true)]
+    [InlineData("WR_EZE.pdf", true)]
+    [InlineData("WR-eze 2024.pdf", true)]
+    [InlineData("Breeze_Datenblatt.pdf", false)]
+    [InlineData("EZE2.pdf", false)]
+    public void EZE_abbreviation_matches_with_underscores_but_not_inside_words(string fileName, bool expected)
+    {
+        var eze = new SharePointOptions().CompilePatterns().Single(p => p.Kind == DocumentKind.Einheitenzertifikat);
+
+        Assert.Equal(expected, eze.Patterns.Any(r => r.IsMatch(fileName)));
+    }
+
     private static IOptions<SharePointOptions> Resolve(Dictionary<string, string?> config)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(config).Build();

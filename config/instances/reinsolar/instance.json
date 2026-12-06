@@ -165,7 +165,7 @@
     "ProductRootPath": "",
     "_commentDocumentPatterns": "Dokumentart → reguläre Ausdrücke für den Dateinamen (Groß-/Kleinschreibung egal). Hier stehen die Standardmuster; eine hier genannte Art ersetzt ihren Standard. Datenblatt bewusst ohne Muster: das Datenblatt kommt aus Reonic (keine Doppelanhänge).",
     "DocumentPatterns": {
-      "Einheitenzertifikat": [ "einheiten[-_ ]?zertifikat", "\\bEZE\\b" ],
+      "Einheitenzertifikat": [ "einheiten[-_ ]?zertifikat", "(?<![a-z0-9])EZE(?![a-z0-9])" ],
       "NaSchutzZertifikat": [ "na[-_ ]?schutz.*zertifikat", "zertifikat.*na[-_ ]?schutz" ],
       "NaSchutzPruefbericht": [ "na[-_ ]?schutz.*pr(ü|ue|u)fbericht", "pr(ü|ue|u)fbericht.*na[-_ ]?schutz" ]
     }

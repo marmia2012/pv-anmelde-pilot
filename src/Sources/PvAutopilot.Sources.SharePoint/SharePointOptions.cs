@@ -42,7 +42,7 @@ public sealed class SharePointOptions
 
     public static readonly IReadOnlyDictionary<DocumentKind, string[]> DefaultDocumentPatterns = new Dictionary<DocumentKind, string[]>
     {
-        [DocumentKind.Einheitenzertifikat] = [@"einheiten[-_ ]?zertifikat", @"\bEZE\b"],
+        [DocumentKind.Einheitenzertifikat] = [@"einheiten[-_ ]?zertifikat", @"(?<![a-z0-9])EZE(?![a-z0-9])"],
         [DocumentKind.NaSchutzZertifikat] = [@"na[-_ ]?schutz.*zertifikat", @"zertifikat.*na[-_ ]?schutz"],
         [DocumentKind.NaSchutzPruefbericht] = [@"na[-_ ]?schutz.*pr(ü|ue|u)fbericht", @"pr(ü|ue|u)fbericht.*na[-_ ]?schutz"],
     };
