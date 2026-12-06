@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using PvAutopilot.Core.Datasheets;
 using PvAutopilot.Core.Sources;
 
 namespace PvAutopilot.Core.DataCard;
@@ -13,7 +14,8 @@ public sealed class NabDataCardAggregator(
     ICrmProjectSource crm,
     IPlanningDataSource planning,
     IProductDocumentSource productDocuments,
-    IOptions<ErrichterOptions> errichterOptions)
+    IOptions<ErrichterOptions> errichterOptions,
+    DatasheetValueService? datasheets = null)
 {
     public async Task<DataCardAggregation> AggregateAsync(string crmProjectId, CancellationToken ct)
     {
@@ -53,6 +55,8 @@ public sealed class NabDataCardAggregator(
         foreach (var (hersteller, modell) in products)
             documents.AddRange(await productDocuments.GetProductDocumentsAsync(hersteller, modell, ct));
 
+        var (wechselrichter, speicher) = await ApplyDatasheetValuesAsync(plan.Wechselrichter, plan.Speicher, missing, ct);
+
         var card = new NabDataCard
         {
             Anlagenbetreiber = project.Anlagenbetreiber,
@@ -68,8 +72,8 @@ public sealed class NabDataCardAggregator(
             Kaskadenschaltung = plan.Kaskadenschaltung,
             Zaehler = plan.Zaehler,
             Module = plan.Module,
-            Wechselrichter = plan.Wechselrichter,
-            Speicher = plan.Speicher,
+            Wechselrichter = wechselrichter,
+            Speicher = speicher,
             Wallbox = plan.Wallbox,
             Messkonzept = plan.Messkonzept,
             MesskonzeptBemerkung = plan.MesskonzeptBemerkung,
@@ -77,5 +81,85 @@ public sealed class NabDataCardAggregator(
         };
 
         return new DataCardAggregation(card, missing);
+    }
+
+    /// <summary>
+    /// Ergänzt Wechselrichter und Speicher um die Datenblattwerte (Datenblatt aus dem Reonic-Katalog, Werte per Cache/KI).
+    /// Katalogwerte bleiben: <c>ScheinleistungKva</c>, <c>Phasen</c> und <c>Kopplung</c> werden nur gefüllt, wenn sie leer sind.
+    /// Ohne Datenblatt-Dienst oder ohne Datenblatt am Produkt bleibt alles unverändert.
+    /// </summary>
+    private async Task<(IReadOnlyList<WechselrichterPosition>, Batteriespeicher?)> ApplyDatasheetValuesAsync(
+        IReadOnlyList<WechselrichterPosition> wechselrichter, Batteriespeicher? speicher, List<string> missing, CancellationToken ct)
+    {
+        if (datasheets is null)
+            return (wechselrichter, speicher);
+
+        // Dasselbe Gerät (z. B. Hybridwechselrichter mit Speicher) nur einmal auslesen.
+        var lookups = new Dictionary<(string, string), DatasheetLookup>();
+        async Task<DatasheetLookup?> LookupAsync(ProductKind kind, string hersteller, string modell, DocumentRef? datasheet)
+        {
+            if (datasheet is not { Kind: DocumentKind.Datenblatt })
+                return null;
+            if (lookups.TryGetValue((hersteller, modell), out var known))
+                return known;
+            try
+            {
+                var lookup = await datasheets.GetAsync(kind, hersteller, modell, datasheet, ct);
+                lookups[(hersteller, modell)] = lookup;
+                return lookup;
+            }
+            catch (DocumentTooLargeException)
+            {
+                missing.Add($"Datenblatt zu groß für das automatische Auslesen: {hersteller} {modell}");
+                return null;
+            }
+        }
+
+        var result = new List<WechselrichterPosition>(wechselrichter.Count);
+        foreach (var w in wechselrichter)
+        {
+            var lookup = await LookupAsync(ProductKind.Wechselrichter, w.Hersteller, w.Modell, w.Datenblatt);
+            result.Add(lookup is null ? w : ApplyTo(w, lookup));
+        }
+
+        if (speicher is not null)
+        {
+            var lookup = await LookupAsync(ProductKind.Speicher, speicher.Hersteller, speicher.Modell, speicher.Datenblatt);
+            speicher = lookup is null ? speicher : ApplyTo(speicher, lookup);
+        }
+        return (result, speicher);
+    }
+
+    private static WechselrichterPosition ApplyTo(WechselrichterPosition w, DatasheetLookup lookup)
+    {
+        var v = lookup.Values;
+        return w with
+        {
+            ScheinleistungKva = w.ScheinleistungKva ?? v.ScheinleistungKva,
+            Phasen = w.Phasen ?? v.Phasen,
+            BemessungsstromA = v.BemessungsstromA,
+            Verschiebungsfaktor = v.Verschiebungsfaktor,
+            UGroesserV = v.UGroesserV,
+            WerteHerkunft = v.FoundCount > 0 ? lookup.Origin : null,
+        };
+    }
+
+    private static Batteriespeicher ApplyTo(Batteriespeicher s, DatasheetLookup lookup)
+    {
+        var v = lookup.Values;
+        return s with
+        {
+            Kopplung = s.Kopplung ?? v.Kopplung,
+            NutzbareKapazitaetKwh = v.NutzbareKapazitaetKwh,
+            Phasen = v.Phasen,
+            Inselnetzfaehig = v.Inselnetzfaehig,
+            UmrichterHersteller = v.UmrichterHersteller,
+            UmrichterTyp = v.UmrichterTyp,
+            ScheinleistungKva = v.ScheinleistungKva,
+            WirkleistungKw = v.WirkleistungKw,
+            BemessungsstromA = v.BemessungsstromA,
+            Verschiebungsfaktor = v.Verschiebungsfaktor,
+            WerteHerkunft = v.FoundCount > 0 ? lookup.Origin : null,
+        };
     }
 }

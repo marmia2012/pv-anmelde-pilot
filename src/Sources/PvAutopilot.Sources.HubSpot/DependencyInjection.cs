@@ -30,6 +30,9 @@ public static class DependencyInjection
 
         // Lesen
         services.AddScoped<VollmachtFinder>();
+        // Dokumentabruf: signierte Download-URLs mit eigenem Client ohne Bearer-Token.
+        services.AddHttpClient<HubSpotFileDownloader>(HubSpotFileDownloader.HttpClientName, http => http.Timeout = TimeSpan.FromMinutes(2));
+        services.AddScoped<IDocumentContentSource, HubSpotDocumentContentSource>();
         services.AddScoped<ICrmProjectSource, HubSpotCrmProjectSource>();
         services.AddScoped<HubSpotStructureReader>();
         services.AddScoped<IMastrCredentialStore, HubSpotMastrCredentialStore>();

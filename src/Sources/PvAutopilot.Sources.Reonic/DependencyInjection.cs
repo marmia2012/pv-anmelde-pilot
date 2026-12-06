@@ -42,6 +42,7 @@ public static class DependencyInjection
             http.MaxResponseContentBufferSize = ReonicFileDownloader.MaxBytes;
         });
         services.AddScoped<ISignedOrderSource, ReonicSignedOrderSource>();
+        services.AddScoped<IDocumentContentSource, ReonicDocumentContentSource>();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ReonicWebhookValidator>();

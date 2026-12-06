@@ -4,6 +4,9 @@
     <Project Path="src/PvAutopilot.Host/PvAutopilot.Host.csproj" />
     <Project Path="src/PvAutopilot.Infrastructure/PvAutopilot.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Ai/">
+    <Project Path="src/Ai/PvAutopilot.Ai.OpenAi/PvAutopilot.Ai.OpenAi.csproj" />
+  </Folder>
   <Folder Name="/src/Netzbetreiber/">
     <Project Path="src/Netzbetreiber/PvAutopilot.Netzbetreiber.NetzeDuisburg/PvAutopilot.Netzbetreiber.NetzeDuisburg.csproj" />
   </Folder>
