@@ -23,10 +23,10 @@ Diese Datei ist der Wiedereinstieg, falls die Arbeit unterbrochen wird (z. B. Us
 ## Nächste Schritte
 1. ~~Review-Befunde beheben~~ erledigt.
 2. ~~Status-Doku 06.12.~~ erledigt.
-3. Push + ein PR auf `main` (PR-Text: Was, Änderungen A/B/C, Tests/Mutationen, Review, Konfiguration, offene Punkte).
+3. ~~PR~~ erledigt: https://github.com/marmia2012/pv-anmelde-pilot/pull/4
 4. To-do-Liste für Martin (Konfiguration, HubSpot, Michael).
 5. A6 nach Token.
-6. Worktrees `C:/projects/pv-wt-*` nach dem PR entfernen (`git worktree remove`).
+6. ~~Worktrees entfernen~~ erledigt.
 
 ## Für PR und To-do-Liste gemerkt
 - Inbetriebnahme über das Portal nicht umgesetzt: mit Kanal Portal endet sie in Review/Live blockiert (vor Live bauen).
