@@ -4,7 +4,7 @@ namespace PvAutopilot.Sources.Reonic.Checklist;
 
 /// <summary>
 /// Interne Checkliste „Netzanmeldung“ mit angewendeten Verbesserungen (docs/konzept/reonic-checkliste.md, 4.1/4.3/4.7):
-/// Komponenten und Datenblätter kommen aus der Hauptvariante + Katalog, die Hauptzählernummer aus dem Projektfeld.
+/// Komponenten und Datenblätter kommen aus der unterschriebenen Variante + Katalog, die Hauptzählernummer aus dem Projektfeld.
 /// In der Checkliste bleiben nur die Vor-Ort-Angaben (Zeilen #2–33 und #67 des Konzepts).
 /// </summary>
 public static class NetzanmeldungChecklist

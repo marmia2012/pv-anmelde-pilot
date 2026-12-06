@@ -2,7 +2,7 @@
 
 Stand: 06.11.2026 · intern. Code: `src/Netzbetreiber/PvAutopilot.Netzbetreiber.NetzeDuisburg/`. Plan: [docs/plans/2026-11-06-netze-duisburg-formulare.md](../plans/2026-11-06-netze-duisburg-formulare.md).
 
-Der Adapter füllt die Formulare von Netze Duisburg aus der NAB-Datenkarte und stellt das Antragspaket zusammen. Der Versand (Mail oder Portal) ist davon getrennt: `Channels/Channels.cs`, noch Platzhalter.
+Der Adapter füllt die Formulare von Netze Duisburg aus der NAB-Datenkarte und stellt das Antragspaket zusammen. Der Versand ist davon getrennt (`Channels/`); Kanal laut Beschluss 09.11.2026: **Portal** (Default von `Netzbetreiber:NetzeDuisburg:Channel`, der Mail-Kanal bleibt als Code).
 
 ## Bausteine
 
@@ -33,7 +33,7 @@ Log: `Formular erzeugt: {Formular}, {GesetzteFelder} Felder gesetzt, {LeereFelde
 
 | Einreichung | Fachliches Problem (→ HubSpot-Task) |
 |---|---|
-| Netzanmeldung | max(kWp, WR-kW) ≥ 25 kW · keine Module · keine Wechselrichter · Hauptzählernummer fehlt · Pflichtanhang aus `RequiredAttachments` fehlt (Default EVU-Vollmacht, Übersichtsschaltplan) |
+| Netzanmeldung | Gesamtleistung ≥ 25 kWp (nur kWp, nicht die WR-Leistung; Beschluss 09.11.) · keine Module · keine Wechselrichter · Hauptzählernummer fehlt · Pflichtanhang aus `RequiredAttachments` fehlt (Default EVU-Vollmacht, Übersichtsschaltplan) |
 | Inbetriebnahme | Zählernummer fehlt bei Tausch, Ausbau, Kaskaden-Umbau · Zählerbauform fehlt bei Tausch, Neusetzung, Kaskaden-Umbau |
 
 Optionale Anhänge (alle übrigen der Netzanmeldung: Lageplan und Herstellerdokumente haben noch keinen Adapter) → nur Warnung im Log.
@@ -41,8 +41,8 @@ Das **Inbetriebnahmedatum** steht nicht in der Datenkarte, sondern am Vorgang. `
 
 ## Gemeinsame Werte
 
-- **Name** = Vorname + Nachname des Anlagenbetreibers · **Adresse** = Anlagenadresse (Straße + Hausnummer; PLZ + Ort).
-- Die Datenkarte kennt nur Anlagenbetreiber und Anlagenadresse. Anschlussnehmer/Eigentümer, abweichender Betreiber, Grundstückseigentümer und Anschlussnutzer bekommen deshalb vorerst dieselben Werte.
+- **Name** = Vorname + Nachname des Anlagenbetreibers (Eigentümer) · **Adresse** = Straße + Hausnummer; PLZ + Ort.
+- **Adressen (Entscheidung 06.12.2026):** Betreiberadresse (Kundenadresse, ohne Angabe Fallback Anlagenadresse) gilt für Anschlussnehmer/Eigentümer und Anlagenbetreiber (E.1). Die Anlagenadresse gilt für die Anlagenanschrift (alle Formulare), den Zählerstandort und den Anschlussnutzer (Zählerantrag). Der Name des Anschlussnutzers ist der Name des Anlagenbetreibers (Eigentümer).
 - Zahlen deutsch formatiert ohne Einheit (`0.##`, Einheit steht im Formular), Datum `dd.MM.yyyy`.
 - Keine Unterschrift in diesem Feature.
 
@@ -52,8 +52,8 @@ Das **Inbetriebnahmedatum** steht nicht in der Datenkarte, sondern am Vorgang. `
 |---|---|
 | Anlagenanschrift: Vorname, Name / Straße, Hausnummer / PLZ, Ort | Betreiber-Name, Anlagenadresse |
 | Anlagenanschrift: Telefon, E-Mail | Betreiber Telefon, E-Mail („Telefon, E-Mail“) |
-| Anschlussnehmer/Eigentümer: alle vier Felder | wie Anlagenanschrift |
-| Anlagenbetreiber: alle vier Felder | wie Anlagenanschrift |
+| Anschlussnehmer/Eigentümer: Name, Straße, PLZ/Ort, Kontakt | Betreiber-Name, **Betreiberadresse** (Fallback Anlagenadresse), Betreiber Telefon/E-Mail |
+| Anlagenbetreiber: Name, Straße, PLZ/Ort, Kontakt | wie Anschlussnehmer |
 | Anlagenerrichter: Firma / Ort / Eintragungsnummer bei Netzbetreiber | `Errichter.Firma` / `.Ort` / `.Eintragungsnummer` |
 | Anlagenart: Neuerrichtung bzw. Erweiterung | `Installationsart` |
 | Lageplan beigefügt | nur wenn Lageplan in der Datenkarte |
@@ -100,7 +100,7 @@ Bewusst leer: Max. Scheinleistung (Datenblatt) · Energieart Wind/Wasser/Sonstig
 | Feld | Quelle / Festwert |
 |---|---|
 | Anlagenanschrift (3 Felder) | Betreiber-Name, Anlagenadresse |
-| Anlagenerrichter: Firma, Ort | `Errichter.Firma`, `Errichter.Ort` |
+| Anlagenerrichter: Firma, Ort | `Errichter.Firma`, `Errichter.PlzOrt` (sonst `.Ort`) |
 | Speichersystem: Hersteller/Typ / Anzahl | `Speicher.Hersteller Speicher.Modell` / 1 (die Datenkarte kennt genau einen Speicher) |
 | AC-gekoppelt / DC-gekoppelt | `Speicher.Kopplung`, nur wenn bekannt |
 | Allpolige Trennung vom Netz bei Netzersatzbetrieb | ja (Dataflow) |
@@ -114,14 +114,16 @@ Bewusst leer: Max. Scheinleistung (Datenblatt) · Energieart Wind/Wasser/Sonstig
 | dauerhaft auf % begrenzt / ja | 60 / ja (Dataflow) |
 | Nachweis Errichter: Ausweis-Nr / bei Netzbetreiber | `Errichter.Eintragungsnummer` / `Errichter.EingetragenBeiNetzbetreiber` |
 
-Bewusst leer: Errichter Straße/Telefon (Errichter-Konfiguration kommt mit dem HubSpot-Branch) · Inselnetz bildendes System (je Produkt, Datenblatt) · Wechselstrom L1/L2/L3 bzw. Drehstrom (Dataflow „AC → Wechselstrom, DC → Drehstrom“ braucht die Phasen des Speicher-Umrichters; nicht im Plan, offen) · nutzbare Speicherkapazität · Umrichter Hersteller/Typ, Anzahl, Verschiebungsfaktor, Scheinleistung, Wirkleistung, Bemessungsstrom (Datenblatt) · Primärenergieträger getrennt erfasst, Einspeisevergütungen korrekt erfasst (nicht im Dataflow) · Ferngesteuert ja · Bemerkungen · Unterschrift Errichter, Ort/Datum.
+Errichter Straße sowie Telefon, E-Mail (Feld „Telefon, E-Mail“) kommen aus `Errichter.Strasse` / `.Telefon` / `.Email` (immer aus der Instanz-Konfiguration; leer = Feld bleibt leer).
+
+Bewusst leer: Inselnetz bildendes System (je Produkt, Datenblatt) · Wechselstrom L1/L2/L3 bzw. Drehstrom (Dataflow „AC → Wechselstrom, DC → Drehstrom“ braucht die Phasen des Speicher-Umrichters; nicht im Plan, offen) · nutzbare Speicherkapazität · Umrichter Hersteller/Typ, Anzahl, Verschiebungsfaktor, Scheinleistung, Wirkleistung, Bemessungsstrom (Datenblatt) · Primärenergieträger getrennt erfasst, Einspeisevergütungen korrekt erfasst (nicht im Dataflow) · Ferngesteuert ja · Bemerkungen · Unterschrift Errichter, Ort/Datum.
 
 ## E.8 Inbetriebsetzungsprotokoll
 
 | Feld | Quelle / Festwert |
 |---|---|
 | Anlagenanschrift (3 Felder) | Betreiber-Name, Anlagenadresse |
-| Anlagenerrichter: Firma, Ort | `Errichter.Firma`, `Errichter.Ort` |
+| Anlagenerrichter: Firma, Ort | `Errichter.Firma`, `Errichter.PlzOrt` (sonst `.Ort`) |
 | Max. Wirkleistung (kW) | Summe WR-Leistung, wie in E.2 (Übereinstimmung E.2/E.8) |
 | Modulleistung (kWp) | `GesamtleistungKwp` (Dataflow „installierte kWp“) |
 | Übereinstimmung von E.2 und E.3 mit Anlagenaufbau | ja |
@@ -135,7 +137,7 @@ Bewusst leer: Errichter Straße/Telefon (Errichter-Konfiguration kommt mit dem H
 
 Bewusst leer:
 - Max. Scheinleistung (Datenblatt bzw. „aus Anfrage“, kommt mit den Datenblattwerten).
-- Errichter Straße/Telefon (siehe E.3).
+- Errichter Straße, Telefon, E-Mail: aus der Instanz-Konfiguration wie bei E.3 (leer, wenn nicht konfiguriert).
 - Integrierter NA-Schutz: Dataflow „ja“, das Formular fragt aber nur den eingestellten Wert U> ab (Datenblatt/Einstellung) → leer.
 - Zentraler NA-Schutz (Wert U>, Auslösetest, Ruhestromprinzip) – integrierter NA-Schutz.
 - Zertifizierte technische Steuerung 70 %, fernsteuerbare Leistungsreduzierung (E.3: ferngesteuert nein).
@@ -155,7 +157,7 @@ Ein Antrag je **gewechseltem** Zähler der Datenkarte (Tausch, Ausbau, Neusetzun
 | Zählerstandort Straße / PLZ, Ort | Anlagenadresse |
 | Lage der Verbrauchsstelle | `LageVerbrauchsstelle`, `BezeichnungVerbrauchsstelle` (Fertigmeldung: leer) |
 | Einbauort | `Einbauort` (Fertigmeldung: leer) |
-| Anschlussnutzer Name / Adresse / PLZ, Ort / E-Mail / Telefon | Betreiber-Name, Anlagenadresse, Betreiber E-Mail, Telefon |
+| Anschlussnutzer Name / Adresse / PLZ, Ort / E-Mail / Telefon | Betreiber-Name (Eigentümer), **Anlagenadresse**, Betreiber E-Mail, Telefon |
 | Gewünschte Messeinrichtung (Radio `Zaehler`) | nur wenn ein Zähler gesetzt wird (Tausch, Neusetzung, Kaskade): 3-Punkt → 2 Zweirichtungszähler 3-Punkt · eHZ → 8 eHZ Zweirichtungszähler. **Nicht** beim MK-8-Zusatzzähler (siehe unten) |
 | Messebene (Radio `NSP`) | 1 Niederspannung |
 | Absicherung im vorhandenen HAK 3x … A | `NhSicherungAmpere` (Default 63) |
@@ -180,8 +182,7 @@ Hinweis: Die Feldschrift (`/DA`) einiger Felder im Zählerantrag verweist auf ei
 
 - Datenblattwerte (Scheinleistung, Bemessungsstrom, nutzbare Kapazität, Verschiebungsfaktor, U>, AC/DC-Kopplung und Phasen des Speichers, Inselnetzfähigkeit) – Produktstamm/KI.
 - Unterschrift (Bild von Michael) für E.1, E.3, E.8, Zählerantrag.
-- Errichter Straße/Telefon/E-Mail (E.3, E.8) – kommt mit der Errichter-Konfiguration.
-- **Kundenadresse in der Datenkarte** (nach dem Merge des HubSpot-Branchs): Anschlussnehmer, abweichender Betreiber, Anschlussnutzer und Grundstückseigentümer nutzen bis dahin die Anlagenadresse.
+- Errichter Straße/Telefon/E-Mail (E.3, E.8): Werte liefert Martin; bis dahin bleiben die Felder leer.
 - E.8 ab „Symmetrie“, Vorgaben aus der Einspeisezusage (Blindleistungsverfahren, TF-Sperren).
 - **Versand nach Freigabe:** ob die archivierten (geprüften) Dokumente oder neu erzeugte gesendet werden, entscheidet das Versandkanal-Feature.
 - **Darstellung vor Go-live prüfen** in macOS-Vorschau, Chrome und der HubSpot-Vorschau (Felder ohne `/AP`, Darstellung über `NeedAppearances`); ggf. Appearances mit eingebetteter Schrift erzeugen.
@@ -193,4 +194,4 @@ Hinweis: Die Feldschrift (`/DA`) einiger Felder im Zählerantrag verweist auf ei
   - Wallbox > 4,2 kW Ladeleistung → Mantelbogen (separater Zähler, MK 2, Fachplaner Michael, Unterschrift) – noch nicht umgesetzt.
   - E.2 „Inselbetrieb vorgesehen = ja“ (Dataflow) auch bei Anlagen ohne Speicher bzw. Notstrom?
   - E.8 „Drosselung auf 70 % im Umrichter“ vs. E.3 dauerhafte Begrenzung auf 60 %.
-- Portal-Upload / Mailversand, Lageplan-Adapter.
+- Portal-Klickstrecke (Beschluss 09.11.: immer Portal), Lageplan-Adapter.

@@ -34,6 +34,9 @@ public sealed class NabDataCardAggregator(
         if (project.Anlagenadresse is null) missing.Add("Anlagenadresse");
         // Errichter: Override am Vorgang vor dem Errichter der Instanz.
         var errichter = project.Errichter ?? errichterOptions.Value.ToErrichter();
+        // Kontaktfelder (Straße, Telefon, E-Mail) kommen immer aus der Instanz, auch bei Override von Firma/Ort am Deal.
+        if (errichter is not null)
+            errichter = errichterOptions.Value.WithContact(errichter);
         if (errichter is null) missing.Add("Anlagenerrichter");
         if (plan.Module.Count == 0) missing.Add("Module");
         if (plan.Wechselrichter.Count == 0) missing.Add("Wechselrichter");

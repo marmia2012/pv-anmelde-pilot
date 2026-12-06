@@ -19,6 +19,7 @@ public class ReonicPlanningDataSourceTests
     {
         _handler.Routes[$"residentialProjects/{ProjectId}"] = Ok(Project());
         _handler.Routes[$"residentialProjects/{ProjectId}/variants/{VariantId}"] = Ok(Variant());
+        _handler.Routes[$"residentialProjects/{ProjectId}/signatureRequests"] = Ok(SignatureRequests());
         _handler.Routes[$"checklists/{ProjectId}"] = Ok(Checklist());
         foreach (var (path, json) in Components)
             _handler.Routes[path] = Ok(json);
@@ -99,13 +100,13 @@ public class ReonicPlanningDataSourceTests
     }
 
     [Fact]
-    public async Task Missing_primary_variant_is_reported_and_checklist_still_read()
+    public async Task Missing_signed_offer_is_reported_and_checklist_still_read()
     {
-        _handler.Routes[$"residentialProjects/{ProjectId}"] = Ok(Project(primaryVariantId: null));
+        _handler.Routes[$"residentialProjects/{ProjectId}/signatureRequests"] = Ok(SignatureRequests(status: "awaitingSignature", variantId: null));
 
         var data = await Source().GetPlanningDataAsync(ProjectId, default);
 
-        Assert.Contains(data.Problems, p => p.Contains("keine Hauptvariante"));
+        Assert.Contains(data.Problems, p => p.Contains("kein unterschriebenes Angebot"));
         Assert.Empty(data.Module);
         Assert.Single(data.Zaehler);
     }
@@ -117,7 +118,7 @@ public class ReonicPlanningDataSourceTests
 
         var data = await Source().GetPlanningDataAsync(ProjectId, default);
 
-        Assert.Contains(data.Problems, p => p.Contains("Hauptvariante nicht gefunden"));
+        Assert.Contains(data.Problems, p => p.Contains("unterschriebene Variante nicht gefunden"));
     }
 
     [Fact]

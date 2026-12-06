@@ -10,8 +10,8 @@ namespace PvAutopilot.Sources.Reonic;
 /// <summary>
 /// Liest die Planungsdaten eines Projekts aus Reonic (Konzept: docs/konzept/reonic-checkliste.md, Abschnitt 6):
 /// <list type="number">
-/// <item>Projekt → Hauptzählernummer (<c>meterNumber</c>) und Hauptvariante (<c>primaryOfferVariantId</c>)</item>
-/// <item>Hauptvariante → Positionen; je Position die angebotene Komponentenversion aus dem Katalog</item>
+/// <item>Projekt → Hauptzählernummer (<c>meterNumber</c>); Signaturanfragen → jüngste mit Status <c>signed</c> (<c>signedVariantId</c>)</item>
+/// <item>unterschriebene Variante → Positionen; je Position die angebotene Komponentenversion aus dem Katalog</item>
 /// <item>Checkliste „Netzanmeldung“ → Vor-Ort-Angaben, Fotos, Schaltplan</item>
 /// </list>
 /// Fehlende Daten werden als <see cref="PlanningData.Problems"/> gemeldet (fachlich, kein Retry).
@@ -29,7 +29,7 @@ public sealed class ReonicPlanningDataSource(
 
         var problems = new List<string>();
 
-        var components = await LoadPrimaryVariantAsync(project, problems, ct);
+        var components = await LoadSignedVariantAsync(project, problems, ct);
         var componentData = ComponentMapper.Map(components);
         problems.AddRange(componentData.Problems);
 
@@ -65,22 +65,28 @@ public sealed class ReonicPlanningDataSource(
         };
     }
 
-    private async Task<List<PlannedComponent>> LoadPrimaryVariantAsync(
+    private async Task<List<PlannedComponent>> LoadSignedVariantAsync(
         ReonicProject project, List<string> problems, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(project.PrimaryOfferVariantId))
+        var requests = await api.GetSignatureRequestsAsync(project.Id, ct);
+        var signature = SignatureSelector.Select(requests, requestedId: null);
+        if (signature is null)
         {
-            problems.Add("Reonic: keine Hauptvariante markiert");
+            problems.Add("Reonic: kein unterschriebenes Angebot");
             return [];
         }
 
-        var variant = await api.GetVariantAsync(project.Id, project.PrimaryOfferVariantId, ct);
+        var variant = string.IsNullOrWhiteSpace(signature.SignedVariantId)
+            ? null
+            : await api.GetVariantAsync(project.Id, signature.SignedVariantId, ct);
         if (variant is null)
         {
-            problems.Add("Reonic: Hauptvariante nicht gefunden");
+            problems.Add("Reonic: unterschriebene Variante nicht gefunden");
             return [];
         }
 
+        logger.LogInformation("Reonic-Projekt {ReonicProjectId}: unterschriebene Variante {VariantId} aus Signatur {SignatureRequestId}",
+            project.Id, variant.Id, signature.Id);
         return await ComponentLoader.LoadAsync(api, variant.SelectedLineItems, problems, ct);
     }
 }

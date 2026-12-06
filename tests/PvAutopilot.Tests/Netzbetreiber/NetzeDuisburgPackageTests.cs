@@ -187,9 +187,9 @@ public class NetzeDuisburgPackageTests
     [InlineData(60, 8000, true)]   // 27 kWp
     [InlineData(20, 8000, false)]  // 9 kWp
     [InlineData(55, 8000, false)]  // 24,75 kWp
-    [InlineData(20, 25000, true)]  // WR exakt 25 kW
+    [InlineData(20, 25000, false)] // WR-Leistung zählt nicht, nur kWp (Beschluss 09.11.)
     [InlineData(20, 24990, false)]
-    public void Power_limit_of_25_kw_uses_the_stricter_of_kwp_and_inverter_power(int module, int wrWatt, bool blocked)
+    public void Power_limit_of_25_kw_applies_to_kwp_only(int module, int wrWatt, bool blocked)
     {
         var card = Card() with
         {

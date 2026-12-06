@@ -4,7 +4,7 @@ namespace PvAutopilot.Sources.Reonic.Mapping;
 
 /// <summary>
 /// Lädt zu Positionen der relevanten Typen (<see cref="ComponentMapper.RelevantTypes"/>) die angebotene
-/// Komponentenversion aus dem Katalog. Genutzt von Netzanmeldung (Hauptvariante) und Auftragsübernahme (unterschriebene Variante).
+/// Komponentenversion aus dem Katalog. Genutzt von Netzanmeldung (unterschriebene Variante) und Auftragsübernahme (unterschriebene Variante).
 /// </summary>
 public static class ComponentLoader
 {

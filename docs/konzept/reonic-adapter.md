@@ -7,7 +7,7 @@ Das Dokument für Michael ist [reonic-checkliste.md](reonic-checkliste.md). Der 
 
 | Daten | Quelle | Konzept |
 |---|---|---|
-| Module, WR, Speicher, Wallbox inkl. Hersteller, Modell, Anzahl | Hauptvariante (`primaryOfferVariantId`) → `systems.*.lineItems` + ausgewählte `optionalBundles` | 4.1 |
+| Module, WR, Speicher, Wallbox inkl. Hersteller, Modell, Anzahl | unterschriebene Variante (`signedVariantId` der jüngsten Signaturanfrage mit Status `signed`) → `systems.*.lineItems` + ausgewählte `optionalBundles` | 4.1 |
 | Wp, AC-Leistung, Phasen, Kapazität, Ladeleistung | Katalog, **angebotene** Komponentenversion (`componentVersionId`) | 4.1 |
 | Datenblätter | Katalog `datasheetUrl` | 4.1 / 4.7 |
 | Hauptzählernummer | Projektfeld `meterNumber` | 4.3 |
@@ -18,8 +18,8 @@ Damit entfallen in der Checkliste #1, #34–66 und #68–71. Die Checkliste ist 
 
 ## Ablauf `ReonicPlanningDataSource`
 
-1. `GET /residentialProjects/{id}` → `meterNumber`, `primaryOfferVariantId`
-2. `GET /residentialProjects/{id}/variants/{primaryOfferVariantId}`
+1. `GET /residentialProjects/{id}` → `meterNumber`
+2. `GET /residentialProjects/{id}/signatureRequests` → jüngste Anfrage mit Status `signed` (gemeinsame Auswahl mit der Auftragsübernahme, `Mapping/SignatureSelector`); dann `GET /residentialProjects/{id}/variants/{signedVariantId}`. Die Hauptvariante (`primaryOfferVariantId`) wird nicht mehr gelesen; ohne unterschriebenes Angebot: Problem „Reonic: kein unterschriebenes Angebot“, kein Fallback
 3. je eindeutiger Komponentenversion **relevanter Typen** `GET /components/{componentId}/versions/{versionId}` (Module, WR, Mikro-WR, All-in-one, Speicher, Wallbox; Montage, Kabel, Optimierer usw. werden nicht geladen)
 4. `GET /checklists/{id}?stage=<Reonic:ChecklistStage>`
 
@@ -32,7 +32,7 @@ Für die Auftragsübernahme nach HubSpot ([reonic-hubspot-auftrag.md](reonic-hub
 1. `GET /residentialProjects/{id}` → zusätzlich `integrations.hubspotDealId`
 2. `GET /residentialProjects/{id}/signatureRequests` → gegebene Signatur, sonst die jüngste mit `status = signed`
 3. `GET /residentialProjects/{id}/variants/{signedVariantId}` → **alle** Positionen (alle Systeme + gewählte Zusatzpakete) mit `articleNumber`, `description`, `visibleToCustomer`, `unitSalesPrice` (brutto je Stück). Einkaufspreise stehen nicht im DTO.
-4. Katalog der relevanten Typen über `Mapping/ComponentLoader` (dieselbe Logik wie bei der Hauptvariante, aus `ReonicPlanningDataSource` herausgezogen) → `ComponentMapper`
+4. Katalog der relevanten Typen über `Mapping/ComponentLoader` (dieselbe Logik wie bei der Auftragsübernahme, aus `ReonicPlanningDataSource` herausgezogen) → `ComponentMapper`
 
 **Download `signedPdfUrl`** über `Api/ReonicFileDownloader`: eigener benannter HttpClient (`reonic-signed-files`) **ohne** `X-Authorization` und ohne Basis-URL – der API-Key darf nicht an den Host der signierten URL gehen. Nur `https`, höchstens 20 MB; 403/404/410, zu groß oder keine https-URL → `null` (fachlich). `signedPdfUrl` ist `[PersonalData]` und erscheint nie in Log oder Fehlermeldungen.
 
@@ -40,7 +40,7 @@ Für die Auftragsübernahme nach HubSpot ([reonic-hubspot-auftrag.md](reonic-hub
 
 ## Fehlerbehandlung
 
-- **Fachlich** (Daten fehlen oder sind unplausibel): `PlanningData.Problems`, daraus wird über den Aggregator ein HubSpot-Task. Kein Retry. Beispiele: keine Hauptvariante, Katalogwert fehlt, bedingtes Pflichtfeld leer, unbekannter Auswahlwert, Feld doppelt, mehrere Speicher.
+- **Fachlich** (Daten fehlen oder sind unplausibel): `PlanningData.Problems`, daraus wird über den Aggregator ein HubSpot-Task. Kein Retry. Beispiele: kein unterschriebenes Angebot, unterschriebene Variante nicht gefunden, Katalogwert fehlt, bedingtes Pflichtfeld leer, unbekannter Auswahlwert, Feld doppelt, mehrere Speicher.
 - **404** auf Projekt, Variante, Komponente oder Checkliste gilt als fachlich (siehe oben).
 - **Technisch** (401/403/5xx nach Backoff, Netzwerk): `HttpRequestException` → Hangfire-Retry → danach „blockiert“ + Alarm. Die Message enthält nur Pfad und Status, nie den Antwort-Body.
 - Problemtexte enthalten Feldnamen und Produktnamen, keine Werte wie Zählernummern oder Freitexte.

@@ -19,8 +19,8 @@ public sealed class NetzeDuisburgOptions
     public static readonly IReadOnlyList<DocumentKind> DefaultRequiredAttachments =
         [DocumentKind.EvuVollmacht, DocumentKind.Schaltplan];
 
-    /// <summary>Antragsweg – mit Netze Duisburg noch abzustimmen.</summary>
-    public NetzeDuisburgChannelKind Channel { get; set; } = NetzeDuisburgChannelKind.Mail;
+    /// <summary>Antragsweg. Beschluss 09.11.2026: immer Portal (Mail-Kanal bleibt als Code).</summary>
+    public NetzeDuisburgChannelKind Channel { get; set; } = NetzeDuisburgChannelKind.Portal;
 
     public string MailRecipient { get; set; } = string.Empty;
 
@@ -127,10 +127,9 @@ public sealed class NetzeDuisburgAdapter(
     {
         var problems = new List<string>();
 
-        // TODO: klären, ob die 25-kW-Grenze auf kWp oder WR-Leistung bezogen ist; hier vorerst die strengere Prüfung.
-        var leistung = Math.Max(card.GesamtleistungKwp, card.WechselrichterLeistungKw);
-        if (leistung >= MaxLeistungKw)
-            problems.Add($"Anlage mit {leistung:0.##} kW: Verfahren ab 25 kW ist noch nicht automatisiert.");
+        // Beschluss 09.11.2026: Die 25-Grenze gilt nur für die Anlagenleistung in kWp, nicht für die WR-Leistung.
+        if (card.GesamtleistungKwp >= MaxLeistungKw)
+            problems.Add($"Anlage mit {card.GesamtleistungKwp:0.##} kWp: Verfahren ab 25 kWp ist noch nicht automatisiert.");
         if (card.Module.Count == 0)
             problems.Add("Keine Module erfasst.");
         if (card.Wechselrichter.Count == 0)

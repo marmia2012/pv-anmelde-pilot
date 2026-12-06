@@ -9,6 +9,10 @@ internal static class ReonicFixtures
     public const string ProjectId = "11111111-1111-4111-8111-111111111111";
     public const string VariantId = "22222222-2222-4222-8222-222222222222";
 
+    public static string SignatureRequests(string status = "signed", string? variantId = VariantId) => $$"""
+        { "data": [ { "id": "sig-1", "status": "{{status}}", "signedVariantId": {{Json(variantId)}}, "signedPdfUrl": null, "signedAt": "2026-11-09T10:00:00Z" } ] }
+        """;
+
     public static string Project(string? primaryVariantId = VariantId, string? meterNumber = " 1ESY0000000099 ") => $$"""
         {
           "id": "{{ProjectId}}",
