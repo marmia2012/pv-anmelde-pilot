@@ -16,8 +16,8 @@ Diese Datei ist der Wiedereinstieg, falls die Arbeit unterbrochen wird (z. B. Us
 |---|---|---|
 | Basis (Plan + Schnittstelle) | `feature/duisburg-netzanmeldung` | committet |
 | A Korrekturen | `feature/duisburg-a-fixes` | **fertig und in den Basis-Branch gemergt** (`9333266`): 1074 grün, Mutationsprüfung 14/14 erkannt |
-| B Datenblätter | `feature/duisburg-b-datasheets` | offen |
-| C Portal | `feature/duisburg-c-portal` | Gerüst umgesetzt (`cea9c7c`, `489b677`, 1054 grün); Tests-Agent läuft. Selektoren blockiert (Portal-Login Martin geht nicht) → Probelauf überspringt mit Warnung. Merge erst nach B (braucht `IDocumentContentResolver`-Implementierung). Offen für Live: Inbetriebnahme über Portal nicht umgesetzt; Screenshots nur auf Volume, nicht in Alarm-Mail (PII) |
+| B Datenblätter | `feature/duisburg-b-datasheets` | umgesetzt (`b231f4a`, `e569211`) + Tests (`c6d2a00`) + Fix EZE-Muster (`f0b8a5e`), 1271 grün; Mutationsprüfung (30 Mutationen) läuft. Probe-Merge: nur Doku-Konflikt in `netze-duisburg-adapter.md` |
+| C Portal | `feature/duisburg-c-portal` | Gerüst + Tests (`cf9d1bf`, 1124 grün), Mutationsprüfung 19/19 erkannt – **bereit zum Merge nach B**. Selektoren blockiert (Portal-Login Martin geht nicht) → Probelauf überspringt mit Warnung. Merge erst nach B (braucht `IDocumentContentResolver`-Implementierung). Offen für Live: Inbetriebnahme über Portal nicht umgesetzt; Screenshots nur auf Volume, nicht in Alarm-Mail (PII) |
 | A6 instance.json | – | **blockiert:** Token stand unter `HubSpot:ApiKey` (kein `pat-`-Format, 401), `HubSpot:AccessToken` leer. Martin legt Private App an und trägt `pat-…` unter `HubSpot:AccessToken` ein. Danach Pipelines + eigene Deal-Properties lesen (Skript-Idee: PowerShell, Ausgabe nach %TEMP%audehs-structure), Zuordnung vorschlagen |
 
 ## Log
