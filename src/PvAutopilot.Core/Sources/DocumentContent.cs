@@ -1,4 +1,5 @@
 using PvAutopilot.Core.DataCard;
+using PvAutopilot.Core.Logging;
 
 namespace PvAutopilot.Core.Sources;
 
