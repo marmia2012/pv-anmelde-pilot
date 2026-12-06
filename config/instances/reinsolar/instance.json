@@ -151,7 +151,11 @@
     "Firma": "",
     "Ort": "",
     "Eintragungsnummer": "",
-    "EingetragenBeiNetzbetreiber": ""
+    "EingetragenBeiNetzbetreiber": "",
+    "Strasse": "",
+    "PlzOrt": "",
+    "Telefon": "",
+    "Email": ""
   },
 
   "Reonic": {
@@ -166,8 +170,8 @@
 
   "Netzbetreiber": {
     "NetzeDuisburg": {
-      "_comment": "Antragsweg ist mit Netze Duisburg noch zu klären (Mail oder Portal).",
-      "Channel": "Mail",
+      "_comment": "Antragsweg: Beschluss 09.11.2026 – immer Portal.",
+      "Channel": "Portal",
       "MailRecipient": ""
     }
   }

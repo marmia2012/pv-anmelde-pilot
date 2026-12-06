@@ -111,6 +111,10 @@ Errichter der Instanz für alle Vorgänge. Liefert der Deal einen eigenen Errich
 | `Errichter:Ort` | INST | leer | Ort des Errichters. Leer = kein Instanz-Errichter |
 | `Errichter:Eintragungsnummer` | INST | leer | Eintragungsnummer im Installateurverzeichnis |
 | `Errichter:EingetragenBeiNetzbetreiber` | INST | leer | Netzbetreiber, bei dem der Errichter eingetragen ist |
+| `Errichter:Strasse` | INST | leer | Straße und Hausnummer des Errichters (E.3, E.8). Gilt immer, auch wenn Firma/Ort am Deal überschrieben sind. Leer = Feld bleibt leer |
+| `Errichter:PlzOrt` | INST | leer | PLZ und Ort des Errichters für die Zeile „Firma, Ort“ (E.3, E.8); leer = `Errichter:Ort`. Gilt immer |
+| `Errichter:Telefon` | INST | leer | Telefon des Errichters (E.3, E.8, Feld „Telefon, E-Mail“). Gilt immer |
+| `Errichter:Email` | INST | leer | E-Mail des Errichters (E.3, E.8). Gilt immer |
 
 ### Reonic (`Reonic`)
 
@@ -138,7 +142,7 @@ Je Netzbetreiber-Adapter ein Unterabschnitt.
 
 | Schlüssel | Wo | Default | Wirkung |
 |---|---|---|---|
-| `Netzbetreiber:NetzeDuisburg:Channel` | INST | `Mail` | Antragsweg: `Mail` oder `Portal`. Unterlagen sind identisch, nur der Versandkanal wechselt. Noch mit Netze Duisburg zu klären |
+| `Netzbetreiber:NetzeDuisburg:Channel` | INST | `Portal` | Antragsweg: `Portal` oder `Mail`. Beschluss 09.11.2026: immer Portal; `Mail` bleibt als Code. Unterlagen sind identisch, nur der Versandkanal wechselt |
 | `Netzbetreiber:NetzeDuisburg:MailRecipient` | INST | leer | Empfängeradresse beim Kanal `Mail` |
 | `Netzbetreiber__NetzeDuisburg__PortalUrl` | APP | Login-URL des SAP-Portals | Einstieg beim Kanal `Portal` |
 | `Netzbetreiber:NetzeDuisburg:RequiredAttachments` | INST | `EvuVollmacht`, `Schaltplan` | Pflichtanhänge der Netzanmeldung (Werte von `DocumentKind`, z. B. `Lageplan`, `Datenblatt`, `Einheitenzertifikat`, `NaSchutzZertifikat`, `NaSchutzPruefbericht`). Fehlt einer in der Datenkarte → fachliche Prüfung schlägt fehl (HubSpot-Task). Alle übrigen Anhänge der Netzanmeldung sind optional: fehlen sie, nur Warnung im Log (`Optionaler Anhang fehlt`). Eine gesetzte Liste **ersetzt** den Default komplett, z. B. `"RequiredAttachments": ["EvuVollmacht", "Schaltplan", "Lageplan"]` bzw. ENV `Netzbetreiber__NetzeDuisburg__RequiredAttachments__0=EvuVollmacht` |

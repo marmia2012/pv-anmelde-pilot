@@ -3,7 +3,7 @@ using PvAutopilot.Sources.Reonic.Api;
 
 namespace PvAutopilot.Sources.Reonic.Mapping;
 
-/// <summary>Eine Position der Hauptvariante samt Katalogstand der angebotenen Komponentenversion.</summary>
+/// <summary>Eine Position der unterschriebenen Variante samt Katalogstand der angebotenen Komponentenversion.</summary>
 public sealed record PlannedComponent(ReonicLineItem LineItem, ReonicComponent Component);
 
 public sealed record ComponentData(
@@ -37,7 +37,7 @@ public enum ComponentProblemKind
 public sealed record ComponentProblem(ComponentProblemKind Kind, string Text);
 
 /// <summary>
-/// Übersetzt die Positionen der Hauptvariante in Module, Wechselrichter, Speicher und Wallbox (Vorschlag 4.1).
+/// Übersetzt die Positionen der unterschriebenen Variante in Module, Wechselrichter, Speicher und Wallbox (Vorschlag 4.1).
 /// Technische Werte aus dem Katalog: <c>wattPeak</c> (Wp), <c>nominalOutputPower</c> (W), <c>capacity</c> (Wh),
 /// <c>maxChargingPower</c> (W).
 /// </summary>

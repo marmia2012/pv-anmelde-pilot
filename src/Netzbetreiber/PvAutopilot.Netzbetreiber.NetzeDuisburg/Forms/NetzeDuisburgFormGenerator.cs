@@ -46,21 +46,22 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
         {
             var betreiber = card.Anlagenbetreiber;
             var adresse = card.Anlagenadresse;
+            var betreiberadresse = card.Betreiberadresse ?? card.Anlagenadresse;
 
             form.SetText(F.E1.AnlageName, Name(betreiber));
             form.SetText(F.E1.AnlageStrasse, Strasse(adresse));
             form.SetText(F.E1.AnlagePlzOrt, PlzOrt(adresse));
             form.SetText(F.E1.AnlageKontakt, Kontakt(betreiber));
 
-            // Anschlussnehmer und abweichender Betreiber: die Datenkarte kennt nur den Betreiber und die Anlagenadresse.
+            // Anschlussnehmer/Eigentümer und Betreiber: Betreiberadresse (Kundenadresse), Fallback Anlagenadresse (Beschluss 06.12.2026).
             form.SetText(F.E1.AnschlussnehmerName, Name(betreiber));
-            form.SetText(F.E1.AnschlussnehmerStrasse, Strasse(adresse));
-            form.SetText(F.E1.AnschlussnehmerPlzOrt, PlzOrt(adresse));
+            form.SetText(F.E1.AnschlussnehmerStrasse, Strasse(betreiberadresse));
+            form.SetText(F.E1.AnschlussnehmerPlzOrt, PlzOrt(betreiberadresse));
             form.SetText(F.E1.AnschlussnehmerKontakt, Kontakt(betreiber));
 
             form.SetText(F.E1.BetreiberName, Name(betreiber));
-            form.SetText(F.E1.BetreiberStrasse, Strasse(adresse));
-            form.SetText(F.E1.BetreiberPlzOrt, PlzOrt(adresse));
+            form.SetText(F.E1.BetreiberStrasse, Strasse(betreiberadresse));
+            form.SetText(F.E1.BetreiberPlzOrt, PlzOrt(betreiberadresse));
             form.SetText(F.E1.BetreiberKontakt, Kontakt(betreiber));
 
             form.SetText(F.E1.ErrichterFirma, card.Errichter.Firma);
@@ -127,7 +128,8 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
         {
             SetAnlagenanschrift(form, card, F.E3.AnlageName, F.E3.AnlageStrasse, F.E3.AnlagePlzOrt);
             form.SetText(F.E3.ErrichterFirmaOrt, FirmaOrt(card.Errichter));
-            // Errichter Straße/Telefon: leer, bis die Errichter-Konfiguration erweitert ist.
+            form.SetText(F.E3.ErrichterStrasse, card.Errichter.Strasse);
+            form.SetText(F.E3.ErrichterKontakt, Join(", ", card.Errichter.Telefon, card.Errichter.Email));
 
             form.SetText(F.E3.SpeicherHerstellerTyp, $"{speicher.Hersteller} {speicher.Modell}");
             form.SetText(F.E3.SpeicherAnzahl, "1");
@@ -160,7 +162,8 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
         {
             SetAnlagenanschrift(form, card, F.E8.AnlageName, F.E8.AnlageStrasse, F.E8.AnlagePlzOrt);
             form.SetText(F.E8.ErrichterFirmaOrt, FirmaOrt(card.Errichter));
-            // Errichter Straße/Telefon: leer, bis die Errichter-Konfiguration erweitert ist.
+            form.SetText(F.E8.ErrichterStrasse, card.Errichter.Strasse);
+            form.SetText(F.E8.ErrichterKontakt, Join(", ", card.Errichter.Telefon, card.Errichter.Email));
 
             // Max. Scheinleistung: Datenblattwert, bleibt leer.
             form.SetText(F.E8.MaxWirkleistung, card.Wechselrichter.Count > 0 ? Number(card.WechselrichterLeistungKw) : null);
@@ -215,6 +218,7 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
             form.SetText(F.Zaehlerantrag.LageVerbrauchsstelle, Join(", ", zaehler?.LageVerbrauchsstelle, zaehler?.BezeichnungVerbrauchsstelle));
             form.SetText(F.Zaehlerantrag.Einbauort, zaehler?.Einbauort);
 
+            // Anschlussnutzer: Anlagenadresse; Name = Anlagenbetreiber (Eigentümer), Beschluss 06.12.2026.
             form.SetText(F.Zaehlerantrag.AnschlussnutzerName, Name(betreiber));
             form.SetText(F.Zaehlerantrag.AnschlussnutzerStrasse, Strasse(adresse));
             form.SetText(F.Zaehlerantrag.AnschlussnutzerPlzOrt, PlzOrt(adresse));
@@ -346,7 +350,7 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
 
     private static string? Kontakt(Person person) => Join(", ", person.Telefon, person.Email);
 
-    private static string? FirmaOrt(Anlagenerrichter errichter) => Join(", ", errichter.Firma, errichter.Ort);
+    private static string? FirmaOrt(Anlagenerrichter errichter) => Join(", ", errichter.Firma, errichter.PlzOrt ?? errichter.Ort);
 
     private static string? Join(string separator, params string?[] parts)
     {

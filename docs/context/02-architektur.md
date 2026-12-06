@@ -34,12 +34,12 @@
 - REST API v3, Read-only-API-Key ist vorhanden (seit 26.10.).
 - Checklisten-Struktur für Duisburg skizziert Martin, Michael überträgt sie in Reonic.
 - Idee: Wechselrichter über die Artikel der Auftragsbestätigung (Reonic → HubSpot) statt als Liste in der Checkliste – noch offen.
-- Seit 10.11.: Die Auftragsdaten gehen nach der Unterschrift per API von Reonic nach HubSpot (Artikel am Deal, nur Anzeige). Die NAB-Datenkarte liest die Komponenten weiter aus Reonic (Hauptvariante).
+- Seit 10.11.: Die Auftragsdaten gehen nach der Unterschrift per API von Reonic nach HubSpot (Artikel am Deal, nur Anzeige). Die NAB-Datenkarte liest die Komponenten aus Reonic, und zwar aus der **unterschriebenen** Variante (jüngste Signaturanfrage mit Status `signed`, Stand 09.11./06.12.); ohne unterschriebenes Angebot gibt es ein fachliches Problem, keinen Fallback auf die Hauptvariante.
 
 ## Netze Duisburg
 - PV-Anmeldeportal (SAP UI5), Zugang seit 26.10. vorhanden.
 - Das Portal verlangt trotz Webformular alle Formulare zusätzlich als Upload (Doppelerfassung).
-- **Portal oder Mail ist offen**, Martin tendiert zu Mail. → Versandkanal austauschbar bauen.
+- **Portal entschieden (Beschluss 09.11.2026):** Der Antrag geht immer über das Portal (`Channel` Default `Portal`). Der Versandkanal bleibt austauschbar, der Mail-Kanal bleibt als Code.
 
 ## Hosting
 - Railway im Account von reinsolar, Region EU West (Amsterdam), Staging + Produktion.
