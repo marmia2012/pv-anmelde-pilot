@@ -10,7 +10,10 @@ public sealed class ProductDatasheetValues
     public required string Hersteller { get; set; }
     public required string Modell { get; set; }
 
-    /// <summary>Produktart beim ersten Lesen; die Werte sind immer die volle Menge (ein Gerät kann Wechselrichter und Speicher sein).</summary>
+    /// <summary>
+    /// Produktart beim ersten Lesen (<see cref="ProductKind.Hybrid"/>, wenn das Gerät in der Datenkarte Wechselrichter und Speicher ist).
+    /// Nicht Teil des Cache-Schlüssels: Ein früher einseitig gelesener Eintrag gilt weiter, bis er per DELETE-Endpunkt entfernt wird.
+    /// </summary>
     public ProductKind Produktart { get; set; }
 
     /// <summary>SHA-256 (hex, klein) des Datenblatts, aus dem die Werte stammen.</summary>

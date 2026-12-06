@@ -42,6 +42,10 @@ public sealed class AggregateDataCardStep(
         // Wiederholungslauf legt keine zweite Datei ab, auch wenn sich der Inhalt inzwischen geändert hat.
         await archive.StoreAsync(process.CrmProjectId, [DataCardDocument(process.Id, process.Revision, result.Card!)], ct);
         await RecordDatasheetValuesAsync(process, result.Card!, ct);
+        // Hinweise halten den Vorgang nicht auf (optionale Datenblattwerte); sie stehen im Audit-Log (Serilog, HubSpot-Notiz).
+        if (audit is not null && result.Warnings.Count > 0)
+            await audit.RecordAsync(process, new AuditEvent("datacard-warning",
+                "Datenkarte mit Hinweisen, bitte prüfen: " + string.Join("; ", result.Warnings), AuditLevel.Info), ct);
         process.TransitionTo(ProcessState.DataCardAggregated, time.GetUtcNow());
         return StepResult.Continue;
     }

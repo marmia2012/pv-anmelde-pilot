@@ -57,5 +57,6 @@ internal static class DatasheetSchema
         - Alle Leistungs-, Strom- und Phasenwerte gelten für den AC-Netzanschluss, nicht für DC-Eingänge.
         - Bei Speichern gehören Scheinleistung, Wirkleistung, Bemessungsstrom, Verschiebungsfaktor und Phasen zum Umrichter des Speichersystems.
         - Gib keine Wechselrichterwerte als Speicherwerte aus und umgekehrt, wenn das Gerät nur eines von beiden ist: Felder, die nicht zur Geräteart passen, sind null.
+        - Ist die Geräteart „Hybridgerät“ (Wechselrichter mit integriertem Batteriespeicher), sind alle Felder relevant: Lies Wechselrichter- und Speicherwerte; Leistungs-, Strom- und Phasenwerte gelten für den gemeinsamen AC-Anschluss, Umrichter Hersteller/Typ ist das Gerät selbst, sofern nicht anders angegeben.
         """;
 }

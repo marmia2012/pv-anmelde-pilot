@@ -21,7 +21,10 @@ public sealed class DocumentTooLargeException(DocumentKind kind, string source, 
     public string DocumentSource { get; } = source;
 }
 
-/// <summary>Das Dokument konnte nicht abgerufen werden (Quelle unbekannt, Datei fehlt, Signatur abgelaufen). Technischer Fehler (Retry). Enthält nie Referenz oder Dateiname.</summary>
+/// <summary>
+/// Das Dokument konnte nicht abgerufen werden (Quelle unbekannt, Datei fehlt, Signatur abgelaufen). Beim Versand ein technischer Fehler
+/// (Retry); beim Auslesen optionaler Datenblattwerte nur ein Hinweis (Werte bleiben leer). Enthält nie Referenz oder Dateiname.
+/// </summary>
 public sealed class DocumentUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>Liest Antwortinhalte höchstens bis zu einer Größe; schützt Quellen davor, riesige Dateien in den Speicher zu laden.</summary>

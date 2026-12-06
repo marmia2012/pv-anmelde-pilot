@@ -151,6 +151,95 @@ public class DatasheetAggregationTests
     }
 
     [Fact]
+    public async Task Device_that_is_inverter_and_storage_is_read_as_hybrid_with_all_fields()
+    {
+        _plan = _plan with
+        {
+            Wechselrichter = [new WechselrichterPosition("Hybrid GmbH", "AIO 10", null, 10000, 1, null, null, Sheet)],
+            Speicher = new Batteriespeicher("Hybrid GmbH", "AIO 10", 10m, Speicherkopplung.Dc, Sheet),
+        };
+        _reader.Values["AIO 10"] = new DatasheetValues { ScheinleistungKva = 10m, NutzbareKapazitaetKwh = 9m, Inselnetzfaehig = true };
+
+        var card = await Card();
+
+        Assert.Equal([ProductKind.Hybrid], _reader.Kinds);
+        Assert.Equal(ProductKind.Hybrid, Assert.Single(await _store.ListAsync(null, null, default)).Produktart);
+        Assert.True(card.Speicher!.Inselnetzfaehig);
+    }
+
+    [Fact]
+    public async Task Separate_inverter_and_storage_keep_their_own_kinds()
+    {
+        _plan = _plan with { Speicher = new Batteriespeicher("S", "Akku", 10m, Speicherkopplung.Ac, Sheet) };
+        _reader.Values["WR 8K"] = new DatasheetValues { ScheinleistungKva = 8m };
+        _reader.Values["Akku"] = new DatasheetValues { NutzbareKapazitaetKwh = 9m };
+
+        await Card();
+
+        Assert.Equal([ProductKind.Wechselrichter, ProductKind.Speicher], _reader.Kinds);
+    }
+
+    // ---- Optionale Werte blockieren nicht ----
+
+    [Fact]
+    public async Task Unavailable_datasheet_leaves_values_empty_with_a_warning_and_the_card_is_complete()
+    {
+        _documents.Throw = new DocumentUnavailableException("Reonic-Dokument nicht abrufbar: https://files.example/x.pdf");
+
+        var result = await Aggregator().AggregateAsync("crm-1", default);
+
+        Assert.True(result.IsComplete);
+        var warning = Assert.Single(result.Warnings);
+        Assert.Contains("Hersteller B WR 8K", warning);
+        Assert.DoesNotContain("files.example", warning);
+        Assert.Null(result.Card!.Wechselrichter[0].BemessungsstromA);
+        Assert.Null(result.Card.Wechselrichter[0].WerteHerkunft);
+    }
+
+    [Fact]
+    public async Task Permanent_reader_failure_leaves_values_empty_with_one_warning_per_product_and_nothing_is_cached()
+    {
+        _plan = _plan with
+        {
+            Wechselrichter = [new("H", "A", null, 5000, 1, null, null, Sheet), new("H", "A", null, 5000, 1, null, null, Sheet)],
+        };
+        _reader.Failure = DatasheetReadResult.Failed("OpenAI HTTP 401 – OpenAI:ApiKey und OpenAI:Model prüfen");
+
+        var result = await Aggregator().AggregateAsync("crm-1", default);
+
+        Assert.True(result.IsComplete);
+        var warning = Assert.Single(result.Warnings);
+        Assert.Contains("OpenAI HTTP 401", warning);
+        Assert.Contains("H A", warning);
+        Assert.Equal(1, _reader.Calls);
+        Assert.Empty(await _store.ListAsync(null, null, default));
+    }
+
+    [Fact]
+    public async Task Transient_reader_error_is_still_a_technical_error()
+    {
+        _reader.Throw = new HttpRequestException("OpenAI Responses API: HTTP 503", null, System.Net.HttpStatusCode.ServiceUnavailable);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => Aggregator().AggregateAsync("crm-1", default));
+    }
+
+    [Fact]
+    public async Task Step_continues_and_records_the_warnings_in_the_audit_log()
+    {
+        _documents.Throw = new DocumentUnavailableException("weg");
+        var audit = new RecordingAudit();
+        var step = new AggregateDataCardStep(Aggregator(), new RecordingArchive(), new FixedTime(TestData.Now), new AuditLog([audit]));
+        var process = new AnmeldeProcess("crm-1", TestData.Now);
+
+        var outcome = await step.ExecuteAsync(process, default);
+
+        Assert.IsType<StepResult.ContinueResult>(outcome);
+        Assert.Equal(ProcessState.DataCardAggregated, process.State);
+        var evt = Assert.Single(audit.Events, e => e.Type == "datacard-warning");
+        Assert.Contains("Hersteller B WR 8K", evt.Message);
+    }
+
+    [Fact]
     public async Task Two_inverters_of_the_same_model_are_read_once_and_different_models_separately()
     {
         _plan = _plan with
@@ -316,10 +405,18 @@ public class DatasheetAggregationTests
     {
         public Dictionary<string, DatasheetValues> Values { get; } = [];
         public int Calls { get; private set; }
+        public List<ProductKind> Kinds { get; } = [];
+        public DatasheetReadResult? Failure { get; set; }
+        public Exception? Throw { get; set; }
 
         public Task<DatasheetReadResult> ReadAsync(DatasheetRequest request, byte[] pdf, CancellationToken ct)
         {
             Calls++;
+            Kinds.Add(request.Kind);
+            if (Throw is not null)
+                throw Throw;
+            if (Failure is not null)
+                return Task.FromResult(Failure);
             return Task.FromResult(Values.TryGetValue(request.Modell, out var v) ? new DatasheetReadResult(v, "gpt-test") : DatasheetReadResult.NotRead);
         }
     }

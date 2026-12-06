@@ -48,15 +48,31 @@ public class NabDataCardAggregatorErrichterContactTests
     }
 
     [Fact]
-    public async Task Overridden_errichter_keeps_firm_and_place_but_takes_contact_from_instance()
+    public async Task Overridden_errichter_of_another_firm_keeps_firm_and_place_and_gets_no_instance_contact()
     {
-        var ueberschrieben = new Anlagenerrichter("Andere GmbH", "Köln", "E-9", "rheinnetz");
+        var ueberschrieben = new Anlagenerrichter("Andere GmbH", "Köln", "E-9", "rheinnetz", "Fremdweg 1", "50667 Köln", "0221 1", "a@b.example");
 
         var result = await Aggregate(Crm_(ueberschrieben), Instance);
 
         var errichter = result.Card!.Errichter;
+        Assert.True(result.IsComplete);
         Assert.Equal(("Andere GmbH", "Köln", "E-9", "rheinnetz"),
             (errichter.Firma, errichter.Ort, errichter.Eintragungsnummer, errichter.EingetragenBeiNetzbetreiber));
+        Assert.Equal((null, null, null, null),
+            (errichter.Strasse, errichter.PlzOrt, errichter.Telefon, errichter.Email));
+    }
+
+    [Theory]
+    [InlineData("Instanz Elektro GmbH")]
+    [InlineData("  instanz elektro gmbh ")]
+    public async Task Overridden_errichter_of_the_instance_firm_takes_contact_from_instance(string firma)
+    {
+        var ueberschrieben = new Anlagenerrichter(firma, "Duisburg-Nord", "E-2", "netze-duisburg");
+
+        var result = await Aggregate(Crm_(ueberschrieben), Instance);
+
+        var errichter = result.Card!.Errichter;
+        Assert.Equal(("Duisburg-Nord", "E-2"), (errichter.Ort, errichter.Eintragungsnummer));
         Assert.Equal(("Werkstraße 5", "47051 Duisburg", "0203 111222", "info@instanz.example"),
             (errichter.Strasse, errichter.PlzOrt, errichter.Telefon, errichter.Email));
     }

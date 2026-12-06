@@ -146,6 +146,30 @@ public class SharePointProductDocumentSourceTests
         Assert.Equal(20, _http.Requests.Count);
     }
 
+    [Fact]
+    public async Task Paging_cap_with_a_remaining_next_link_warns_with_product_and_page_count()
+    {
+        _http.Respond = _ => FakeHttp.Json("{\"value\":[],\"@odata.nextLink\":\"https://graph.microsoft.com/v1.0/again\"}");
+
+        await Source().GetProductDocumentsAsync("Hersteller B", "WR 8K", default);
+
+        var warning = Assert.Single(_log.Messages, m => m.StartsWith("Warning") && m.Contains("abgebrochen"));
+        Assert.Contains("Hersteller=Hersteller B", warning);
+        Assert.Contains("Modell=WR 8K", warning);
+        Assert.Contains("PageCount=20", warning);
+        Assert.DoesNotContain("again", warning);
+    }
+
+    [Fact]
+    public async Task Complete_listing_does_not_warn_about_the_paging_cap()
+    {
+        _http.Respond = _ => FakeHttp.Json(Listing(("1", "Einheitenzertifikat.pdf", true)));
+
+        await Source().GetProductDocumentsAsync("H", "M", default);
+
+        Assert.DoesNotContain(_log.Messages, m => m.StartsWith("Warning"));
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]
@@ -447,6 +471,34 @@ public class GraphTokenProviderTests
         Assert.Equal("tok-1", await provider.GetTokenAsync(default));
     }
 
+    [Fact]
+    public async Task Invalidated_token_is_replaced_on_the_next_call()
+    {
+        var n = 0;
+        _http.Respond = _ => Token($"tok-{++n}");
+        var provider = Provider();
+        var first = await provider.GetTokenAsync(default);
+
+        provider.Invalidate(first);
+
+        Assert.Equal("tok-2", await provider.GetTokenAsync(default));
+        Assert.Equal(2, _http.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Invalidating_an_older_token_keeps_the_current_one()
+    {
+        var n = 0;
+        _http.Respond = _ => Token($"tok-{++n}");
+        var provider = Provider();
+        await provider.GetTokenAsync(default);
+
+        provider.Invalidate("tok-alt");
+
+        Assert.Equal("tok-1", await provider.GetTokenAsync(default));
+        Assert.Single(_http.Requests);
+    }
+
     private sealed class Factory(FakeHttp handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
@@ -482,6 +534,42 @@ public class GraphAuthHandlerTests
 
         Assert.Null(Assert.Single(_inner.Requests).Authorization);
         Assert.Empty(_login.Requests);
+    }
+
+    [Fact]
+    public async Task Unauthorized_discards_the_token_and_retries_once_with_a_new_one()
+    {
+        var n = 0;
+        _login.Respond = _ => FakeHttp.Json($"{{\"access_token\":\"tok-{++n}\",\"expires_in\":3600}}");
+        _inner.Respond = r => new HttpResponseMessage(r.Authorization == "Bearer tok-1" ? HttpStatusCode.Unauthorized : HttpStatusCode.OK);
+
+        var response = await Client().GetAsync("https://graph.microsoft.com/v1.0/x");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["Bearer tok-1", "Bearer tok-2"], _inner.Requests.Select(r => r.Authorization));
+        Assert.Equal(2, _login.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Second_unauthorized_is_returned_without_further_retries()
+    {
+        _inner.Respond = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+        var response = await Client().GetAsync("https://graph.microsoft.com/v1.0/x");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(2, _inner.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Request_with_content_is_not_repeated_on_unauthorized()
+    {
+        _inner.Respond = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+        var response = await Client().PostAsync("https://graph.microsoft.com/v1.0/x", new StringContent("{}"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Single(_inner.Requests);
     }
 
     private sealed class SingleFactory(FakeHttp handler) : IHttpClientFactory

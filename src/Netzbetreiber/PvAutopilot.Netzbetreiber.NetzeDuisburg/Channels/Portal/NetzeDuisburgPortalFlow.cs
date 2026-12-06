@@ -31,6 +31,22 @@ public sealed class NetzeDuisburgPortalFlow(
     {
         var card = package.DataCard
             ?? throw new InvalidOperationException("Paket ohne Datenkarte – Portal-Probelauf nicht möglich.");
+
+        // Anhänge vor dem Login laden: Ein zu großer oder nicht abrufbarer Anhang bricht ab, bevor das Portal berührt wird.
+        IReadOnlyList<PortalUpload> attachments;
+        try
+        {
+            attachments = await LoadAttachmentsAsync(package, ct);
+        }
+        catch (DocumentTooLargeException ex)
+        {
+            throw new AutomationException(AttachmentTooLarge(ex) + " (Probelauf)");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new AutomationException($"Portal Netze Duisburg: Anhang nicht abrufbar (Probelauf, {ex.GetType().Name}).");
+        }
+
         var progress = new Progress();
         INetzeDuisburgPortalSession session;
         try
@@ -39,12 +55,14 @@ public sealed class NetzeDuisburgPortalFlow(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            throw new AutomationException("Portal Netze Duisburg: Sitzung konnte nicht geöffnet werden (Probelauf).", inner: ex);
+            // Nie die innere Exception anhängen: Browser-/Sitzungsmeldungen können personenbezogene Daten enthalten.
+            throw new AutomationException(
+                $"Portal Netze Duisburg: Sitzung konnte nicht geöffnet werden (Probelauf, {ex.GetType().Name}).");
         }
 
         try
         {
-            await FillAsync(session, package, card, progress, ct);
+            await FillAsync(session, package, card, attachments, progress, ct);
             if (!session.SupportsDraft)
             {
                 logger.LogInformation("Portal-Probelauf {SubmissionKey}: ausgefüllt, Portal speichert keine Entwürfe",
@@ -62,8 +80,7 @@ public sealed class NetzeDuisburgPortalFlow(
         {
             var screenshot = await TryScreenshotAsync(session, package, "fehler-probelauf");
             throw new AutomationException(
-                $"Portal Netze Duisburg: Probelauf im Schritt {progress.Step} fehlgeschlagen (Screenshot: {screenshot ?? "keiner"}).",
-                inner: ex);
+                $"Portal Netze Duisburg: Probelauf im Schritt {progress.Step} fehlgeschlagen ({ex.GetType().Name}, Screenshot: {screenshot ?? "keiner"}).");
         }
         finally
         {
@@ -81,6 +98,21 @@ public sealed class NetzeDuisburgPortalFlow(
         if (package.DataCard is not { } card)
             throw new SubmissionNotSentException("Paket ohne Datenkarte – Portalversand nicht möglich.");
 
+        // Anhänge vor dem Login laden (Größe, Abrufbarkeit). Bis zum Absenden-Klick ist nichts angekommen.
+        IReadOnlyList<PortalUpload> attachments;
+        try
+        {
+            attachments = await LoadAttachmentsAsync(package, ct);
+        }
+        catch (DocumentTooLargeException ex)
+        {
+            throw new SubmissionNotSentException(AttachmentTooLarge(ex));
+        }
+        catch (Exception ex)
+        {
+            throw new SubmissionNotSentException($"Portal Netze Duisburg: Anhang nicht abrufbar ({ex.GetType().Name}).");
+        }
+
         var progress = new Progress();
         INetzeDuisburgPortalSession session;
         try
@@ -89,7 +121,8 @@ public sealed class NetzeDuisburgPortalFlow(
         }
         catch (Exception ex)
         {
-            throw new SubmissionNotSentException("Portal Netze Duisburg: Sitzung konnte nicht geöffnet werden.", ex);
+            // Nie die innere Exception anhängen: Browser-/Sitzungsmeldungen können personenbezogene Daten enthalten.
+            throw new SubmissionNotSentException($"Portal Netze Duisburg: Sitzung konnte nicht geöffnet werden ({ex.GetType().Name}).");
         }
 
         try
@@ -97,14 +130,13 @@ public sealed class NetzeDuisburgPortalFlow(
             // Vor dem Absenden-Klick ist sicher nichts beim Netzbetreiber angekommen – auch bei Abbruch.
             try
             {
-                await FillAsync(session, package, card, progress, ct);
+                await FillAsync(session, package, card, attachments, progress, ct);
             }
             catch (Exception ex)
             {
                 var screenshot = await TryScreenshotAsync(session, package, "fehler-vor-absenden");
                 throw new SubmissionNotSentException(
-                    $"Portal Netze Duisburg: Fehler vor dem Absenden im Schritt {progress.Step} (Screenshot: {screenshot ?? "keiner"}).",
-                    ex);
+                    $"Portal Netze Duisburg: Fehler vor dem Absenden im Schritt {progress.Step} ({ex.GetType().Name}, Screenshot: {screenshot ?? "keiner"}).");
             }
 
             progress.Step = PortalStep.Submit;
@@ -124,8 +156,7 @@ public sealed class NetzeDuisburgPortalFlow(
             {
                 var screenshot = await TryScreenshotAsync(session, package, "fehler-nach-absenden");
                 throw new AutomationException(
-                    $"Portal Netze Duisburg: Fehler beim oder nach dem Absenden – Versand unklar (Screenshot: {screenshot ?? "keiner"}).",
-                    inner: ex);
+                    $"Portal Netze Duisburg: Fehler beim oder nach dem Absenden – Versand unklar ({ex.GetType().Name}, Screenshot: {screenshot ?? "keiner"}).");
             }
 
             await TryScreenshotAsync(session, package, "abgesendet");
@@ -142,7 +173,8 @@ public sealed class NetzeDuisburgPortalFlow(
 
     /// <summary>Gemeinsame Strecke von Probelauf und Versand – ohne Entwurf und ohne Absenden.</summary>
     private async Task FillAsync(
-        INetzeDuisburgPortalSession session, ApplicationPackage package, NabDataCard card, Progress progress, CancellationToken ct)
+        INetzeDuisburgPortalSession session, ApplicationPackage package, NabDataCard card, IReadOnlyList<PortalUpload> attachments,
+        Progress progress, CancellationToken ct)
     {
         progress.Step = PortalStep.Login;
         await session.LoginAsync(ct);
@@ -157,15 +189,31 @@ public sealed class NetzeDuisburgPortalFlow(
         progress.Step = PortalStep.Upload;
         foreach (var form in package.Documents)
             await session.UploadAsync(new PortalUpload(null, form.FileName, form.ContentType, form.Content), ct);
+        foreach (var attachment in attachments)
+            await session.UploadAsync(attachment, ct);
+        await TryScreenshotAsync(session, package, "hochgeladen");
+        logger.LogInformation("Portal Netze Duisburg {SubmissionKey}: {Formulare} Formulare, {Anhaenge} Anhänge hochgeladen",
+            package.IdempotencyKey, package.Documents.Count, attachments.Count);
+    }
+
+    /// <summary>
+    /// Lädt alle Anhänge, bevor eine Portal-Sitzung geöffnet wird.
+    /// <see cref="DocumentTooLargeException"/> und <see cref="DocumentUnavailableException"/> laufen an den Aufrufer.
+    /// </summary>
+    private async Task<IReadOnlyList<PortalUpload>> LoadAttachmentsAsync(ApplicationPackage package, CancellationToken ct)
+    {
+        var uploads = new List<PortalUpload>(package.Attachments.Count);
         foreach (var attachment in package.Attachments)
         {
             var content = await documents.GetContentAsync(attachment, ct);
-            await session.UploadAsync(new PortalUpload(attachment.Kind, content.FileName, content.ContentType, content.Bytes), ct);
+            uploads.Add(new PortalUpload(attachment.Kind, content.FileName, content.ContentType, content.Bytes));
         }
-        await TryScreenshotAsync(session, package, "hochgeladen");
-        logger.LogInformation("Portal Netze Duisburg {SubmissionKey}: {Formulare} Formulare, {Anhaenge} Anhänge hochgeladen",
-            package.IdempotencyKey, package.Documents.Count, package.Attachments.Count);
+        return uploads;
     }
+
+    /// <summary>Eindeutige Meldung „Anhang zu groß“ mit Dokumentart, Quelle und Limit – ohne Dateiname oder Referenz.</summary>
+    private static string AttachmentTooLarge(DocumentTooLargeException ex) =>
+        $"Portal Netze Duisburg: Anhang zu groß – {ex.Message}. Nichts hochgeladen; Anhang verkleinern oder Documents:MaxBytes prüfen.";
 
     /// <summary>Screenshot best effort; im Log nur die ID, nie Inhalt oder Pfad mit Kundendaten.</summary>
     private async Task<string?> TryScreenshotAsync(INetzeDuisburgPortalSession session, ApplicationPackage package, string label)

@@ -16,19 +16,20 @@ public sealed class GraphTokenProvider(IHttpClientFactory factory, IOptions<Grap
 
     private static readonly TimeSpan Margin = TimeSpan.FromMinutes(2);
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private string? _token;
-    private DateTimeOffset _expiresAt;
+
+    /// <summary>Token und Ablauf als ein unveränderliches Objekt: Leser sehen immer ein zusammengehöriges Paar.</summary>
+    private CachedToken? _cached;
 
     public async Task<string> GetTokenAsync(CancellationToken ct)
     {
-        if (_token is not null && time.GetUtcNow() < _expiresAt)
-            return _token;
+        if (Valid(Volatile.Read(ref _cached)) is { } cachedToken)
+            return cachedToken;
 
         await _lock.WaitAsync(ct);
         try
         {
-            if (_token is not null && time.GetUtcNow() < _expiresAt)
-                return _token;
+            if (Valid(Volatile.Read(ref _cached)) is { } current)
+                return current;
 
             var o = options.Value;
             if (!o.IsConfigured)
@@ -58,9 +59,9 @@ public sealed class GraphTokenProvider(IHttpClientFactory factory, IOptions<Grap
             if (string.IsNullOrEmpty(token?.AccessToken))
                 throw new InvalidOperationException("Graph-Token: Antwort ohne Token.");
 
-            _expiresAt = time.GetUtcNow().AddSeconds(Math.Max(token.ExpiresIn, 0)) - Margin;
-            _token = token.AccessToken;
-            return _token;
+            Volatile.Write(ref _cached,
+                new CachedToken(token.AccessToken, time.GetUtcNow().AddSeconds(Math.Max(token.ExpiresIn, 0)) - Margin));
+            return token.AccessToken;
         }
         finally
         {
@@ -68,18 +69,47 @@ public sealed class GraphTokenProvider(IHttpClientFactory factory, IOptions<Grap
         }
     }
 
+    /// <summary>
+    /// Verwirft das Token, wenn Graph es abgelehnt hat (401). Nur das abgelehnte Token wird verworfen; hat ein paralleler Aufruf
+    /// schon ein neues geholt, bleibt es.
+    /// </summary>
+    public void Invalidate(string rejectedToken)
+    {
+        var cached = Volatile.Read(ref _cached);
+        if (cached is not null && cached.Value == rejectedToken)
+            Interlocked.CompareExchange(ref _cached, null, cached);
+    }
+
+    private string? Valid(CachedToken? cached) => cached is not null && time.GetUtcNow() < cached.ExpiresAt ? cached.Value : null;
+
+    private sealed record CachedToken(string Value, DateTimeOffset ExpiresAt);
+
     private sealed record TokenResponse(
         [property: JsonPropertyName("access_token")] string? AccessToken,
         [property: JsonPropertyName("expires_in")] int ExpiresIn);
 }
 
-/// <summary>Setzt das Bearer-Token – nur für Graph-Hosts, damit es nie an andere Hosts (z. B. Download-Weiterleitungen) geht.</summary>
+/// <summary>
+/// Setzt das Bearer-Token – nur für Graph-Hosts, damit es nie an andere Hosts (z. B. Download-Weiterleitungen) geht.
+/// Antwortet Graph mit 401 (Token vorzeitig ungültig, z. B. widerrufen), wird das Token verworfen und die Anfrage genau einmal mit
+/// neuem Token wiederholt – nur für Anfragen ohne Inhalt (alle Graph-Aufrufe hier sind GET), damit kein Body doppelt gesendet wird.
+/// </summary>
 public sealed class GraphAuthHandler(GraphTokenProvider tokens) : DelegatingHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        if (request.RequestUri is { Host: "graph.microsoft.com" })
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await tokens.GetTokenAsync(ct));
+        if (request.RequestUri is not { Host: "graph.microsoft.com" })
+            return await base.SendAsync(request, ct);
+
+        var token = await tokens.GetTokenAsync(ct);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await base.SendAsync(request, ct);
+        if (response.StatusCode != HttpStatusCode.Unauthorized || request.Content is not null)
+            return response;
+
+        response.Dispose();
+        tokens.Invalidate(token);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await tokens.GetTokenAsync(ct));
         return await base.SendAsync(request, ct);
     }
 }

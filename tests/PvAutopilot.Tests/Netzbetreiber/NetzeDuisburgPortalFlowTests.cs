@@ -171,7 +171,8 @@ public class NetzeDuisburgPortalFlowTests
 
         var ex = await Assert.ThrowsAsync<AutomationException>(() => Flow().RehearseAsync(Package(), default));
 
-        Assert.IsType<TimeoutException>(ex.InnerException);
+        Assert.Null(ex.InnerException);
+        Assert.Contains(nameof(TimeoutException), ex.Message);
     }
 
     [Theory]
@@ -188,7 +189,8 @@ public class NetzeDuisburgPortalFlowTests
         var ex = await Assert.ThrowsAsync<AutomationException>(() => Flow().RehearseAsync(Package(), default));
 
         Assert.IsNotType<SubmissionNotSentException>(ex);
-        Assert.Same(inner, ex.InnerException);
+        Assert.Null(ex.InnerException);
+        Assert.Contains(nameof(InvalidOperationException), ex.Message);
         Assert.Contains(step.ToString(), ex.Message);
         Assert.Contains("shot-", ex.Message);
         Assert.True(_session.Disposed);
@@ -196,14 +198,28 @@ public class NetzeDuisburgPortalFlowTests
     }
 
     [Fact]
-    public async Task Rehearsal_document_fetch_failure_is_an_automation_error()
+    public async Task Rehearsal_document_fetch_failure_is_an_automation_error_before_any_session()
     {
-        _resolver.Failure = new HttpRequestException("SharePoint 503");
+        _resolver.Failure = new DocumentUnavailableException("SharePoint-Datei nicht gefunden");
 
         var ex = await Assert.ThrowsAsync<AutomationException>(() => Flow().RehearseAsync(Package(), default));
 
-        Assert.IsType<HttpRequestException>(ex.InnerException);
-        Assert.Contains(PortalStep.Upload.ToString(), ex.Message);
+        Assert.Null(ex.InnerException);
+        Assert.Contains(nameof(DocumentUnavailableException), ex.Message);
+        Assert.Equal(0, _factory.Opened);
+    }
+
+    [Fact]
+    public async Task Rehearsal_too_large_attachment_stops_before_login_with_a_clear_message()
+    {
+        _resolver.Failure = new DocumentTooLargeException(DocumentKind.Schaltplan, "test", 25L * 1024 * 1024);
+
+        var ex = await Assert.ThrowsAsync<AutomationException>(() => Flow().RehearseAsync(Package(), default));
+
+        Assert.Contains("Anhang zu groß", ex.Message);
+        Assert.Contains("Schaltplan", ex.Message);
+        Assert.Equal(0, _factory.Opened);
+        Assert.Empty(_session.Calls);
     }
 
     // ---- Versand ----
@@ -261,7 +277,8 @@ public class NetzeDuisburgPortalFlowTests
 
         var ex = await Assert.ThrowsAsync<SubmissionNotSentException>(() => Flow().SendAsync(Package(), default));
 
-        Assert.Same(inner, ex.InnerException);
+        Assert.Null(ex.InnerException);
+        Assert.Contains(nameof(InvalidOperationException), ex.Message);
         Assert.Contains(step.ToString(), ex.Message);
         Assert.Contains("shot-", ex.Message);
         Assert.Equal(0, _session.SubmitCoreCalls);
@@ -270,14 +287,74 @@ public class NetzeDuisburgPortalFlowTests
     }
 
     [Fact]
-    public async Task Send_document_fetch_failure_is_not_sent()
+    public async Task Send_document_fetch_failure_is_not_sent_and_opens_no_session()
     {
         _resolver.Failure = new HttpRequestException("SharePoint 503");
 
         var ex = await Assert.ThrowsAsync<SubmissionNotSentException>(() => Flow().SendAsync(Package(), default));
 
-        Assert.IsType<HttpRequestException>(ex.InnerException);
+        Assert.Null(ex.InnerException);
+        Assert.Contains(nameof(HttpRequestException), ex.Message);
+        Assert.Equal(0, _factory.Opened);
         Assert.Equal(0, _session.SubmitCoreCalls);
+    }
+
+    [Fact]
+    public async Task Send_too_large_attachment_is_not_sent_with_a_clear_message_before_login()
+    {
+        _resolver.Failure = new DocumentTooLargeException(DocumentKind.EvuVollmacht, "test", 25L * 1024 * 1024);
+
+        var ex = await Assert.ThrowsAsync<SubmissionNotSentException>(() => Flow().SendAsync(Package(), default));
+
+        Assert.Contains("Anhang zu groß", ex.Message);
+        Assert.Contains("EvuVollmacht", ex.Message);
+        Assert.DoesNotContain("geheim", ex.Message);
+        Assert.Equal(0, _factory.Opened);
+        Assert.Empty(_session.Calls);
+    }
+
+    // ---- Keine personenbezogenen Daten über innere Exceptions ----
+
+    private const string PiiMessage = "Erika Mustermann, Hauptstraße 1, erika@example.org";
+
+    [Fact]
+    public async Task Rehearsal_errors_carry_no_inner_exception_and_no_foreign_message()
+    {
+        _factory.Failure = new InvalidOperationException(PiiMessage);
+        var open = await Assert.ThrowsAsync<AutomationException>(() => Flow().RehearseAsync(Package(), default));
+
+        _factory.Failure = null;
+        _session.Failures["Fill"] = new InvalidOperationException(PiiMessage);
+        var step = await Assert.ThrowsAsync<AutomationException>(() => Flow().RehearseAsync(Package(), default));
+
+        foreach (var ex in new Exception[] { open, step })
+        {
+            Assert.Null(ex.InnerException);
+            Assert.DoesNotContain("Erika", ex.Message);
+            Assert.Contains(nameof(InvalidOperationException), ex.Message);
+        }
+    }
+
+    [Fact]
+    public async Task Send_errors_carry_no_inner_exception_and_no_foreign_message()
+    {
+        _factory.Failure = new InvalidOperationException(PiiMessage);
+        var open = await Assert.ThrowsAsync<SubmissionNotSentException>(() => Flow().SendAsync(Package(), default));
+
+        _factory.Failure = null;
+        _session.Failures["Fill"] = new InvalidOperationException(PiiMessage);
+        var fill = await Assert.ThrowsAsync<SubmissionNotSentException>(() => Flow().SendAsync(Package(), default));
+
+        _session.Failures.Clear();
+        _session.Failures["Submit"] = new InvalidOperationException(PiiMessage);
+        var submit = await Assert.ThrowsAsync<AutomationException>(() => Flow().SendAsync(Package(), default));
+
+        foreach (var ex in new Exception[] { open, fill, submit })
+        {
+            Assert.Null(ex.InnerException);
+            Assert.DoesNotContain("Erika", ex.Message);
+            Assert.Contains(nameof(InvalidOperationException), ex.Message);
+        }
     }
 
     [Fact]
@@ -301,7 +378,8 @@ public class NetzeDuisburgPortalFlowTests
         var ex = await Assert.ThrowsAsync<AutomationException>(() => Flow().SendAsync(Package(), default));
 
         Assert.IsNotType<SubmissionNotSentException>(ex);
-        Assert.Same(inner, ex.InnerException);
+        Assert.Null(ex.InnerException);
+        Assert.Contains(nameof(TimeoutException), ex.Message);
         Assert.Contains("unklar", ex.Message);
         Assert.True(_session.Disposed);
     }

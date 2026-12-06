@@ -15,8 +15,10 @@ namespace PvAutopilot.Ai.OpenAi;
 /// Anzahl gefundener Werte und Tokens.
 /// </summary>
 /// <remarks>
-/// 429, 5xx, 401/403/404 und Timeout werfen (technischer Fehler, Retry bzw. Blockade). Ein abgelehntes Dokument (400), eine
-/// unvollständige Antwort oder eine nicht schemakonforme Antwort ergeben <see cref="DatasheetReadResult.NotRead"/> mit Warnung.
+/// 429 (Rate-Limit), 5xx und Timeout werfen (technischer Fehler, Retry bzw. Blockade). 401/403/404 und 429 mit Fehlercode
+/// <c>insufficient_quota</c> sind dauerhaft: <see cref="DatasheetReadResult.Failed"/> mit Grund (Werte leer, Vorgang läuft weiter,
+/// nichts wird zwischengespeichert). Ein abgelehntes Dokument (400), eine unvollständige Antwort oder eine nicht schemakonforme
+/// Antwort ergeben <see cref="DatasheetReadResult.NotRead"/> mit Warnung im Log.
 /// </remarks>
 public sealed class OpenAiDatasheetReader(HttpClient http, IOptions<OpenAiOptions> options, ILogger<OpenAiDatasheetReader> logger)
     : IDatasheetReader
@@ -40,11 +42,22 @@ public sealed class OpenAiDatasheetReader(HttpClient http, IOptions<OpenAiOption
         }
         if (!response.IsSuccessStatusCode)
         {
-            var hint = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound
-                ? " – OpenAI:ApiKey und OpenAI:Model prüfen"
-                : string.Empty;
-            // Kein Body: er kann Teile des Dokuments zitieren.
-            throw new HttpRequestException($"OpenAI Responses API: HTTP {(int)response.StatusCode}{hint}", null, response.StatusCode);
+            var status = (int)response.StatusCode;
+            // Dauerhafte Fehler: Ein Retry hilft nicht, die Werte sind optional → nicht gelesen, Vorgang läuft weiter.
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+            {
+                logger.LogWarning("OpenAI: HTTP {StatusCode}, Datenblatt nicht ausgelesen – OpenAI:ApiKey und OpenAI:Model prüfen: {Hersteller} {Modell}",
+                    status, request.Hersteller, request.Modell);
+                return DatasheetReadResult.Failed($"OpenAI HTTP {status} – OpenAI:ApiKey und OpenAI:Model prüfen");
+            }
+            if (response.StatusCode == HttpStatusCode.TooManyRequests && await IsInsufficientQuotaAsync(response, ct))
+            {
+                logger.LogWarning("OpenAI: Kontingent aufgebraucht (insufficient_quota), Datenblatt nicht ausgelesen: {Hersteller} {Modell}",
+                    request.Hersteller, request.Modell);
+                return DatasheetReadResult.Failed("OpenAI-Kontingent aufgebraucht (HTTP 429 insufficient_quota) – Abrechnung/Limits prüfen");
+            }
+            // Vorübergehend (Rate-Limit, 5xx): technischer Fehler, Retry. Kein Body: er kann Teile des Dokuments zitieren.
+            throw new HttpRequestException($"OpenAI Responses API: HTTP {status}", null, response.StatusCode);
         }
 
         JsonDocument? doc;
@@ -85,7 +98,7 @@ public sealed class OpenAiDatasheetReader(HttpClient http, IOptions<OpenAiOption
                     new
                     {
                         type = "input_text",
-                        text = $"Gerät: {request.Hersteller} {request.Modell}. Geräteart: {(request.Kind == ProductKind.Speicher ? "Batteriespeicher (ggf. mit Hybrid-/Speicherumrichter)" : "Wechselrichter")}. "
+                        text = $"Gerät: {request.Hersteller} {request.Modell}. Geräteart: {DeviceKind(request.Kind)}. "
                             + "Lies die Werte aus dem beigefügten Datenblatt.",
                     },
                 },
@@ -97,6 +110,33 @@ public sealed class OpenAiDatasheetReader(HttpClient http, IOptions<OpenAiOption
         },
         store = false,
     };
+
+    internal static string DeviceKind(ProductKind kind) => kind switch
+    {
+        ProductKind.Speicher => "Batteriespeicher (ggf. mit Hybrid-/Speicherumrichter)",
+        ProductKind.Hybrid => "Hybridgerät (Wechselrichter mit integriertem Batteriespeicher) – alle Felder sind relevant",
+        _ => "Wechselrichter",
+    };
+
+    /// <summary>
+    /// <c>true</c>, wenn der Fehler-Body den Code <c>insufficient_quota</c> trägt (Kontingent/Abrechnung, kein Rate-Limit).
+    /// Nur der Code wird gelesen, der Body nie geloggt.
+    /// </summary>
+    private static async Task<bool> IsInsufficientQuotaAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            using var doc = await response.Content.ReadFromJsonAsync<JsonDocument>(ct);
+            return doc is not null && doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object
+                && ((error.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String && code.GetString() == "insufficient_quota")
+                    || (error.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() == "insufficient_quota"));
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Text der ersten <c>output_text</c>-Ausgabe einer abgeschlossenen Antwort; Verweigerung oder Abbruch ergeben <c>false</c>.</summary>
     private static bool TryGetOutputText(JsonElement root, out string text)

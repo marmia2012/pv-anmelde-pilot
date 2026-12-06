@@ -7,6 +7,12 @@ namespace PvAutopilot.Core.DataCard;
 public sealed record DataCardAggregation(NabDataCard? Card, IReadOnlyList<string> MissingFields)
 {
     public bool IsComplete => Card is not null && MissingFields.Count == 0;
+
+    /// <summary>
+    /// Hinweise, die den Vorgang nicht aufhalten (z. B. optionale Datenblattwerte nicht auslesbar). Ohne personenbezogene Daten
+    /// und ohne URLs; jeder Hinweis höchstens einmal.
+    /// </summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
 }
 
 /// <summary>Baut die NAB-Datenkarte aus den konfigurierten Datenquellen zusammen.</summary>
@@ -34,11 +40,11 @@ public sealed class NabDataCardAggregator(
 
         if (project.Anlagenbetreiber is null) missing.Add("Anlagenbetreiber");
         if (project.Anlagenadresse is null) missing.Add("Anlagenadresse");
-        // Errichter: Override am Vorgang vor dem Errichter der Instanz.
-        var errichter = project.Errichter ?? errichterOptions.Value.ToErrichter();
-        // Kontaktfelder (Straße, Telefon, E-Mail) kommen immer aus der Instanz, auch bei Override von Firma/Ort am Deal.
-        if (errichter is not null)
-            errichter = errichterOptions.Value.WithContact(errichter);
+        // Errichter: Override am Vorgang vor dem Errichter der Instanz. Die Kontaktfelder der Instanz (Straße, Telefon, E-Mail)
+        // gehören nur zur Instanz-Firma: Ein Override einer fremden Firma bekommt sie nicht.
+        var errichter = project.Errichter is { } overridden
+            ? errichterOptions.Value.WithContact(overridden)
+            : errichterOptions.Value.ToErrichter();
         if (errichter is null) missing.Add("Anlagenerrichter");
         if (plan.Module.Count == 0) missing.Add("Module");
         if (plan.Wechselrichter.Count == 0) missing.Add("Wechselrichter");
@@ -58,7 +64,8 @@ public sealed class NabDataCardAggregator(
         foreach (var (hersteller, modell) in products)
             documents.AddRange(await productDocuments.GetProductDocumentsAsync(hersteller, modell, ct));
 
-        var (wechselrichter, speicher) = await ApplyDatasheetValuesAsync(plan.Wechselrichter, plan.Speicher, missing, ct);
+        var warnings = new List<string>();
+        var (wechselrichter, speicher) = await ApplyDatasheetValuesAsync(plan.Wechselrichter, plan.Speicher, missing, warnings, ct);
 
         var card = new NabDataCard
         {
@@ -83,39 +90,69 @@ public sealed class NabDataCardAggregator(
             Dokumente = documents,
         };
 
-        return new DataCardAggregation(card, missing);
+        return new DataCardAggregation(card, missing) { Warnings = warnings };
     }
 
     /// <summary>
     /// Ergänzt Wechselrichter und Speicher um die Datenblattwerte (Datenblatt aus dem Reonic-Katalog, Werte per Cache/KI).
     /// Katalogwerte bleiben: <c>ScheinleistungKva</c>, <c>Phasen</c> und <c>Kopplung</c> werden nur gefüllt, wenn sie leer sind.
     /// Ohne Datenblatt-Dienst oder ohne Datenblatt am Produkt bleibt alles unverändert.
+    /// <para>
+    /// Die Werte sind optional: Ein nicht abrufbares Datenblatt oder ein dauerhafter Fehler beim Auslesen ergibt leere Werte und
+    /// einen Hinweis in <paramref name="warnings"/>; nur ein zu großes Datenblatt ist ein fachliches Problem (<paramref name="missing"/>).
+    /// Vorübergehende technische Fehler (Rate-Limit, 5xx, Timeout) laufen als Exception weiter (Retry).
+    /// </para>
     /// </summary>
     private async Task<(IReadOnlyList<WechselrichterPosition>, Batteriespeicher?)> ApplyDatasheetValuesAsync(
-        IReadOnlyList<WechselrichterPosition> wechselrichter, Batteriespeicher? speicher, List<string> missing, CancellationToken ct)
+        IReadOnlyList<WechselrichterPosition> wechselrichter, Batteriespeicher? speicher, List<string> missing, List<string> warnings,
+        CancellationToken ct)
     {
         if (datasheets is null)
             return (wechselrichter, speicher);
 
-        // Dasselbe Gerät (z. B. Hybridwechselrichter mit Speicher) nur einmal auslesen.
-        var lookups = new Dictionary<(string, string), DatasheetLookup>();
+        void Warn(string warning)
+        {
+            if (!warnings.Contains(warning))
+                warnings.Add(warning);
+        }
+
+        // Ist dasselbe Gerät Wechselrichter und Speicher (All-in-One-/Hybridsystem), wird es mit allen Feldern gelesen.
+        bool IsHybrid(string hersteller, string modell) =>
+            speicher is not null && speicher.Hersteller == hersteller && speicher.Modell == modell
+            && wechselrichter.Any(w => w.Hersteller == hersteller && w.Modell == modell);
+
+        // Je Lauf ein Gerät nur einmal auslesen (auch erfolglos); die Produktart gehört zum Schlüssel, damit ein einseitig
+        // gelesenes Ergebnis nie für eine andere Art gilt.
+        var lookups = new Dictionary<(ProductKind, string, string), DatasheetLookup?>();
         async Task<DatasheetLookup?> LookupAsync(ProductKind kind, string hersteller, string modell, DocumentRef? datasheet)
         {
             if (datasheet is not { Kind: DocumentKind.Datenblatt })
                 return null;
-            if (lookups.TryGetValue((hersteller, modell), out var known))
+            if (IsHybrid(hersteller, modell))
+                kind = ProductKind.Hybrid;
+            if (lookups.TryGetValue((kind, hersteller, modell), out var known))
                 return known;
+
+            DatasheetLookup? lookup;
             try
             {
-                var lookup = await datasheets.GetAsync(kind, hersteller, modell, datasheet, ct);
-                lookups[(hersteller, modell)] = lookup;
-                return lookup;
+                lookup = await datasheets.GetAsync(kind, hersteller, modell, datasheet, ct);
+                if (lookup.Problem is { } problem)
+                    Warn($"Datenblattwerte nicht ausgelesen ({problem}), Felder bleiben leer: {hersteller} {modell}");
             }
             catch (DocumentTooLargeException)
             {
                 missing.Add($"Datenblatt zu groß für das automatische Auslesen: {hersteller} {modell}");
-                return null;
+                lookup = null;
             }
+            catch (DocumentUnavailableException)
+            {
+                // Keine URL und keine Meldung der Quelle: nur das Produkt.
+                Warn($"Datenblatt nicht abrufbar (Link fehlt, abgelaufen oder ungültig), Datenblattwerte bleiben leer: {hersteller} {modell}");
+                lookup = null;
+            }
+            lookups[(kind, hersteller, modell)] = lookup;
+            return lookup;
         }
 
         var result = new List<WechselrichterPosition>(wechselrichter.Count);

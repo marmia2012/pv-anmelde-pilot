@@ -17,7 +17,7 @@ public sealed class ErrichterOptions
     /// <summary>Netzbetreiber, bei dem der Errichter eingetragen ist.</summary>
     public string EingetragenBeiNetzbetreiber { get; set; } = string.Empty;
 
-    /// <summary>Kontakt des Errichters für die Formulare (E.3, E.8); leer = Felder bleiben leer. Gilt immer, auch bei Errichter-Override am Deal.</summary>
+    /// <summary>Kontakt des Errichters für die Formulare (E.3, E.8); leer = Felder bleiben leer. Gilt für den Errichter der Instanz und für einen Override am Deal mit derselben Firma, nicht für fremde Firmen.</summary>
     public string Strasse { get; set; } = string.Empty;
     public string PlzOrt { get; set; } = string.Empty;
     public string Telefon { get; set; } = string.Empty;
@@ -30,14 +30,23 @@ public sealed class ErrichterOptions
             : new Anlagenerrichter(Firma.Trim(), Ort.Trim(), NullIfEmpty(Eintragungsnummer), NullIfEmpty(EingetragenBeiNetzbetreiber),
                 NullIfEmpty(Strasse), NullIfEmpty(PlzOrt), NullIfEmpty(Telefon), NullIfEmpty(Email));
 
-    /// <summary>Setzt die Kontaktfelder der Instanz auf einen (ggf. am Deal überschriebenen) Errichter.</summary>
-    public Anlagenerrichter WithContact(Anlagenerrichter errichter) => errichter with
-    {
-        Strasse = NullIfEmpty(Strasse),
-        PlzOrt = NullIfEmpty(PlzOrt),
-        Telefon = NullIfEmpty(Telefon),
-        Email = NullIfEmpty(Email),
-    };
+    /// <summary>
+    /// Kontaktfelder für einen am Deal überschriebenen Errichter: Ist er die Firma der Instanz (getrimmt, Groß/klein egal),
+    /// bekommt er den Kontakt der Instanz; bei einer fremden Firma bleiben die Kontaktfelder leer – der Instanz-Kontakt gehört
+    /// nicht zu ihr.
+    /// </summary>
+    public Anlagenerrichter WithContact(Anlagenerrichter errichter) => IsInstanceFirm(errichter.Firma)
+        ? errichter with
+        {
+            Strasse = NullIfEmpty(Strasse),
+            PlzOrt = NullIfEmpty(PlzOrt),
+            Telefon = NullIfEmpty(Telefon),
+            Email = NullIfEmpty(Email),
+        }
+        : errichter with { Strasse = null, PlzOrt = null, Telefon = null, Email = null };
+
+    private bool IsInstanceFirm(string firma) =>
+        !string.IsNullOrWhiteSpace(Firma) && string.Equals(firma?.Trim(), Firma.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private static string? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

@@ -120,7 +120,7 @@ Bewusst leer: Energieart Wind/Wasser/Sonstige · BHKW-Felder · Blindleistungsko
 | dauerhaft auf % begrenzt / ja | 60 / ja (Dataflow) |
 | Nachweis Errichter: Ausweis-Nr / bei Netzbetreiber | `Errichter.Eintragungsnummer` / `Errichter.EingetragenBeiNetzbetreiber` |
 
-Errichter Straße sowie Telefon, E-Mail (Feld „Telefon, E-Mail“) kommen aus `Errichter.Strasse` / `.Telefon` / `.Email` (immer aus der Instanz-Konfiguration; leer = Feld bleibt leer).
+Errichter Straße sowie Telefon, E-Mail (Feld „Telefon, E-Mail“) kommen aus `Errichter.Strasse` / `.Telefon` / `.Email` (aus der Instanz-Konfiguration; leer = Feld bleibt leer). Die Instanz-Kontaktdaten gelten nur für den Errichter der Instanz oder einen Deal-Override mit derselben Firma (getrimmt, Groß/klein egal); bei einer fremden Firma am Deal bleiben Straße, PLZ/Ort, Telefon und E-Mail leer.
 
 Bewusst leer: Wechselstrom L1/L2/L3 (Außenleiter) · Datenblattfelder, die das Datenblatt nicht nennt · Primärenergieträger getrennt erfasst, Einspeisevergütungen korrekt erfasst (nicht im Dataflow) · Ferngesteuert ja · Bemerkungen · Unterschrift Errichter, Ort/Datum.
 
@@ -144,7 +144,7 @@ Bewusst leer: Wechselstrom L1/L2/L3 (Außenleiter) · Datenblattfelder, die das 
 | Datum der Inbetriebsetzung | `AnmeldeProcess.Inbetriebnahmedatum` |
 
 Bewusst leer:
-- Errichter Straße, Telefon, E-Mail: aus der Instanz-Konfiguration wie bei E.3 (leer, wenn nicht konfiguriert).
+- Errichter Straße, Telefon, E-Mail: aus der Instanz-Konfiguration wie bei E.3 (leer, wenn nicht konfiguriert oder bei fremder Firma am Deal).
 - Integrierter NA-Schutz: Dataflow „ja“, das Formular fragt nur den eingestellten Wert U> ab; leer, wenn das Datenblatt ihn nicht nennt oder die Wechselrichter verschiedene Werte haben.
 - Zentraler NA-Schutz (Wert U>, Auslösetest, Ruhestromprinzip) – integrierter NA-Schutz.
 - Zertifizierte technische Steuerung 70 %, fernsteuerbare Leistungsreduzierung (E.3: ferngesteuert nein).
@@ -199,7 +199,9 @@ Code: `Channels/Portal/`. Umfang: nur die **Netzanmeldung**; die Fertigmeldung (
 
 **Ablauf**
 
-- Probelauf (DryRun): Login → Antrag anlegen → Seiten aus der Datenkarte füllen → Upload (erzeugte Formulare aus dem Paket, Anhänge der Datenkarte über `IDocumentContentResolver`) → Entwurf speichern, falls das Portal das kann. Rückgabe: Entwurfsnummer (nur im Log). Jeder Fehler → `AutomationException` (technisch: Retry, dann blockiert), Ledger bleibt `DryRun`. Doppelte Entwürfe bei wiederholten DryRuns sind akzeptiert (Beschluss 06.12.).
+- Vor dem Login (Probelauf und Versand): alle Anhänge der Datenkarte über `IDocumentContentResolver` laden. Ein zu großer Anhang (`DocumentTooLargeException`) bricht mit der Meldung „Anhang zu groß“ (Dokumentart, Quelle, Limit; nie Dateiname) ab, bevor das Portal berührt wird: im Probelauf `AutomationException`, im Versand `SubmissionNotSentException`. Ein nicht abrufbarer Anhang (`DocumentUnavailableException`, z. B. abgelaufene signierte URL) bleibt technisch (Retry). Hinweis: Für Kanäle gibt es keinen Weg, ein fachliches Problem als HubSpot-Task zu melden (fachliche Prüfungen laufen nur über `INetzbetreiberAdapter.Validate`); „Anhang zu groß“ ist deshalb ein technischer Fehler mit eindeutiger Meldung im technischen Log.
+- Fehlermeldungen der Klickstrecke tragen nie die innere Browser-/Sitzungs-Exception (deren Meldung kann Seiteninhalte mit personenbezogenen Daten enthalten), sondern Schritt und Exception-Typname.
+- Probelauf (DryRun): Login → Antrag anlegen → Seiten aus der Datenkarte füllen → Upload (erzeugte Formulare aus dem Paket, vorab geladene Anhänge) → Entwurf speichern, falls das Portal das kann. Rückgabe: Entwurfsnummer (nur im Log). Jeder Fehler → `AutomationException` (technisch: Retry, dann blockiert), Ledger bleibt `DryRun`. Doppelte Entwürfe bei wiederholten DryRuns sind akzeptiert (Beschluss 06.12.).
 - Versand (Review nach Freigabe, Live): dieselbe Strecke ohne Entwurf, dann Absenden; Vorgangsnummer → `ExternalReference`. Fehler **vor** dem Absenden-Klick (inkl. Sitzung öffnen, Abbruch, Absenden-Schaltfläche nicht gefunden) → `SubmissionNotSentException` (gefahrlos wiederholbar). Fehler **beim oder nach** dem Klick (z. B. keine Vorgangsnummer) → `AutomationException`; der Ledger bleibt auf `Sending` und meldet den Versand als „unklar“ (manuelle Prüfung). Das Schließen des Browsers nach dem Absenden kann den Versand nicht mehr „unklar“ machen (Fehler dort nur Warnung).
 - Die Datenkarte reist im `ApplicationPackage` mit (`DataCard`, als personenbezogen markiert; Paket nie loggen).
 
@@ -225,6 +227,7 @@ Code: `Channels/Portal/`. Umfang: nur die **Netzanmeldung**; die Fertigmeldung (
 - Datenblattwerte sind umgesetzt ([datenblatt-werte.md](datenblatt-werte.md)); offen bleibt die Prüfung der KI-Werte an echten Datenblättern.
 - Unterschrift (Bild von Michael) für E.1, E.3, E.8, Zählerantrag.
 - Errichter Straße/Telefon/E-Mail (E.3, E.8): Werte liefert Martin; bis dahin bleiben die Felder leer.
+- Abgelaufene signierte URLs der Anhänge (Reonic-Katalog/-Checkliste, HubSpot-Dateien): heute technischer Fehler mit Retry; solange die Datenkarte nicht neu aggregiert wird, bleibt die URL abgelaufen und jeder Retry scheitert. Offen: URLs vor dem Upload neu holen oder als fachliches Problem melden.
 - E.8 ab „Symmetrie“, Vorgaben aus der Einspeisezusage (Blindleistungsverfahren, TF-Sperren).
 - **Versand nach Freigabe:** ob die archivierten (geprüften) Dokumente oder neu erzeugte gesendet werden, entscheidet das Versandkanal-Feature.
 - **Darstellung vor Go-live prüfen** in macOS-Vorschau, Chrome und der HubSpot-Vorschau (Felder ohne `/AP`, Darstellung über `NeedAppearances`); ggf. Appearances mit eingebetteter Schrift erzeugen.

@@ -86,4 +86,48 @@ public sealed class EfProductDatasheetStoreTests : IDisposable
         Assert.False(await store.DeleteAsync(entry.Id, default));
         Assert.Empty(await store.FindByProductAsync("H", "WR", default));
     }
+
+    [Fact]
+    public async Task Other_database_errors_are_not_treated_as_a_conflict()
+    {
+        var broken = Entry(8m);
+        broken.DatasheetHash = null!; // NOT NULL verletzt, kein Unique-Konflikt
+
+        using var db = Db();
+        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => new EfProductDatasheetStore(db).AddOrGetAsync(broken, default));
+
+        Assert.False(EfProductDatasheetStore.IsUniqueViolation(ex));
+    }
+
+    [Fact]
+    public async Task Overlong_names_are_cut_to_the_column_length_and_found_with_the_same_long_name()
+    {
+        var hersteller = new string('H', 250);
+        var modell = new string('M', 230);
+        var entry = Entry(8m, modell: modell);
+        entry.Hersteller = hersteller;
+
+        using (var db = Db())
+            await new EfProductDatasheetStore(db).AddOrGetAsync(entry, default);
+
+        using var read = Db();
+        var store = new EfProductDatasheetStore(read);
+        var loaded = Assert.Single(await store.FindByProductAsync(hersteller, modell, default));
+        Assert.Equal(EfProductDatasheetStore.MaxNameLength, loaded.Hersteller.Length);
+        Assert.Equal(EfProductDatasheetStore.MaxNameLength, loaded.Modell.Length);
+    }
+
+    [Fact]
+    public async Task Conflict_with_overlong_names_returns_the_existing_entry()
+    {
+        var modell = new string('M', 230);
+        var first = Entry(8m, modell: modell);
+        using (var db = Db())
+            await new EfProductDatasheetStore(db).AddOrGetAsync(first, default);
+
+        using var second = Db();
+        var result = await new EfProductDatasheetStore(second).AddOrGetAsync(Entry(99m, modell: modell), default);
+
+        Assert.Equal(first.Id, result.Id);
+    }
 }

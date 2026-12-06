@@ -5,8 +5,9 @@ using PvAutopilot.Core.Sources;
 
 namespace PvAutopilot.Core.Datasheets;
 
-/// <param name="Origin"><c>null</c>, wenn keine Werte vorliegen (Reader deaktiviert oder Antwort nicht verwertbar).</param>
-public sealed record DatasheetLookup(DatasheetValues Values, DatasheetOrigin? Origin)
+/// <param name="Origin"><c>null</c>, wenn keine Werte vorliegen (Reader deaktiviert, Antwort nicht verwertbar, dauerhafter Fehler).</param>
+/// <param name="Problem">Grund für fehlende Werte, den ein Mensch kennen sollte (siehe <see cref="DatasheetReadResult.Problem"/>).</param>
+public sealed record DatasheetLookup(DatasheetValues Values, DatasheetOrigin? Origin, string? Problem = null)
 {
     public static DatasheetLookup Empty { get; } = new(new DatasheetValues(), null);
 }
@@ -23,6 +24,7 @@ public sealed class DatasheetValueService(
     ILogger<DatasheetValueService> logger)
 {
     /// <exception cref="DocumentTooLargeException">Datenblatt über dem Größenlimit.</exception>
+    /// <exception cref="DocumentUnavailableException">Datenblatt nicht abrufbar (Link tot, abgelaufen, keine https-URL).</exception>
     public async Task<DatasheetLookup> GetAsync(ProductKind kind, string hersteller, string modell, DocumentRef datasheet, CancellationToken ct)
     {
         var content = await documents.GetContentAsync(datasheet, ct);
@@ -46,7 +48,10 @@ public sealed class DatasheetValueService(
 
         var read = await reader.ReadAsync(new DatasheetRequest(hersteller, modell, kind), content.Bytes, ct);
         if (read.Model is null)
-            return DatasheetLookup.Empty; // nichts gelesen: nicht speichern, damit ein späterer Lauf es erneut versucht
+        {
+            // Nichts gelesen (auch bei dauerhaftem Fehler): nicht speichern, damit ein späterer Lauf es erneut versucht.
+            return read.Problem is null ? DatasheetLookup.Empty : DatasheetLookup.Empty with { Problem = read.Problem };
+        }
 
         var now = time.GetUtcNow();
         var saved = await store.AddOrGetAsync(new ProductDatasheetValues

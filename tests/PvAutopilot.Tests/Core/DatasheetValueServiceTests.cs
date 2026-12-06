@@ -138,6 +138,20 @@ public class DatasheetValueServiceTests
         Assert.Null(lookup.Origin);
         Assert.Equal(0, lookup.Values.FoundCount);
         Assert.Empty(await _store.ListAsync(null, null, default));
+        Assert.Null(lookup.Problem);
+    }
+
+    [Fact]
+    public async Task Permanent_reader_failure_gives_the_problem_and_is_not_stored()
+    {
+        _reader.Result = DatasheetReadResult.Failed("OpenAI HTTP 401");
+
+        var lookup = await Get();
+
+        Assert.Equal("OpenAI HTTP 401", lookup.Problem);
+        Assert.Null(lookup.Origin);
+        Assert.Equal(0, lookup.Values.FoundCount);
+        Assert.Empty(await _store.ListAsync(null, null, default));
     }
 
     [Fact]

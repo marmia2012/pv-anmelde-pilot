@@ -82,6 +82,7 @@ public class OpenAiDatasheetReaderTests
     [Theory]
     [InlineData(ProductKind.Speicher, "Batteriespeicher")]
     [InlineData(ProductKind.Wechselrichter, "Wechselrichter")]
+    [InlineData(ProductKind.Hybrid, "Hybridgerät (Wechselrichter mit integriertem Batteriespeicher) – alle Felder sind relevant")]
     public async Task Request_names_the_device_kind(ProductKind kind, string expected)
     {
         Answer(AnswerObject());
@@ -244,12 +245,9 @@ public class OpenAiDatasheetReaderTests
     [InlineData(HttpStatusCode.InternalServerError)]
     [InlineData(HttpStatusCode.BadGateway)]
     [InlineData(HttpStatusCode.ServiceUnavailable)]
-    [InlineData(HttpStatusCode.Unauthorized)]
-    [InlineData(HttpStatusCode.Forbidden)]
-    [InlineData(HttpStatusCode.NotFound)]
-    public async Task Technical_errors_are_thrown_with_the_status_but_without_body_or_key(HttpStatusCode status)
+    public async Task Transient_errors_are_thrown_with_the_status_but_without_body_or_key(HttpStatusCode status)
     {
-        _http.Respond = _ => FakeHttp.Json("{\"error\":{\"message\":\"Incorrect API key sk-test-geheim-4711 VERTRAULICHER-INHALT\"}}", status);
+        _http.Respond = _ => FakeHttp.Json("{\"error\":{\"message\":\"Incorrect API key sk-test-geheim-4711 VERTRAULICHER-INHALT\",\"code\":\"rate_limit_exceeded\"}}", status);
 
         var ex = await Assert.ThrowsAsync<HttpRequestException>(() => Reader().ReadAsync(Request, Pdf, default));
 
@@ -260,16 +258,49 @@ public class OpenAiDatasheetReaderTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.Unauthorized, true)]
-    [InlineData(HttpStatusCode.NotFound, true)]
-    [InlineData(HttpStatusCode.TooManyRequests, false)]
-    public async Task Config_errors_carry_a_hint_for_key_and_model(HttpStatusCode status, bool hint)
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task Permanent_config_errors_are_not_read_with_a_reason_and_hint_but_without_body_or_key(HttpStatusCode status)
     {
-        _http.Respond = _ => new HttpResponseMessage(status);
+        _http.Respond = _ => FakeHttp.Json("{\"error\":{\"message\":\"Incorrect API key sk-test-geheim-4711 VERTRAULICHER-INHALT\"}}", status);
 
-        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => Reader().ReadAsync(Request, Pdf, default));
+        var result = await Reader().ReadAsync(Request, Pdf, default);
 
-        Assert.Equal(hint, ex.Message.Contains("OpenAI:ApiKey"));
+        Assert.Null(result.Model);
+        Assert.Equal(0, result.Values.FoundCount);
+        Assert.Contains(((int)status).ToString(), result.Problem);
+        Assert.Contains("OpenAI:ApiKey", result.Problem);
+        Assert.DoesNotContain("VERTRAULICHER", result.Problem);
+        Assert.DoesNotContain("sk-", result.Problem);
+        Assert.DoesNotContain("VERTRAULICHER", _log.All);
+        Assert.DoesNotContain("sk-test", _log.All);
+        Assert.Contains(_log.Messages, m => m.StartsWith("Warning"));
+    }
+
+    [Theory]
+    [InlineData("{\"error\":{\"message\":\"You exceeded your current quota\",\"type\":\"insufficient_quota\",\"code\":\"insufficient_quota\"}}")]
+    [InlineData("{\"error\":{\"message\":\"quota\",\"type\":\"insufficient_quota\",\"code\":null}}")]
+    public async Task Rate_limit_with_insufficient_quota_is_permanent_and_not_read(string body)
+    {
+        _http.Respond = _ => FakeHttp.Json(body, HttpStatusCode.TooManyRequests);
+
+        var result = await Reader().ReadAsync(Request, Pdf, default);
+
+        Assert.Null(result.Model);
+        Assert.Contains("insufficient_quota", result.Problem);
+        Assert.DoesNotContain("exceeded", result.Problem);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("kein json")]
+    [InlineData("{\"error\":\"insufficient_quota\"}")]
+    public async Task Rate_limit_without_a_quota_code_stays_a_technical_error(string body)
+    {
+        _http.Respond = _ => new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent(body) };
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => Reader().ReadAsync(Request, Pdf, default));
     }
 
     [Fact]

@@ -7,7 +7,7 @@ Die Formulare E.2, E.3 und E.8 brauchen technische Werte, die weder Reonic-Katal
 ## Ablauf in der Datenkarte
 
 1. Der Reonic-Adapter hängt jedem Wechselrichter und dem Speicher das Katalog-Datenblatt an (`Datenblatt`, Quelle `reonic-catalog`).
-2. Der `NabDataCardAggregator` holt je Produkt (Hersteller + Modell, ein Gerät nur einmal je Lauf) über den `DatasheetValueService` die Werte:
+2. Der `NabDataCardAggregator` holt je Produkt (Hersteller + Modell + Produktart, ein Gerät nur einmal je Lauf) über den `DatasheetValueService` die Werte. Ist dasselbe Gerät in der Datenkarte Wechselrichter **und** Speicher (z. B. Reonic `allInOneEnergyStorageSystem`), wird es mit der Produktart `Hybrid` gelesen: Der Prompt nennt es „Hybridgerät“, alle Felder sind relevant. (Vorher wurde es als Wechselrichter gelesen und die Speicherfelder blieben leer.)
    1. Das Datenblatt wird über den Dokumentabruf geladen und mit SHA-256 gehasht.
    2. Gibt es für (Hersteller, Modell) einen **manuellen** Eintrag, gilt er immer. Ist das Datenblatt inzwischen ein anderes (anderer Hash), warnt das Log „Datenblatt geändert, manuelle Werte prüfen“; die manuellen Werte bleiben.
    3. Sonst Cache-Treffer für (Hersteller, Modell, Hash) → Werte ohne KI-Aufruf.
@@ -15,7 +15,18 @@ Die Formulare E.2, E.3 und E.8 brauchen technische Werte, die weder Reonic-Katal
 3. Die Werte landen in `WechselrichterPosition` (`BemessungsstromA`, `Verschiebungsfaktor`, `UGroesserV`) und `Batteriespeicher` (`NutzbareKapazitaetKwh`, `Phasen`, `Inselnetzfaehig`, `Umrichter…`, Leistungswerte). `ScheinleistungKva` (Wechselrichter), `Phasen` (Wechselrichter) und `Kopplung` werden nur gefüllt, wenn der Katalog sie nicht kennt. Alle neuen Felder sind optional; ältere gespeicherte Datenkarten bleiben lesbar.
 4. `WerteHerkunft` (`Ki`/`Manuell`) merkt sich je Produkt, woher die Werte stammen. Die Audit-Notiz `datasheet-values` („Datenblattwerte per KI gelesen, bitte prüfen: …“) nennt die Produkte mit KI-Werten; als Notiz am Deal nur mit `HubSpot__WriteEnabled=true`, immer im technischen Log. Im Modus `Review` prüft ein Mensch die erzeugten Formulare vor dem Absenden.
 
-Datenblatt über dem Größenlimit (`Documents:MaxBytes`) → die Datenkarte meldet „Datenblatt zu groß für das automatische Auslesen: Hersteller Modell“ (fachlich, HubSpot-Task). Ein nicht abrufbares Datenblatt (404, Signatur abgelaufen) ist ein technischer Fehler (Retry).
+Datenblatt über dem Größenlimit (`Documents:MaxBytes`) → die Datenkarte meldet „Datenblatt zu groß für das automatische Auslesen: Hersteller Modell“ (fachlich, HubSpot-Task).
+
+Die Datenblattwerte sind **optional** und blockieren den Vorgang nicht (bewusste Anpassung gegenüber Plan B3, dort waren 401/403/404 technische Fehler):
+
+| Fall | Ergebnis |
+|---|---|
+| Datenblatt nicht abrufbar (`DocumentUnavailableException`: Link tot, abgelaufen, keine https-URL) | Werte leer, Hinweis „Datenblatt nicht abrufbar … Hersteller Modell“ (ohne URL), Vorgang läuft weiter |
+| OpenAI 401/403/404 (Key/Modell falsch), 429 mit Fehlercode `insufficient_quota` | Reader liefert „nicht gelesen“ mit Grund (`DatasheetReadResult.Failed`); Werte leer, Hinweis mit Grund und Produkt (je Produkt und Lauf einmal), **nichts im Cache** (nächster Lauf versucht es erneut) |
+| OpenAI 429 Rate-Limit (ohne `insufficient_quota`), 5xx, Timeout | technischer Fehler (Exception, Retry der Prozesssteuerung) |
+| 400, unvollständige oder nicht schemakonforme Antwort | Werte leer, Warnung im Log, nichts im Cache |
+
+Die Hinweise stehen in `DataCardAggregation.Warnings`; der Schritt „Datenkarte“ schreibt sie als Audit-Eintrag `datacard-warning` („Datenkarte mit Hinweisen, bitte prüfen: …“; Serilog immer, Notiz am Deal nur mit `HubSpot__WriteEnabled=true`).
 
 ## Werte
 
@@ -48,7 +59,11 @@ Fehlender Wert → Feld bleibt leer, kein Fehler.
 
 ## Korrektur und Cache
 
-Tabelle `product_datasheet_values` (Hersteller, Modell, Produktart, SHA-256 des Datenblatts, Werte als JSON, Herkunft `ki`/`manuell`, KI-Modell, Zeitstempel), eindeutig je (Hersteller, Modell, Hash). Admin-Endpunkte (Header `X-Admin-Key`):
+Tabelle `product_datasheet_values` (Hersteller, Modell, Produktart, SHA-256 des Datenblatts, Werte als JSON, Herkunft `ki`/`manuell`, KI-Modell, Zeitstempel), eindeutig je (Hersteller, Modell, Hash). Hersteller und Modell werden beim Schreiben und Suchen gleich auf die Spaltenlänge (200 Zeichen) gekürzt. Nur eine Unique-Verletzung (Postgres `23505`) gilt als Konflikt paralleler Läufe; andere Datenbankfehler laufen als technischer Fehler weiter.
+
+Die Produktart ist **nicht** Teil des Cache-Schlüssels. Einträge von All-in-One-Geräten, die vor der Hybrid-Regel einseitig als `Wechselrichter` gelesen wurden (nur lokal/Staging), gelten weiter, bis sie per `DELETE /admin/products/datasheet-values/{id}` entfernt und dadurch neu (als `Hybrid`) ausgelesen werden.
+
+Admin-Endpunkte (Header `X-Admin-Key`):
 
 - `GET /admin/products/datasheet-values` – ansehen
 - `PUT /admin/products/datasheet-values/{id}` – korrigieren, setzt die Herkunft auf `manuell`; die KI überschreibt manuelle Werte nie
@@ -72,10 +87,10 @@ Datenschutz: Datenblätter sind Herstellerdokumente ohne Personenbezug. Gesendet
 | `sharepoint` | SharePoint | Graph `drives/{drive}/items/{id}/content` |
 | `hubspot` | HubSpot-Dateien | signierte Download-URL (`files/v3/files/{id}/signed-url`), Download ohne Bearer-Token |
 
-Unbekannte Quelle, fehlende Datei, abgelaufene Signatur → `DocumentUnavailableException` (technisch). Größer als `Documents:MaxBytes` → `DocumentTooLargeException` (fachlich). Das Log nennt Quelle, Dokumentart und Größe, nie Referenz, URL oder Dateiname. Der Resolver ist die Grundlage für den Portal-Upload (PR C).
+Unbekannte Quelle, fehlende Datei, abgelaufene Signatur → `DocumentUnavailableException` (beim Portal-Upload technisch, beim Datenblatt-Auslesen nur ein Hinweis). Größer als `Documents:MaxBytes` → `DocumentTooLargeException` (fachlich). Das Log nennt Quelle, Dokumentart und Größe, nie Referenz, URL oder Dateiname. Der Resolver ist die Grundlage für den Portal-Upload (PR C).
 
 ## SharePoint
 
 Zertifikate je Produkt liegen unter `{ProductRootPath}/{Hersteller}/{Modell}/` (Annahme; Ordnerstruktur und Graph-App-Registrierung liefert Michael). Der Adapter listet den Ordner über Graph und ordnet die Dateien über `SharePoint:DocumentPatterns` (Dokumentart → Regex-Liste auf den Dateinamen) zu. Standardarten: `Einheitenzertifikat`, `NaSchutzZertifikat`, `NaSchutzPruefbericht`; kein Standard für `Datenblatt`. Namen im Pfad werden bereinigt und URL-kodiert (Sonderzeichen im Modellnamen). `DocumentRef.Reference` ist die Drive-Item-ID.
 
-Nicht konfiguriert → leere Liste, einmalige Startwarnung. Ordner fehlt → leere Liste und Warnung `Keine Produktunterlagen in SharePoint: <Hersteller> <Modell>` (kein fachliches Problem; das Paket weist fehlende optionale Anhänge ohnehin aus). Datei ohne passendes Muster → Debug-Log mit Anzahl.
+Nicht konfiguriert → leere Liste, einmalige Startwarnung. Ordner fehlt → leere Liste und Warnung `Keine Produktunterlagen in SharePoint: <Hersteller> <Modell>` (kein fachliches Problem; das Paket weist fehlende optionale Anhänge ohnehin aus). Mehr als 20 Seiten (je 200 Einträge) → Abbruch mit Warnung (Hersteller, Modell, Seitenzahl). Graph 401 → Token verwerfen, Anfrage einmal mit neuem Token wiederholen. Datei ohne passendes Muster → Debug-Log mit Anzahl.

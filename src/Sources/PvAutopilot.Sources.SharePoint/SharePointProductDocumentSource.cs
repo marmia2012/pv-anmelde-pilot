@@ -67,6 +67,10 @@ public sealed class SharePointProductDocumentSource(
             url = children.NextLink;
         }
 
+        if (url is not null)
+            logger.LogWarning("SharePoint {Hersteller} {Modell}: Auflistung nach {PageCount} Seiten abgebrochen, weitere Dateien nicht berücksichtigt",
+                hersteller, modell, MaxPages);
+
         logger.LogInformation("SharePoint-Produktunterlagen: {Hersteller} {Modell}, {FileCount} Dateien, {DocumentCount} zugeordnet",
             hersteller, modell, fileCount, documents.Count);
         if (fileCount > documents.Count)

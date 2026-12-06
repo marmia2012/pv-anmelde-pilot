@@ -3,8 +3,11 @@ using PvAutopilot.Core.DataCard;
 
 namespace PvAutopilot.Core.Datasheets;
 
-/// <summary>Produktart, für die ein Datenblatt gelesen wird.</summary>
-public enum ProductKind { Wechselrichter, Speicher }
+/// <summary>
+/// Produktart, für die ein Datenblatt gelesen wird. <see cref="Hybrid"/>: dasselbe Gerät ist in der Datenkarte Wechselrichter
+/// und Speicher (z. B. All-in-One-Speichersystem) – alle Felder sind relevant.
+/// </summary>
+public enum ProductKind { Wechselrichter, Speicher, Hybrid }
 
 /// <summary>Woher die Werte eines Produkts stammen: aus dem Datenblatt per KI oder von Hand korrigiert.</summary>
 public enum DatasheetOrigin { Ki, Manuell }
@@ -64,17 +67,26 @@ public sealed record DatasheetRequest(string Hersteller, string Modell, ProductK
 
 /// <param name="Values">Gelesene Werte; leer, wenn nichts gelesen wurde.</param>
 /// <param name="Model">
-/// Name des KI-Modells, das gelesen hat. <c>null</c> = es wurde nicht gelesen (Reader deaktiviert oder Antwort nicht
-/// verwertbar); ein solches Ergebnis wird nicht zwischengespeichert.
+/// Name des KI-Modells, das gelesen hat. <c>null</c> = es wurde nicht gelesen (Reader deaktiviert, Antwort nicht
+/// verwertbar oder dauerhafter Fehler); ein solches Ergebnis wird nicht zwischengespeichert.
 /// </param>
-public sealed record DatasheetReadResult(DatasheetValues Values, string? Model)
+/// <param name="Problem">
+/// Grund, warum nicht gelesen werden konnte, wenn ein Mensch davon wissen sollte (dauerhafter Fehler wie ungültiger Key oder
+/// aufgebrauchtes Kontingent). Ohne personenbezogene Daten und ohne Antwort-Body; wird als Warnung am Vorgang vermerkt.
+/// </param>
+public sealed record DatasheetReadResult(DatasheetValues Values, string? Model, string? Problem = null)
 {
     public static DatasheetReadResult NotRead { get; } = new(new DatasheetValues(), null);
+
+    /// <summary>Nicht gelesen wegen eines dauerhaften Fehlers; der Vorgang läuft ohne Werte weiter.</summary>
+    public static DatasheetReadResult Failed(string problem) => new(new DatasheetValues(), null, problem);
 }
 
 /// <summary>
-/// Liest technische Werte aus einem Datenblatt (PDF). Technische Fehler (Rate-Limit, 5xx, Timeout) werfen eine Exception;
-/// ein deaktivierter Reader oder eine nicht verwertbare Antwort liefert <see cref="DatasheetReadResult.NotRead"/>.
+/// Liest technische Werte aus einem Datenblatt (PDF). Vorübergehende technische Fehler (Rate-Limit, 5xx, Timeout) werfen eine
+/// Exception (Retry). Ein deaktivierter Reader oder eine nicht verwertbare Antwort liefert <see cref="DatasheetReadResult.NotRead"/>,
+/// ein dauerhafter Fehler (z. B. ungültiger Key, Kontingent aufgebraucht) <see cref="DatasheetReadResult.Failed"/>: Die Werte sind
+/// optional und dürfen den Vorgang nicht blockieren.
 /// </summary>
 public interface IDatasheetReader
 {

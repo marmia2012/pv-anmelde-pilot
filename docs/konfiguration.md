@@ -119,10 +119,10 @@ Errichter der Instanz für alle Vorgänge. Liefert der Deal einen eigenen Errich
 | `Errichter:Ort` | INST | leer | Ort des Errichters. Leer = kein Instanz-Errichter |
 | `Errichter:Eintragungsnummer` | INST | leer | Eintragungsnummer im Installateurverzeichnis |
 | `Errichter:EingetragenBeiNetzbetreiber` | INST | leer | Netzbetreiber, bei dem der Errichter eingetragen ist |
-| `Errichter:Strasse` | INST | leer | Straße und Hausnummer des Errichters (E.3, E.8). Gilt immer, auch wenn Firma/Ort am Deal überschrieben sind. Leer = Feld bleibt leer |
-| `Errichter:PlzOrt` | INST | leer | PLZ und Ort des Errichters für die Zeile „Firma, Ort“ (E.3, E.8); leer = `Errichter:Ort`. Gilt immer |
-| `Errichter:Telefon` | INST | leer | Telefon des Errichters (E.3, E.8, Feld „Telefon, E-Mail“). Gilt immer |
-| `Errichter:Email` | INST | leer | E-Mail des Errichters (E.3, E.8). Gilt immer |
+| `Errichter:Strasse` | INST | leer | Straße und Hausnummer des Errichters (E.3, E.8). Gilt für den Instanz-Errichter und für einen Deal-Override mit derselben Firma (getrimmt, Groß/klein egal); bei einer fremden Firma am Deal bleiben alle Kontaktfelder leer. Leer = Feld bleibt leer |
+| `Errichter:PlzOrt` | INST | leer | PLZ und Ort des Errichters für die Zeile „Firma, Ort“ (E.3, E.8); leer = `Errichter:Ort`. Gilt wie `Errichter:Strasse` |
+| `Errichter:Telefon` | INST | leer | Telefon des Errichters (E.3, E.8, Feld „Telefon, E-Mail“). Gilt wie `Errichter:Strasse` |
+| `Errichter:Email` | INST | leer | E-Mail des Errichters (E.3, E.8). Gilt wie `Errichter:Strasse` |
 
 ### Reonic (`Reonic`)
 
@@ -157,7 +157,7 @@ Produktunterlagen (Zertifikate) je Komponente; das Datenblatt kommt aus Reonic, 
 | `SharePoint:ProductRootPath` | INST | leer | Wurzelordner, darunter `{Hersteller}/{Modell}/` | |
 | `SharePoint:DocumentPatterns` | INST | Standardmuster für `Einheitenzertifikat`, `NaSchutzZertifikat`, `NaSchutzPruefbericht` (siehe `instance.json`) | Dokumentart (Name aus `DocumentKind`) → Liste regulärer Ausdrücke für den Dateinamen, Groß-/Kleinschreibung egal. Eine genannte Art ersetzt ihren Standard; eine Datei bekommt höchstens eine Art. Für `Datenblatt` gibt es **keinen** Standard (kommt aus Reonic, keine Doppelanhänge) | ✗ bei unbekannter Art oder ungültigem Ausdruck |
 
-Verhalten: Ordner fehlt → leere Liste und Warnung `Keine Produktunterlagen in SharePoint: <Hersteller> <Modell>`. Graph 401/403 → technischer Fehler mit Hinweis auf App-Registrierung und Sites-Leserecht; 429/5xx → Backoff 2/4/8/16 s, danach technischer Fehler (Retry der Prozesssteuerung). Das Bearer-Token geht nur an `graph.microsoft.com`.
+Verhalten: Ordner fehlt → leere Liste und Warnung `Keine Produktunterlagen in SharePoint: <Hersteller> <Modell>`. Graph 401/403 → technischer Fehler mit Hinweis auf App-Registrierung und Sites-Leserecht; 429/5xx → Backoff 2/4/8/16 s, danach technischer Fehler (Retry der Prozesssteuerung). Das Bearer-Token geht nur an `graph.microsoft.com`; lehnt Graph es mit 401 ab, wird es verworfen und die Anfrage (nur ohne Body) genau einmal mit neuem Token wiederholt. Stoppt das Auflisten eines Produktordners an der festen Grenze von 20 Seiten, obwohl Graph weitere meldet, warnt das Log (Hersteller, Modell, Seitenzahl).
 
 ### OpenAI (`OpenAI`)
 
@@ -169,7 +169,7 @@ Liest die technischen Werte aus dem Reonic-Datenblatt (Responses API, PDF als Da
 | `OpenAI__Model` | ENV / INST | leer (kein Default im Code) | Modell der Responses API. **Pflicht, sobald ein Key gesetzt ist** | ✗ wenn Key gesetzt und Modell leer |
 | `OpenAI__TimeoutSeconds` | ENV / APP | `120` | Höchstdauer eines Aufrufs in Sekunden (1–600); Timeout = technischer Fehler (Retry) | ✗ außerhalb 1–600 |
 
-Fehler: 429/5xx/Timeout/401/403/404 → technischer Fehler (Retry der Prozesssteuerung, dann „blockiert“); 400 (Dokument abgelehnt), unvollständige oder nicht schemakonforme Antwort → leere Werte, Warnung, nichts wird gespeichert (nächster Lauf versucht es erneut). Antwort-Bodies werden nie geloggt; das Log nennt Produkt, Anzahl gefundener Werte und Tokens.
+Fehler: 429 (Rate-Limit)/5xx/Timeout → technischer Fehler (Retry der Prozesssteuerung, dann „blockiert“). 401/403/404 (Key oder Modell falsch) und 429 mit Fehlercode `insufficient_quota` (Kontingent aufgebraucht) sind dauerhaft: Werte leer, Hinweis am Vorgang (Audit `datacard-warning`), der Vorgang läuft weiter, nichts wird gespeichert (bewusste Abweichung vom Plan B3: die Datenblattwerte sind optional und dürfen nicht blockieren). 400 (Dokument abgelehnt), unvollständige oder nicht schemakonforme Antwort → leere Werte, Warnung im Log, nichts wird gespeichert (nächster Lauf versucht es erneut). Antwort-Bodies werden nie geloggt; das Log nennt Produkt, Anzahl gefundener Werte und Tokens.
 
 ### Dokumentabruf (`Documents`)
 
@@ -177,7 +177,7 @@ Abruf der Dateien hinter einem Dokumentverweis (Reonic, SharePoint, HubSpot-Date
 
 | Schlüssel | Wo | Default | Wirkung | Start |
 |---|---|---|---|---|
-| `Documents__MaxBytes` | ENV / APP | `26214400` (25 MB) | größtes Dokument in Bytes. Ein größeres Dokument ist ein fachliches Problem; bei einem Datenblatt meldet die Datenkarte „Datenblatt zu groß für das automatische Auslesen“. Der Reonic-Download für das Auftrags-PDF behält sein festes Limit von 20 MB | ✗ wenn ≤ 0 |
+| `Documents__MaxBytes` | ENV / APP | `26214400` (25 MB) | größtes Dokument in Bytes. Ein größeres Dokument ist ein fachliches Problem; bei einem Datenblatt meldet die Datenkarte „Datenblatt zu groß für das automatische Auslesen“, bei einem Portal-Anhang bricht der Versand vor dem Login mit „Anhang zu groß“ ab. Ein nicht abrufbares Datenblatt ergibt leere Werte und einen Hinweis (kein Abbruch). Der Reonic-Download für das Auftrags-PDF behält sein festes Limit von 20 MB | ✗ wenn ≤ 0 |
 
 ### Netzbetreiber (`Netzbetreiber:<Code>`)
 

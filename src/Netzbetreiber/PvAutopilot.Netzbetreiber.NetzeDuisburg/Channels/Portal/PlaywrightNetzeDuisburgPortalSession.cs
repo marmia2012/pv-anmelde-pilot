@@ -126,7 +126,8 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
         catch (Exception ex) when (ex is PlaywrightException or OperationCanceledException)
         {
             // Die Schaltfläche wurde nicht geklickt – sicher nichts angekommen.
-            throw new SubmissionNotSentException("Portal Netze Duisburg: Absenden-Schaltfläche nicht gefunden.", ex);
+            // Ohne innere Exception: Playwright-Meldungen können Seiteninhalte (personenbezogene Daten) enthalten.
+            throw new SubmissionNotSentException($"Portal Netze Duisburg: Absenden-Schaltfläche nicht gefunden ({ex.GetType().Name}).");
         }
 
         // Ab hier ist der Versand unklar, wenn etwas schiefgeht.
