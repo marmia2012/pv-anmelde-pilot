@@ -70,6 +70,15 @@ public interface ISubmissionChannel
     /// dass nichts beim Netzbetreiber angekommen ist – sonst wird der Vorgang zur manuellen Prüfung blockiert.
     /// </summary>
     Task<SubmissionReceipt> SendAsync(ApplicationPackage package, CancellationToken ct);
+
+    /// <summary>
+    /// Probelauf im Modus <see cref="SubmissionMode.DryRun"/>: führt den Versandweg so weit wie möglich aus, ohne
+    /// abzusenden (z. B. Portal ausfüllen und als Entwurf speichern). Liefert optional eine Referenz ohne
+    /// personenbezogene Daten (z. B. Entwurfsnummer), die nur geloggt wird. Wiederholte Probeläufe dürfen doppelte
+    /// Entwürfe erzeugen (Beschluss Martin, 06.12.). Fehler gelten als technischer Fehler (Retry, dann blockiert).
+    /// Default: kein Probelauf.
+    /// </summary>
+    Task<string?> RehearseAsync(ApplicationPackage package, CancellationToken ct) => Task.FromResult<string?>(null);
 }
 
 /// <summary>Der Versand ist nachweislich nicht erfolgt; ein erneuter Versuch ist gefahrlos.</summary>

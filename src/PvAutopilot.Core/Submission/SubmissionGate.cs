@@ -31,18 +31,26 @@ public sealed class SubmissionGate(
         ISubmissionChannel channel,
         bool reviewApproved,
         CancellationToken ct) =>
-        ExecuteAsync(package.Key, channel.Name, token => channel.SendAsync(package, token), reviewApproved, ct);
+        ExecuteAsync(package.Key, channel.Name, token => channel.SendAsync(package, token), reviewApproved, ct,
+            rehearse: token => channel.RehearseAsync(package, token));
 
     /// <param name="send">
     /// Der eigentliche Versand. Wirf <see cref="SubmissionNotSentException"/> nur, wenn sicher ist,
     /// dass nichts angekommen ist – jeder andere Fehler gilt als unklarer Versand.
+    /// </param>
+    /// <param name="rehearse">
+    /// Optionaler Probelauf im <see cref="SubmissionMode.DryRun"/> (z. B. Portal ausfüllen ohne Absenden), siehe
+    /// <see cref="ISubmissionChannel.RehearseAsync"/>. Läuft nach <see cref="ISubmissionLedger.RecordDryRunAsync"/>;
+    /// Fehler laufen als technischer Fehler weiter, der Ledger bleibt DryRun. Bewusst ohne Ledger-Abgleich:
+    /// wiederholte Probeläufe dürfen doppelte Entwürfe erzeugen (Beschluss Martin, 06.12.).
     /// </param>
     public async Task<SubmissionResult> ExecuteAsync(
         SubmissionKey key,
         string channelName,
         Func<CancellationToken, Task<SubmissionReceipt>> send,
         bool reviewApproved,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<CancellationToken, Task<string?>>? rehearse = null)
     {
         var existing = await ledger.FindAsync(key.Value, ct);
         switch (existing?.Status)
@@ -58,6 +66,15 @@ public sealed class SubmissionGate(
         {
             await ledger.RecordDryRunAsync(key, channelName, ct);
             logger.LogInformation("DryRun: {SubmissionKey} über {Channel} nicht versendet", key.Value, channelName);
+            if (rehearse is not null)
+            {
+                // Bewusste Abweichung vom Beschluss „DryRun ohne externen Kontakt“ (Entscheidung Martin, 06.12.):
+                // Der Kanal darf im DryRun bis vor das Absenden laufen; Absenden ist im Kanal selbst gesperrt.
+                var rehearsal = await rehearse(ct);
+                if (rehearsal is not null)
+                    logger.LogInformation("DryRun-Probelauf: {SubmissionKey} über {Channel}, Referenz {RehearsalReference}",
+                        key.Value, channelName, rehearsal);
+            }
             return new SubmissionResult(SubmissionOutcome.DryRun);
         }
 
