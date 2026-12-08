@@ -310,10 +310,18 @@ public class HubSpotContactSourceTests
     public void ResolveValue_prefers_contact_for_contact_keys_and_never_falls_back_to_the_deal()
     {
         MoveCustomerToContact();
+        // Auch wenn der Schlüssel (an der Startvalidierung vorbei) zusätzlich am Deal zugeordnet ist und der Deal einen Wert hat,
+        // gilt für Kontakt-Schlüssel nur der Kontakt: kein stiller Rückfall auf den Deal.
+        _rig.Options.Properties[K.KundeVorname] = "deal_vorname";
         var deal = new PvAutopilot.Sources.HubSpot.Api.HubSpotObject("1",
-            new Dictionary<string, string?> { ["firstname"] = "vom-deal", [HubSpotRig.PropertyName(K.KundeIban)] = "IBAN-DEAL" });
+            new Dictionary<string, string?>
+            {
+                ["firstname"] = "vom-deal", ["deal_vorname"] = "vom-deal", [HubSpotRig.PropertyName(K.KundeIban)] = "IBAN-DEAL",
+            });
+        var contactWithoutName = new PvAutopilot.Sources.HubSpot.Api.HubSpotObject("9", new Dictionary<string, string?>());
 
         Assert.Null(DealMapper.ResolveValue(deal, null, _rig.Options, K.KundeVorname));
+        Assert.Null(DealMapper.ResolveValue(deal, contactWithoutName, _rig.Options, K.KundeVorname));
         Assert.Equal("IBAN-DEAL", DealMapper.ResolveValue(deal, null, _rig.Options, K.KundeIban));
     }
 }
