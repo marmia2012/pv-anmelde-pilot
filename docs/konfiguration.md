@@ -12,8 +12,8 @@ Die Quellen werden in dieser Reihenfolge geladen, **spätere überschreiben frü
 |---|---|---|---|
 | 1 | `src/PvAutopilot.Host/appsettings.json` | nur, was vom Code-Default abweicht und für alle Kunden gilt (heute: Log-Level). Die Defaults selbst (DryRun, MaStR-Testsystem, Kanal Portal …) stehen in den Options-Klassen und in den Tabellen unten | ja |
 | 2 | `src/PvAutopilot.Host/appsettings.<Umgebung>.json` | Abweichungen je Umgebung: `Development` (lokale DB, MaStR-Browser sichtbar), `Staging` (`ContinueAfterDryRun`). Für `Production` gibt es keine Datei: dort gelten die Code-Defaults plus ENV. Im Solution Explorer und im VS-Code-Explorer unter `appsettings.json` eingehängt | ja |
-| 3 | `config/instances/<instanz>/instance.json` | kundenspezifisch, **nicht geheim**: HubSpot-Properties, Pipeline-Stages, Trigger-Regeln, SharePoint-IDs, Netzbetreiber-Kanal. Wird nur geladen, wenn `Instance__ConfigFile` gesetzt ist | ja |
-| 4 | `src/PvAutopilot.Host/appsettings.Local.json` | lokale Secrets für die Entwicklung. Vorlage: `appsettings.Local.example.json` (`Admin:ApiKey`, `HubSpot:AccessToken`, `HubSpot:ClientSecret`, `Reonic:ApiKey`) | **nein** (git-ignoriert) |
+| 3 | `config/instances/<instanz>/instance.json` | kundenspezifisch, **nicht geheim**: HubSpot-Properties, Pipeline-Stages, Trigger-Regeln, SharePoint-IDs, Errichter; nur Werte, die vom Code-Default abweichen. Wird nur geladen, wenn `Instance__ConfigFile` gesetzt ist | ja |
+| 4 | `src/PvAutopilot.Host/appsettings.Local.json` | lokaler Ersatz für die Umgebungsvariablen (Secrets) bei der Entwicklung. Schlüssel wie in [.env.example](../config/instances/reinsolar/.env.example), `__` als Verschachtelung, z. B. `{ "HubSpot": { "AccessToken": "…" } }` | **nein** (git-ignoriert) |
 | 5 | Umgebungsvariablen | alle Secrets und Umgebungsschalter; auf Railway als Service-Variablen | **nein** |
 | 6 | Kommandozeile | z. B. `--Submission:Mode=Review` für Einzeltests | – |
 
@@ -36,7 +36,7 @@ Faustregeln:
 
 1. Instanzordner `config/instances/<name>/` anlegen (Vorlage: `reinsolar`), `instance.json` mit HubSpot-IDs füllen (Abschnitt 4).
 2. Railway-Service anlegen, Variablen aus [.env.example](../config/instances/reinsolar/.env.example) setzen – mindestens:
-   `ASPNETCORE_ENVIRONMENT`, `Instance__Name`, `Instance__ConfigFile`, `ConnectionStrings__Autopilot`, `Admin__ApiKey`, `HubSpot__AccessToken`, `HubSpot__ClientSecret`, `Reonic__ApiKey`.
+   `ASPNETCORE_ENVIRONMENT`, `Instance__ConfigFile`, `ConnectionStrings__Autopilot`, `Admin__ApiKey`, `HubSpot__AccessToken`, `HubSpot__ClientSecret`, `Reonic__ApiKey`.
 3. `Submission__Mode` bewusst setzen (Default `DryRun`).
 4. Nach dem Deploy das Start-Log auf Warnungen zu inaktiven Trigger-Regeln prüfen.
 5. PLZ-Tabelle per `PUT /admin/netzbetreiber-plz` hochladen (siehe [README](../README.md#admin-endpunkte)).
@@ -51,7 +51,7 @@ Spalte **Start**: ✗ = Host startet ohne gültigen Wert nicht.
 | Schlüssel (ENV-Schreibweise) | Wo | Default | Wirkung | Start |
 |---|---|---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | ENV | `Production` | wählt `appsettings.<Umgebung>.json`; `Production` sperrt `ContinueAfterDryRun` | |
-| `Instance__Name` | ENV / INST | – | Instanzname, wird an jeden Logeintrag gehängt (`Instance`); ohne Wert `unbekannt` | |
+| `Instance:Name` | INST | – | Instanzname, wird an jeden Logeintrag gehängt (`Instance`); ohne Wert `unbekannt` | |
 | `Instance__ConfigFile` | ENV | – | Pfad zur `instance.json` (relativ zum Content-Root oder absolut). Im Container: `/app/config/instances/<name>/instance.json`. Gesetzt, aber Datei fehlt → Start bricht ab | (✗) |
 | `ASPNETCORE_HTTP_PORTS` | Dockerfile | `8080` | HTTP-Port im Container | |
 | `PLAYWRIGHT_BROWSERS_PATH` | Dockerfile | `/ms-playwright` | Ablage des beim Build installierten Chromium | |
@@ -123,7 +123,7 @@ Errichter der Instanz für alle Vorgänge. Liefert der Deal einen eigenen Errich
 | `Errichter:PlzOrt` | INST | leer | PLZ und Ort des Errichters für die Zeile „Firma, Ort“ (E.3, E.8); leer = `Errichter:Ort`. **Format „PLZ Ort“** (z. B. `47051 Duisburg`): Das Portal braucht die fünfstellige PLZ am Anfang (Pflicht). Gilt wie `Errichter:Strasse` |
 | `Errichter:Telefon` | INST | leer | Telefon des Errichters (E.3, E.8, Feld „Telefon, E-Mail“; Portal Netze Duisburg). Gilt wie `Errichter:Strasse` |
 | `Errichter:Email` | INST | leer | E-Mail des Errichters (E.3, E.8; Portal Netze Duisburg). Gilt wie `Errichter:Strasse` |
-| `Errichter__AnsprechpartnerAnrede` | ENV | leer | Anrede der Ansprechperson des Errichters im Portal Netze Duisburg (Dialog „Anlagenerrichter“): `Herr` oder `Frau`; anderes/leer = keine Auswahl („Frau“ ist im Portal noch nicht aufgenommen). Gilt wie `Errichter:Strasse`. Kein Secret, aber Name einer natürlichen Person: **nur per ENV setzen**, nicht in `instance.json` (dort steht der Schlüssel leer; ENV hat Vorrang) |
+| `Errichter__AnsprechpartnerAnrede` | ENV | leer | Anrede der Ansprechperson des Errichters im Portal Netze Duisburg (Dialog „Anlagenerrichter“): `Herr` oder `Frau`; anderes/leer = keine Auswahl („Frau“ ist im Portal noch nicht aufgenommen). Gilt wie `Errichter:Strasse`. Kein Secret, aber Name einer natürlichen Person: **nur per ENV setzen**, nicht in `instance.json` |
 | `Errichter__AnsprechpartnerVorname` | ENV | leer | Vorname der Ansprechperson (Portal Netze Duisburg). Pflicht für das Portal: fehlt er, bricht der Portal-Lauf vor dem Login ab (Probelauf: technischer Fehler mit Mail an Martin; Versand: nicht versendet). Gilt wie `Errichter:Strasse`. Nur per ENV wie `AnsprechpartnerAnrede` |
 | `Errichter__AnsprechpartnerNachname` | ENV | leer | Nachname der Ansprechperson; Pflicht wie `AnsprechpartnerVorname`. Gilt wie `Errichter:Strasse`. Nur per ENV wie `AnsprechpartnerAnrede` |
 
@@ -158,7 +158,7 @@ Produktunterlagen (Zertifikate) je Komponente; das Datenblatt kommt aus Reonic, 
 | `SharePoint:SiteId` | INST | leer | Graph-Site-ID der Produktunterlagen (zur Dokumentation; die Abrufe laufen über `DriveId`) | |
 | `SharePoint:DriveId` | INST | leer | Graph-Drive-ID (Dokumentbibliothek). **Leer = SharePoint nicht konfiguriert**: keine Produktunterlagen von dort, einmalige Warnung beim Start | |
 | `SharePoint:ProductRootPath` | INST | leer | Wurzelordner, darunter `{Hersteller}/{Modell}/` | |
-| `SharePoint:DocumentPatterns` | INST | Standardmuster für `Einheitenzertifikat`, `NaSchutzZertifikat`, `NaSchutzPruefbericht` (siehe `instance.json`) | Dokumentart (Name aus `DocumentKind`) → Liste regulärer Ausdrücke für den Dateinamen, Groß-/Kleinschreibung egal. Eine genannte Art ersetzt ihren Standard; eine Datei bekommt höchstens eine Art. Für `Datenblatt` gibt es **keinen** Standard (kommt aus Reonic, keine Doppelanhänge) | ✗ bei unbekannter Art oder ungültigem Ausdruck |
+| `SharePoint:DocumentPatterns` | INST | Standardmuster für `Einheitenzertifikat`, `NaSchutzZertifikat`, `NaSchutzPruefbericht` (`SharePointOptions.DefaultDocumentPatterns`) | Dokumentart (Name aus `DocumentKind`) → Liste regulärer Ausdrücke für den Dateinamen, Groß-/Kleinschreibung egal. Eine genannte Art ersetzt ihren Standard; eine Datei bekommt höchstens eine Art. Für `Datenblatt` gibt es **keinen** Standard (kommt aus Reonic, keine Doppelanhänge) | ✗ bei unbekannter Art oder ungültigem Ausdruck |
 
 Verhalten: Ordner fehlt → leere Liste und Warnung `Keine Produktunterlagen in SharePoint: <Hersteller> <Modell>`. Graph 401/403 → technischer Fehler mit Hinweis auf App-Registrierung und Sites-Leserecht; 429/5xx → Backoff 2/4/8/16 s, danach technischer Fehler (Retry der Prozesssteuerung). Das Bearer-Token geht nur an `graph.microsoft.com`; lehnt Graph es mit 401 ab, wird es verworfen und die Anfrage (nur ohne Body) genau einmal mit neuem Token wiederholt. Stoppt das Auflisten eines Produktordners an der festen Grenze von 20 Seiten, obwohl Graph weitere meldet, warnt das Log (Hersteller, Modell, Seitenzahl).
 

@@ -1,16 +1,13 @@
 {
-  "_comment": "Instanz reinsolar: kundenspezifische, NICHT geheime Konfiguration. Secrets nur über Umgebungsvariablen (siehe .env.example). Leere Werte vor dem ersten Lauf füllen.",
+  "_comment": "Instanz reinsolar: kundenspezifische, NICHT geheime Konfiguration. Nur Werte, die vom Code-Default abweichen oder kundenspezifisch zu füllen sind (Defaults: docs/konfiguration.md). Secrets nur über Umgebungsvariablen (siehe .env.example). Leere Werte vor dem ersten Lauf füllen.",
 
   "Instance": {
     "Name": "reinsolar"
   },
 
   "HubSpot": {
-    "_comment": "Objekttyp (Deal = 0-3), Trigger-Stage und Property-Namen aus dem HubSpot-Portal von reinsolar. Interne Namen und Optionswerte liefert GET /admin/hubspot/structure.",
-    "ObjectTypeId": "0-3",
-    "AuditLevel": "Info",
+    "_comment": "Objekttyp (Default Deal = 0-3), Trigger-Stage und Property-Namen aus dem HubSpot-Portal von reinsolar. Interne Namen und Optionswerte liefert GET /admin/hubspot/structure.",
     "DefaultTaskOwnerId": "",
-    "VollmachtFileNamePattern": "Vollmacht",
     "_commentEinspeiseartValues": "Interner Optionswert der Einspeiseart-Property → Teileinspeisung | Volleinspeisung, z. B. { \"voll\": \"Volleinspeisung\", \"ueberschuss\": \"Teileinspeisung\" }. Leer am Deal = Teileinspeisung. Kein _comment im Objekt selbst (würde als Optionswert gelesen).",
     "EinspeiseartValues": {},
     "TriggerRules": [
@@ -156,14 +153,7 @@
     "PlzOrt": "",
     "Telefon": "",
     "Email": "",
-    "_commentAnsprechpartner": "Strasse im Format „Straße Hausnummer“, PlzOrt im Format „PLZ Ort“ (Portal Netze Duisburg). Ansprechperson = Name einer natürlichen Person: hier leer lassen und per ENV setzen (Errichter__AnsprechpartnerAnrede/-Vorname/-Nachname), ENV hat Vorrang.",
-    "AnsprechpartnerAnrede": "",
-    "AnsprechpartnerVorname": "",
-    "AnsprechpartnerNachname": ""
-  },
-
-  "Reonic": {
-    "ChecklistStage": "offer"
+    "_commentFormat": "Strasse im Format „Straße Hausnummer“, PlzOrt im Format „PLZ Ort“ (Portal Netze Duisburg). Die Ansprechperson (Name einer natürlichen Person) steht nicht hier, sondern nur in ENV: Errichter__AnsprechpartnerAnrede/-Vorname/-Nachname."
   },
 
   "SharePoint": {
@@ -171,19 +161,6 @@
     "SiteId": "",
     "DriveId": "",
     "ProductRootPath": "",
-    "_commentDocumentPatterns": "Dokumentart → reguläre Ausdrücke für den Dateinamen (Groß-/Kleinschreibung egal). Hier stehen die Standardmuster; eine hier genannte Art ersetzt ihren Standard. Datenblatt bewusst ohne Muster: das Datenblatt kommt aus Reonic (keine Doppelanhänge).",
-    "DocumentPatterns": {
-      "Einheitenzertifikat": [ "einheiten[-_ ]?zertifikat", "(?<![a-z0-9])EZE(?![a-z0-9])" ],
-      "NaSchutzZertifikat": [ "na[-_ ]?schutz.*zertifikat", "zertifikat.*na[-_ ]?schutz" ],
-      "NaSchutzPruefbericht": [ "na[-_ ]?schutz.*pr(ü|ue|u)fbericht", "pr(ü|ue|u)fbericht.*na[-_ ]?schutz" ]
-    }
-  },
-
-  "Netzbetreiber": {
-    "NetzeDuisburg": {
-      "_comment": "Antragsweg: Beschluss 09.11.2026 – immer Portal.",
-      "Channel": "Portal",
-      "MailRecipient": ""
-    }
+    "_commentDocumentPatterns": "Dateinamen-Muster je Dokumentart: Standard im Code (SharePointOptions.DefaultDocumentPatterns). Nur wenn reinsolar andere Dateinamen hat, hier DocumentPatterns: { \"<Dokumentart>\": [ \"<Regex>\" ] } eintragen; eine genannte Art ersetzt ihren Standard."
   }
 }

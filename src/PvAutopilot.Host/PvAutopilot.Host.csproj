@@ -24,8 +24,6 @@
   <ItemGroup>
     <!-- Umgebungs- und lokale Dateien im Solution Explorer unter appsettings.json einhängen. -->
     <Content Update="appsettings.*.json" DependentUpon="appsettings.json" />
-    <!-- Vorlage nur fürs Repo, nicht in Build- oder Publish-Ausgabe. -->
-    <Content Update="appsettings.Local.example.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
   <PropertyGroup>
