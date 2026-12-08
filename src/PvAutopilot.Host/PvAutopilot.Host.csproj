@@ -21,6 +21,13 @@
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Umgebungs- und lokale Dateien im Solution Explorer unter appsettings.json einhängen. -->
+    <Content Update="appsettings.*.json" DependentUpon="appsettings.json" />
+    <!-- Vorlage nur fürs Repo, nicht in Build- oder Publish-Ausgabe. -->
+    <Content Update="appsettings.Local.example.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>

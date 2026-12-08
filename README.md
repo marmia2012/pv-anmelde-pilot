@@ -46,7 +46,7 @@ Vollständige Referenz aller Einstellungen und Umgebungsvariablen: [docs/konfigu
 
 Jede Kundeninstanz hat einen eigenen Ordner unter `config/instances/<name>/`. Ladereihenfolge (spätere gewinnen):
 
-1. `appsettings.json`, `appsettings.<Umgebung>.json`: produktweite Defaults (DryRun, MaStR-Testsystem)
+1. `appsettings.json`, `appsettings.<Umgebung>.json`: nur Abweichungen vom Code-Default (Log-Level; Development: lokale DB; Staging: `ContinueAfterDryRun`)
 2. `config/instances/<name>/instance.json`: kundenspezifisch, **ohne Secrets** (HubSpot-Properties und Stages, Netze-Duisburg-Kanal, SharePoint-IDs). Pfad über `Instance__ConfigFile`.
 3. `src/PvAutopilot.Host/appsettings.Local.json`: lokale Secrets, von git ignoriert (Vorlage: `appsettings.Local.example.json`)
 4. Umgebungsvariablen (Railway): alle Secrets. Vorlage mit allen Variablen: [config/instances/reinsolar/.env.example](config/instances/reinsolar/.env.example)

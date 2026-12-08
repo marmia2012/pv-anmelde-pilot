@@ -10,10 +10,10 @@ Die Quellen werden in dieser Reihenfolge geladen, **spätere überschreiben frü
 
 | # | Quelle | Inhalt | Im Repo? |
 |---|---|---|---|
-| 1 | `src/PvAutopilot.Host/appsettings.json` | produktweite Defaults (DryRun, MaStR-Testsystem, Log-Level) | ja |
-| 2 | `src/PvAutopilot.Host/appsettings.<Umgebung>.json` | Abweichungen je Umgebung: `Development`, `Staging`, `Production` | ja |
+| 1 | `src/PvAutopilot.Host/appsettings.json` | nur, was vom Code-Default abweicht und für alle Kunden gilt (heute: Log-Level). Die Defaults selbst (DryRun, MaStR-Testsystem, Kanal Portal …) stehen in den Options-Klassen und in den Tabellen unten | ja |
+| 2 | `src/PvAutopilot.Host/appsettings.<Umgebung>.json` | Abweichungen je Umgebung: `Development` (lokale DB, MaStR-Browser sichtbar), `Staging` (`ContinueAfterDryRun`). Für `Production` gibt es keine Datei: dort gelten die Code-Defaults plus ENV. Im Solution Explorer und im VS-Code-Explorer unter `appsettings.json` eingehängt | ja |
 | 3 | `config/instances/<instanz>/instance.json` | kundenspezifisch, **nicht geheim**: HubSpot-Properties, Pipeline-Stages, Trigger-Regeln, SharePoint-IDs, Netzbetreiber-Kanal. Wird nur geladen, wenn `Instance__ConfigFile` gesetzt ist | ja |
-| 4 | `src/PvAutopilot.Host/appsettings.Local.json` | lokale Secrets für die Entwicklung | **nein** (git-ignoriert) |
+| 4 | `src/PvAutopilot.Host/appsettings.Local.json` | lokale Secrets für die Entwicklung. Vorlage: `appsettings.Local.example.json` (`Admin:ApiKey`, `HubSpot:AccessToken`, `HubSpot:ClientSecret`, `Reonic:ApiKey`) | **nein** (git-ignoriert) |
 | 5 | Umgebungsvariablen | alle Secrets und Umgebungsschalter; auf Railway als Service-Variablen | **nein** |
 | 6 | Kommandozeile | z. B. `--Submission:Mode=Review` für Einzeltests | – |
 
@@ -21,7 +21,7 @@ Faustregeln:
 
 - **Geheim** (Token, Keys, Passwörter, Connection-String) → nur Umgebungsvariable bzw. lokal `appsettings.Local.json`. Nie in eine JSON-Datei im Repo.
 - **Kundenspezifisch, nicht geheim** → `instance.json` der Instanz.
-- **Für alle Kunden gleich** → `appsettings.json`; je Umgebung abweichend → `appsettings.<Umgebung>.json`.
+- **Für alle Kunden gleich** → Default in der Options-Klasse; nur abweichende Werte in `appsettings.json`, je Umgebung abweichend → `appsettings.<Umgebung>.json`. Leere Platzhalter gehören nicht in die appsettings.
 - **Schreibweise:** In Umgebungsvariablen ersetzt `__` (doppelter Unterstrich) den Doppelpunkt der Verschachtelung: `Reonic:ApiKey` → `Reonic__ApiKey`, Listen per Index: `HubSpot__TriggerRules__0__Values__0`.
 
 ### Umgebungen
