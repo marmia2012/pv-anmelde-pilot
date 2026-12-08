@@ -1,4 +1,4 @@
-# 05 – Status, To-dos, offene Fragen (Stand 06.12.2026)
+# 05 – Status, To-dos, offene Fragen (Stand 08.12.2026)
 
 ## Erledigt
 - Kickoff (07.10.), Termin 2 (20.10.), Konzept-Review (26.10.), Review-Termin 4 (09.11.) – Architektur abgestimmt, Beschlüsse siehe `meetings/2026-11-09-termin-4-review.md`
@@ -41,7 +41,7 @@
 | Auftragsübernahme gegen echte Daten | `Reonic__WebhookSecret`, `Auftrag*`-Properties, Schreibfreigabe |
 
 ## In Arbeit (Martin)
-- [ ] PR „Netzanmeldung Netze Duisburg komplett“ prüfen und mergen (Plan `docs/plans/2026-12-06-netze-duisburg-netzanmeldung-komplett.md`)
+- [ ] PR #4 „Netzanmeldung Netze Duisburg komplett“ (inkl. Portal-Klickstrecke aus PR #5) prüfen und mergen; Reihenfolge bis zum ersten DryRun: `docs/plans/2026-12-08-todo-erster-lauf-duisburg.md`
 - [ ] HubSpot Private App anlegen (Lese-Scopes), Token lokal und auf Railway setzen; `instance.json` füllen
 - [x] ~~Portal-Login Netze Duisburg reparieren, codegen-Aufnahme~~ (08.12.: Aufzeichnung übernommen, Probelauf bis „Speichern & beenden“ umgesetzt)
 - [ ] Nachaufnahme Portal Netze Duisburg mit Testdaten (Checkliste im Konzept „Versand über das Portal“: Optionstexte inkl. Anrede „Frau“ und Rechtsformen, Upload-Zeilen über Beschriftung, Login-Fehlermeldung, Hausnummer-Label, Speicher-Angaben, Entwurfsnummer, Absenden, Vorgangsnummer); danach Absenden freischalten (`CanSubmit`)
