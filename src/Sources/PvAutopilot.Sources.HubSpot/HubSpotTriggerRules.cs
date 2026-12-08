@@ -37,6 +37,16 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
             if (rule.Kind == ProcessTriggerKind.RueckfrageResolved && rule.Resolution is null)
                 errors.Add($"HubSpot:TriggerRules:{i}: RueckfrageResolved braucht Resolution.");
         }
+
+        foreach (var (key, value) in options.ContactProperties)
+        {
+            if (!HubSpotPropertyKeys.ContactKeys.Contains(key, StringComparer.Ordinal))
+                errors.Add($"HubSpot:ContactProperties:{key}: Schlüssel unbekannt oder nicht für den Kontakt erlaubt "
+                    + $"(erlaubt: {string.Join(", ", HubSpotPropertyKeys.ContactKeys)}).");
+            else if (!string.IsNullOrWhiteSpace(value) && options.PropertyName(key) is not null)
+                errors.Add($"HubSpot:ContactProperties:{key} ist auch in HubSpot:Properties gesetzt; "
+                    + "ein Schlüssel steht entweder am Deal oder am Kontakt.");
+        }
         return errors;
     }
 

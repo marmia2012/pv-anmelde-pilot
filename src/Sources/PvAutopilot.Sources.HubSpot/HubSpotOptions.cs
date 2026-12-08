@@ -77,6 +77,23 @@ public sealed class HubSpotOptions
     /// <summary>Interner HubSpot-Name zum fachlichen Schlüssel; <c>null</c>, wenn nicht konfiguriert.</summary>
     public string? PropertyName(string key) =>
         Properties.TryGetValue(key, out var name) && !string.IsNullOrWhiteSpace(name) ? name.Trim() : null;
+
+    /// <summary>
+    /// Fachliche Kunde*-Schlüssel (<see cref="HubSpotPropertyKeys.ContactKeys"/>), die nicht am Deal, sondern am
+    /// verknüpften Kontakt stehen, mit dem internen Property-Namen des Kontakts (z. B. <c>KundeVorname</c> → <c>firstname</c>).
+    /// Ein Schlüssel steht entweder hier oder in <see cref="Properties"/>. Leerer Name = nicht gesetzt.
+    /// </summary>
+    public Dictionary<string, string> ContactProperties { get; set; } = [];
+
+    /// <summary>Interner Kontakt-Property-Name zum fachlichen Schlüssel; <c>null</c>, wenn nicht konfiguriert.</summary>
+    public string? ContactPropertyName(string key) =>
+        ContactProperties.TryGetValue(key, out var name) && !string.IsNullOrWhiteSpace(name) ? name.Trim() : null;
+
+    /// <summary>Objekttyp der Kontakte (Verknüpfung Deal → Kontakt, Lesen der Kundendaten).</summary>
+    public const string ContactObjectType = "contacts";
+
+    /// <summary>Mindestens ein Kunde*-Wert wird vom Kontakt gelesen.</summary>
+    public bool UsesContact => ContactProperties.Keys.Any(k => ContactPropertyName(k) is not null);
 }
 
 /// <summary>Eine Property-Änderung am Projekt, die ein Ereignis auslöst.</summary>

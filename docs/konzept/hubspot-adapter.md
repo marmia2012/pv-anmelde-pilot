@@ -14,9 +14,22 @@ Stand: 06.11.2026 · intern. Code: `src/Sources/PvAutopilot.Sources.HubSpot/`. P
 | Was | Klasse | Requests |
 |---|---|---|
 | CRM-Daten der NAB-Datenkarte | `HubSpotCrmProjectSource` + `Mapping/DealMapper` | `GET crm/v3/objects/{type}/{id}?properties=…` (alle konfigurierten Namen) |
+| Kundendaten vom Kontakt (nur wenn `HubSpot:ContactProperties` gesetzt) | `HubSpotCrmProjectSource` | `GET crm/v4/objects/{type}/{id}/associations/contacts` → bei genau einem Kontakt `GET crm/v3/objects/contacts/{id}?properties=…`; Scope `crm.objects.contacts.read` |
 | EVU-Vollmacht | `Documents/VollmachtFinder` | `GET crm/v4/objects/{type}/{id}/associations/notes` bzw. `/emails` → `POST crm/v3/objects/{notes,emails}/batch/read` (`hs_attachment_ids`, `hs_timestamp`) → `GET files/v3/files/{id}` |
-| Struktur (Admin) | `HubSpotStructureReader` | `GET crm/v3/pipelines/{type}`, `GET crm/v3/properties/{type}` – nur Metadaten |
+| Struktur (Admin) | `HubSpotStructureReader` | `GET crm/v3/pipelines/{type}`, `GET crm/v3/properties/{type}`, `GET crm/v3/properties/contacts` – nur Metadaten; bei 403 auf die Kontakt-Properties ein Hinweis statt eines Fehlers |
 | MaStR-Login | `HubSpotMastrCredentialStore.GetAsync` | `GET crm/v3/objects/{type}/{id}?properties=<MastrBenutzername>,<MastrPasswort>` |
+
+### Kundendaten vom Kontakt
+
+reinsolar führt die Kundendaten nicht am Deal, sondern am verknüpften Kontakt. Welche `Kunde*`-Schlüssel vom Kontakt kommen, steht in `HubSpot:ContactProperties`; ein Schlüssel steht entweder dort oder in `HubSpot:Properties`. Der `DealMapper` löst jeden fachlichen Schlüssel über `DealMapper.ResolveValue` auf (Kontakt, wenn in `ContactProperties`, sonst Deal); Fallbacks, Adressregeln und Problemtexte bleiben gleich.
+
+| Kontakte am Deal | Verhalten |
+|---|---|
+| keiner | fachliches Problem „HubSpot: kein Kontakt am Deal (Kundendaten fehlen)“ |
+| genau einer | Kontakt wird gelesen; fehlt er (404): Problem „HubSpot: verknüpfter Kontakt nicht gefunden“ |
+| mehrere | Problem „HubSpot: mehrere Kontakte am Deal ({n}), Kunde unklar – genau einen Kontakt verknüpfen“; kein Kontaktabruf |
+
+In allen Problemfällen fehlen die Kunde*-Werte, der `DealMapper` meldet zusätzlich seine Lücken. 401/403/5xx (typisch: Scope `crm.objects.contacts.read` fehlt) sind technische Fehler (`HttpRequestException`, Retry, dann „blockiert“). Ohne `ContactProperties` entfällt der Kontaktabruf komplett. Log: nur Deal-/Kontakt-ID und Anzahlen, nie Werte.
 
 ## Schreiben
 

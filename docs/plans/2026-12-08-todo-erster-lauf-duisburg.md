@@ -10,17 +10,18 @@ Reihenfolge = Abhängigkeit: Jeder Block setzt die vorherigen voraus. Schlüssel
 
 ## 2. Lokal: HubSpot-Zuordnung (A6)
 
-- [ ] **HubSpot Private App** im Portal von reinsolar anlegen. Scopes zum Lesen: Deals, Notizen, E-Mails, Dateien, Pipelines bzw. Schemas; für die Auftragsübernahme `crm.objects.line_items.read`. Noch **keine** Schreib-Scopes.
-- [ ] Token (`pat-…`) in `src/PvAutopilot.Host/appsettings.Local.json` unter `HubSpot:AccessToken` eintragen. Den alten Wert unter `HubSpot:ApiKey` löschen: Er ist kein gültiger Token (401).
-- [ ] Bescheid geben. Claude liest danach nur lesend `GET /crm/v3/pipelines/deals` und die eigenen Deal-Properties und schlägt die Zuordnung in `instance.json` vor:
-  - Stage-IDs für Start („Termine an Kunde gesendet & unterschriebene Vollmacht zurück“) und Storno
-  - `HubSpot:Properties` (Kunde, Anlage, Einspeiseart, NH-Sicherung, Termine, Status, Fehlertext, MaStR-Nummern, `Auftrag*`)
-  - `HubSpot:EinspeiseartValues`
-  - `HubSpot:DefaultTaskOwnerId`
+Stand 08.12.: Der Token ist eingetragen, die Struktur ist gelesen. Die Zuordnung steht in `instance.json` ([Plan](2026-12-08-hubspot-zuordnung-kontakt.md)):
 
-  Martin bestätigt, danach wird eingetragen.
-- [ ] Properties, die es in HubSpot noch nicht gibt, bleiben leer. Sie landen in Block 6 (Michael).
+- Start-Stage „Termine an Kunde gesendet“ (`1439058114`, Umsetzungs-Pipeline)
+- Am Deal: `reonic_projekt_id`, `elektroinstallation`, `dachmontage`, `pv_gesamtleistung_kwp`
+- Die Kundendaten kommen vom verknüpften Kontakt. Die Anlagenadresse ist die Kontaktadresse, solange es am Deal keine eigene gibt.
+- Keine Storno-Regel (Entscheidung 08.12.)
 
+Offen:
+
+- [ ] Scope **`crm.objects.contacts.read`** am Token ergänzen. Optional: `crm.objects.owners.read`.
+- [ ] Danach prüft Claude per `GET /admin/hubspot/structure` die Namen der Kontakt-Properties (`salutation`, `firstname`, `lastname`, `email`, `phone`, `address`, `zip`, `city`). Zu klären ist auch, ob reinsolar die Nummer in `phone` oder in `mobilephone` pflegt.
+- [ ] Properties, die Michael noch anlegen muss, stehen in Block 6. Bis dahin bleiben die Felder leer, und die zugehörigen Trigger sind inaktiv.
 ## 3. Werte der Instanz (Martin)
 
 `config/instances/reinsolar/instance.json`, Abschnitt `Errichter`:
@@ -67,11 +68,15 @@ Den Stand erst deployen, wenn die Variablen gesetzt sind. Sonst bricht der Start
 
 ## 6. Bei reinsolar / Michael
 
-- [ ] HubSpot-Properties anlegen:
+- [ ] HubSpot-Properties am Deal anlegen (Stand 08.12. fehlen sie alle). Danach trägt Claude die Namen in `instance.json` ein:
   - Freigabe je Stufe (Netzanmeldung, Inbetriebnahme, Zählerwechsel, MaStR); empfohlen als Datum/Zeitstempel
   - Datum Einspeisezusage, Rückfrage eingegangen, Rückfrage erledigt (Auswahl „direkt beantwortet“ / „neu einreichen“), Inbetriebnahmedatum, Datum Zählerwechsel
-  - Status, Fehlertext, MaStR-Nummern
-  - `Auftrag*`
+  - Einspeiseart (Auswahl Teil-/Volleinspeisung), NH-Sicherung (A), Bestandsanlage vorhanden
+  - MaStR-Benutzername und -Passwort (Passwort als sensible Property), MaStR-Nummern für Anlage und Speicher
+  - Status, Netzbetreiber, Fehlertext
+  - `Auftrag*` außer kWp (Unterschriftsdatum, Module, Wechselrichter, WR-Leistung, Speicher, Wallbox)
+  - IBAN (am Kontakt oder am Deal)
+- [ ] Michael fragen: Wofür sind die vorhandenen `nab__*`-Properties gedacht (Datenkarte, Status, fehlende Daten)?
 - [ ] HubSpot-Formular für den MaStR-Login
 - [ ] **Graph-App-Registrierung** mit Leserecht auf die SharePoint-Site (`Graph__TenantId/ClientId/ClientSecret`) und `SharePoint:DriveId`
 - [ ] SharePoint-Ordnerstruktur zeigen. Die Dateimuster für Einheitenzertifikat, NA-Schutz-Zertifikat und Prüfbericht sind geraten und müssen in `SharePoint:DocumentPatterns` abgeglichen werden.

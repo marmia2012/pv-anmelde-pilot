@@ -16,9 +16,10 @@ public static class DealMapper
 {
     public sealed record Result(CrmProjectData Data, IReadOnlyList<string> MissingKeys);
 
-    public static Result Map(HubSpotObject deal, HubSpotOptions options)
+    /// <param name="contact">Verknüpfter Kontakt für die Schlüssel in <see cref="HubSpotOptions.ContactProperties"/>; <c>null</c>, wenn nicht gelesen.</param>
+    public static Result Map(HubSpotObject deal, HubSpotOptions options, HubSpotObject? contact = null)
     {
-        var ctx = new Context(deal, options);
+        var ctx = new Context(deal, contact, options);
 
         // Anlagenort: eigene Anlage-Felder, sonst die Kundenadresse (dann Pflicht).
         var abweichenderAnlagenort = ctx.HasAny(K.AnlageStrasse, K.AnlageHausnummer, K.AnlagePlz, K.AnlageOrt, K.AnlageAdresse);
@@ -30,7 +31,7 @@ public static class DealMapper
         // Bei abweichendem Anlagenort ist sie kein Pflichtfeld: Lücken werden nicht gemeldet (eigener Kontext, Probleme
         // verworfen), der Aggregator nimmt dann die Anlagenadresse.
         var betreiberadresse = abweichenderAnlagenort
-            ? new Context(deal, options).Address("Kundenadresse", K.KundeStrasse, K.KundeHausnummer, K.KundePlz, K.KundeOrt, K.KundeAdresse)
+            ? new Context(deal, contact, options).Address("Kundenadresse", K.KundeStrasse, K.KundeHausnummer, K.KundePlz, K.KundeOrt, K.KundeAdresse)
             : anlagenadresse;
 
         var data = new CrmProjectData
@@ -49,19 +50,28 @@ public static class DealMapper
         return new Result(data, ctx.MissingKeys);
     }
 
-    /// <summary>Anzahl nicht-leerer, konfigurierter Felder (für das Log).</summary>
-    public static int CountFilled(HubSpotObject deal, HubSpotOptions options) =>
-        K.DataCardKeys.Count(key => deal.Value(options.PropertyName(key)) is not null);
+    /// <summary>Anzahl nicht-leerer, konfigurierter Felder aus Deal und Kontakt (für das Log).</summary>
+    public static int CountFilled(HubSpotObject deal, HubSpotOptions options, HubSpotObject? contact = null) =>
+        K.DataCardKeys.Count(key => ResolveValue(deal, contact, options, key) is not null);
+
+    /// <summary>
+    /// Wert zum fachlichen Schlüssel: steht er in <see cref="HubSpotOptions.ContactProperties"/>, vom Kontakt
+    /// (<c>null</c>, wenn kein Kontakt gelesen wurde), sonst vom Deal.
+    /// </summary>
+    public static string? ResolveValue(HubSpotObject deal, HubSpotObject? contact, HubSpotOptions options, string key) =>
+        options.ContactPropertyName(key) is { } contactName
+            ? contact?.Value(contactName)
+            : deal.Value(options.PropertyName(key));
 
     private static DateOnly? Later(DateOnly? a, DateOnly? b) =>
         a is null ? b : b is null ? a : a > b ? a : b;
 
-    private sealed class Context(HubSpotObject deal, HubSpotOptions options)
+    private sealed class Context(HubSpotObject deal, HubSpotObject? contact, HubSpotOptions options)
     {
         public List<string> Problems { get; } = [];
         public List<string> MissingKeys { get; } = [];
 
-        public string? Get(string key) => deal.Value(options.PropertyName(key));
+        public string? Get(string key) => ResolveValue(deal, contact, options, key);
 
         public bool HasAny(params string[] keys) => keys.Any(k => Get(k) is not null);
 

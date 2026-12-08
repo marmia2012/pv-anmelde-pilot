@@ -100,14 +100,15 @@ Datenblattwerte (Produktdaten ohne Personenbezug, Konzept: [datenblatt-werte.md]
 | `HubSpot:EinspeiseartValues` | INST | leer | interner Optionswert der Einspeiseart-Property → `Teileinspeisung` / `Volleinspeisung`, z. B. `{ "voll": "Volleinspeisung" }`. Leerer Wert am Deal = `Teileinspeisung`, unbekannter Wert = fachliches Problem | |
 | `HubSpot:TriggerRules` | INST | – | welche Property-Änderung welches Prozessereignis auslöst, siehe [Abschnitt 4](#4-hubspot-trigger-regeln-hubspottriggerrules) | ✗ |
 | `HubSpot:Properties` | INST | leer | Zuordnung fachlicher Feldname → interner HubSpot-Property-Name, siehe [Abschnitt 5](#5-hubspot-property-zuordnung-hubspotproperties). Leerer Name = Feld wird weder gelesen noch geschrieben | |
+| `HubSpot:ContactProperties` | INST | leer | Kunde*-Schlüssel, die vom **verknüpften Kontakt** des Deals gelesen werden statt vom Deal (Schlüssel → interner Kontakt-Property-Name, z. B. `KundeVorname` → `firstname`). Erlaubt nur `KundeAnrede`, `KundeVorname`, `KundeNachname`, `KundeEmail`, `KundeTelefon`, `KundeIban`, `KundeStrasse`, `KundeHausnummer`, `KundePlz`, `KundeOrt`, `KundeAdresse`. Leerer Name = nicht gesetzt. Nur wenn mindestens ein Wert gesetzt ist, wird der Kontakt gelesen (Scope `crm.objects.contacts.read`); sonst kein zusätzlicher Request. Kommentare als eigener Schlüssel neben dem Objekt (z. B. `_commentContactProperties`), nicht darin. Siehe [Abschnitt 5](#5-hubspot-property-zuordnung-hubspotproperties) | ✗ bei unbekanntem/nicht erlaubtem Schlüssel und bei einem Schlüssel, der mit Wert auch in `HubSpot:Properties` steht |
 
 Start-Log: `HubSpot: Objekttyp …, WriteEnabled …, AuditLevel …` und `Zeitzone …` (ohne Secrets).
 
-Struktur des Objekttyps (Pipelines mit Stage-IDs, Properties mit internen Namen und Optionswerten) liefert `GET /admin/hubspot/structure` mit Header `X-Admin-Key` – nur Metadaten, keine Datensätze. Damit `TriggerRules`, `Properties` und `EinspeiseartValues` füllen.
+Struktur des Objekttyps (Pipelines mit Stage-IDs, Properties mit internen Namen und Optionswerten, zusätzlich `contactProperties` der Kontakte) liefert `GET /admin/hubspot/structure` mit Header `X-Admin-Key` – nur Metadaten, keine Datensätze. Fehlt der Scope `crm.objects.contacts.read` (HTTP 403), bleibt `contactProperties` leer und `contactPropertiesNote` nennt den Grund. Damit `TriggerRules`, `Properties` und `EinspeiseartValues` füllen.
 
 Fest im Code (keine Einstellung): Ablageordner der Dateien `/pv-autopilot/<dealId>` (privat), Datenkarte als `nab-datenkarte-r<Revision>.json` (eine Datei je Vorgang und Revision, ohne `DocumentRef.Reference`). Ein dauerhaft abgelehnter Status-PATCH (4xx außer 429) löst einmal je Vorgang und Zustand einen Betreiber-Alarm aus. Idempotenz der Writes über die Tabelle `crm_writes` (Migration `CrmWrites`, läuft beim Start automatisch), siehe [hubspot-adapter.md](konzept/hubspot-adapter.md#idempotenz).
 
-Scopes der Private App: Deals, Notizen, E-Mails und Dateien lesen; mit `WriteEnabled` zusätzlich Deals, Aufgaben, Notizen und Dateien schreiben. Für die Auftragsübernahme Reonic → HubSpot zusätzlich `crm.objects.line_items.read` (fremde Artikel zählen, auch in der Vorschau) und `crm.objects.line_items.write` (Artikel anlegen). Die genaue Scope-Liste kommt mit der Aktualisierung von Michaels Anleitung (Plan, „Annahmen und offene Punkte“).
+Scopes der Private App: Deals, Notizen, E-Mails und Dateien lesen; mit `HubSpot:ContactProperties` zusätzlich `crm.objects.contacts.read` (Kundendaten vom Kontakt; ohne den Scope wirft das Lesen 403 = technischer Fehler, der Strukturendpunkt meldet stattdessen einen Hinweis); mit `WriteEnabled` zusätzlich Deals, Aufgaben, Notizen und Dateien schreiben. Für die Auftragsübernahme Reonic → HubSpot zusätzlich `crm.objects.line_items.read` (fremde Artikel zählen, auch in der Vorschau) und `crm.objects.line_items.write` (Artikel anlegen). Die genaue Scope-Liste kommt mit der Aktualisierung von Michaels Anleitung (Plan, „Annahmen und offene Punkte“).
 
 ### Anlagenerrichter (`Errichter`)
 
@@ -257,13 +258,13 @@ Was für reinsolar einzutragen ist:
 
 | Regel | Was eintragen |
 |---|---|
-| `Start` | `PropertyName` `dealstage`, Stage-ID „Termine an Kunde gesendet & unterschriebene Vollmacht zurück“ der Deal-Pipeline |
+| `Start` | `PropertyName` `dealstage`, Stage-ID der Start-Stage der Deal-Pipeline. reinsolar: „Termine an Kunde gesendet“ = `1439058114` (Pipeline „Umsetzungs-Pipeline“ `110365658`); die Vollmacht wird weiter über den PDF-Anhang geprüft |
 | `ReviewApproved` (je Stufe) | je Stufe eine eigene Checkbox- oder (empfohlen) Zeitstempel-Property |
 | `EinspeisezusageReceived`, `InbetriebnahmeReported`, `ZaehlerwechselCompleted` | jeweilige Datums-Property |
 | `RueckfrageReceived` | Checkbox „Rückfrage eingegangen“ |
 | `RueckfrageResolved` | Auswahl-Property mit zwei Optionen; interne Optionswerte (`direkt_beantwortet`, `neu_einreichen`) |
 | `MastrCredentialsProvided` | z. B. die MaStR-Benutzername-Property |
-| `Cancelled` | `PropertyName` `dealstage`, Stage-ID „storniert“ der Deal-Pipeline |
+| `Cancelled` | `PropertyName` `dealstage`, Stage-ID „storniert“ der Deal-Pipeline. **reinsolar: keine Storno-Stage, Regel entfernt** (Entscheidung Martin 08.12.); Abbruch nur manuell über den Admin-Endpunkt. Der Code bleibt für andere Instanzen |
 
 **Achtung:** HubSpot schickt einen Webhook nur, wenn sich ein Wert *ändert*, und wir setzen keine Property zurück. Eine noch gesetzte Checkbox muss erst geleert und dann neu gesetzt werden. Datum-/Zeitstempel-Properties mit leeren `Values` vermeiden das.
 
@@ -273,8 +274,8 @@ In `instance.json`: fachlicher Schlüssel → interner HubSpot-Property-Name des
 
 | Schlüssel | Richtung | Inhalt |
 |---|---|---|
-| `KundeAnrede`, `KundeVorname`, `KundeNachname`, `KundeEmail`, `KundeTelefon`, `KundeIban` | lesen | Kunde; ist zugleich Anlagenbetreiber, solange die Betreiber-Felder leer sind. IBAN ohne Leerzeichen übernommen |
-| `KundeStrasse`, `KundeHausnummer`, `KundePlz`, `KundeOrt` oder `KundeAdresse` | lesen | Kundenadresse; wird Anlagenadresse, solange die Anlage-Felder leer sind |
+| `KundeAnrede`, `KundeVorname`, `KundeNachname`, `KundeEmail`, `KundeTelefon`, `KundeIban` | lesen (Deal oder Kontakt) | Kunde; ist zugleich Anlagenbetreiber, solange die Betreiber-Felder leer sind. IBAN ohne Leerzeichen übernommen |
+| `KundeStrasse`, `KundeHausnummer`, `KundePlz`, `KundeOrt` oder `KundeAdresse` | lesen (Deal oder Kontakt) | Kundenadresse; wird Anlagenadresse, solange die Anlage-Felder leer sind |
 | `BetreiberVorname`, `BetreiberNachname` | lesen | abweichender Anlagenbetreiber. Ist eines gesetzt, gilt der Betreiber als abweichend (beide Pflicht); E-Mail, Telefon und IBAN bleiben die des Kunden, Anrede entfällt. Die Betreiberadresse (`NabDataCard.Betreiberadresse`) ist immer die Kundenadresse (keine eigenen Betreiber-Adressfelder, Entscheidung 06.11.); fehlt sie bei abweichendem Anlagenort, gilt die Anlagenadresse (kein Pflichtfeld) |
 | `AnlageStrasse`, `AnlageHausnummer`, `AnlagePlz`, `AnlageOrt` oder `AnlageAdresse` | lesen | abweichender Anlagenort |
 | `ReonicProjectId` | lesen | Verknüpfung zum Reonic-Projekt |
@@ -295,6 +296,8 @@ In `instance.json`: fachlicher Schlüssel → interner HubSpot-Property-Name des
 | `AuftragWallbox`, `AuftragWallboxKw` | schreiben | Wallbox als Text und Ladeleistung je Stück in kW (nur wenn vorhanden) |
 
 Die `Auftrag*`-Properties schreibt die Auftragsübernahme Reonic → HubSpot ([reonic-hubspot-auftrag.md](konzept/reonic-hubspot-auftrag.md)) immer am **Deal** (`0-3`, ID aus `integrations.hubspotDealId`), unabhängig von `HubSpot:ObjectTypeId`. Texte und Zahlen nur, wenn vorhanden; ein fehlender Wert überschreibt nichts. Michael legt die Properties an (Typen Datum, Zahl, Text, Checkbox); bis dahin leer = nicht geschrieben.
+
+**Kontakt als Quelle der Kunde*-Schlüssel:** Die elf `Kunde*`-Schlüssel stehen entweder in `HubSpot:Properties` (am Deal) oder in `HubSpot:ContactProperties` (am verknüpften Kontakt), nie in beiden (Startabbruch). reinsolar führt die Kundendaten am Kontakt (HubSpot-Standardnamen `salutation`, `firstname`, `lastname`, `email`, `phone`, `address`, `zip`, `city`, noch nicht verifiziert: nach Setzen des Scopes `GET /admin/hubspot/structure` prüfen). Genau ein Kontakt am Deal wird gelesen; kein Kontakt, mehrere Kontakte oder ein nicht gefundener Kontakt sind fachliche Probleme (HubSpot-Aufgabe), 401/403/5xx technische Fehler. Fallbacks und Adressregeln sind unverändert, die Anlagenadresse fällt ohne `Anlage*`-Werte auf die Kundenadresse vom Kontakt zurück. Eine Änderung am Kontakt löst keinen Webhook aus; die Daten werden beim nächsten Lauf neu gelesen.
 
 **Adressen:** Sind getrennte Felder (Straße, Hausnummer, PLZ, Ort) gesetzt, werden sie verwendet – alle vier Pflicht, PLZ fünfstellig; eine Hausnummer im Straßenfeld („Musterstr. 12a“) wird abgetrennt, wenn das Hausnummernfeld leer ist; sind beide gesetzt → fachliches Problem. Sonst wird die einzeilige Adresse zerlegt: „Straße Nr, PLZ Ort“, auch ohne Komma, mit Zeilenumbruch, `D-` vor der PLZ oder einem Land am Ende („Deutschland“, „Germany“, „DE“, auch ohne Komma). Nicht zerlegbar → fachliches Problem.
 
