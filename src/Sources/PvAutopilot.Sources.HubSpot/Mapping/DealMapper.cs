@@ -73,6 +73,9 @@ public static class DealMapper
 
         public string? Get(string key) => ResolveValue(deal, contact, options, key);
 
+        /// <summary>Schlüsselname für Lückentexte; stammt der Wert vom Kontakt, mit Quelle („KundeVorname (Kontakt)“).</summary>
+        private string Source(string key) => options.ContactPropertyName(key) is not null ? $"{key} (Kontakt)" : key;
+
         public bool HasAny(params string[] keys) => keys.Any(k => Get(k) is not null);
 
         private void Missing(string problem, params string[] keys)
@@ -96,7 +99,7 @@ public static class DealMapper
             if (vorname is null || nachname is null)
             {
                 var fehlend = new[] { (vorname, vornameKey), (nachname, nachnameKey) }.Where(x => x.Item1 is null).Select(x => x.Item2).ToArray();
-                Missing($"Anlagenbetreiber unvollständig (fehlt: {string.Join(", ", fehlend)})", fehlend);
+                Missing($"Anlagenbetreiber unvollständig (fehlt: {string.Join(", ", fehlend.Select(Source))})", fehlend);
                 return null;
             }
 
@@ -125,7 +128,7 @@ public static class DealMapper
                 // Nummer im Straßenfeld und im Hausnummernfeld: unklar, welche gilt (z. B. „Musterstr. 12“ + „14“).
                 else if (nr is not null && strasse is not null && AddressParser.SplitStreet(strasse) is not null)
                 {
-                    Missing($"{label}: Straßenfeld endet auf eine Hausnummer und {nrKey} ist gesetzt", strasseKey, nrKey);
+                    Missing($"{label}: Straßenfeld endet auf eine Hausnummer und {Source(nrKey)} ist gesetzt", strasseKey, nrKey);
                     return null;
                 }
 
@@ -133,7 +136,7 @@ public static class DealMapper
                     .Where(x => x.Item1 is null).Select(x => x.Item2).ToArray();
                 if (fehlend.Length > 0)
                 {
-                    Missing($"{label} unvollständig (fehlt: {string.Join(", ", fehlend)})", fehlend);
+                    Missing($"{label} unvollständig (fehlt: {string.Join(", ", fehlend.Select(Source))})", fehlend);
                     return null;
                 }
                 if (!AddressParser.IsValidPlz(plz!))

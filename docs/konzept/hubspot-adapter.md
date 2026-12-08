@@ -1,11 +1,11 @@
 # HubSpot-Adapter: Deal lesen, nach HubSpot schreiben
 
-Stand: 06.11.2026 · intern. Code: `src/Sources/PvAutopilot.Sources.HubSpot/`. Plan: [2026-11-06-hubspot-deal-adapter.md](../plans/2026-11-06-hubspot-deal-adapter.md). Einstellungen: [konfiguration.md](../konfiguration.md#hubspot-hubspot).
+Stand: 08.12.2026 · intern. Code: `src/Sources/PvAutopilot.Sources.HubSpot/`. Plan: [2026-11-06-hubspot-deal-adapter.md](../plans/2026-11-06-hubspot-deal-adapter.md). Einstellungen: [konfiguration.md](../konfiguration.md#hubspot-hubspot).
 
 ## Grundsätze
 
 - CRM-Objekt ist der **Deal** (`HubSpot:ObjectTypeId` = `0-3`). Der Objekttyp bleibt konfigurierbar, falls reinsolar später HubSpot-Projekte oder ein Custom Object nutzt.
-- Property-Namen, Stage-IDs und Optionswerte kommen ausschließlich aus `instance.json` (`HubSpot:Properties`, `TriggerRules`, `EinspeiseartValues`). Im Code stehen nur HubSpot-eigene Properties (`hubspot_owner_id`, `hs_attachment_ids`, `hs_timestamp`, `hs_note_body`, `hs_task_*`).
+- Property-Namen, Stage-IDs und Optionswerte kommen ausschließlich aus `instance.json` (`HubSpot:Properties` für den Deal, `HubSpot:ContactProperties` für den verknüpften Kontakt, `TriggerRules`, `EinspeiseartValues`). Im Code stehen nur HubSpot-eigene Properties (`hubspot_owner_id`, `hs_attachment_ids`, `hs_timestamp`, `hs_note_body`, `hs_task_*`).
 - Ein typisierter Client (`Api/HubSpotApiClient`) für Lesen und Schreiben; Bearer-Token, Backoff 2/4/8/16 s und Timeout wie bei Reonic. GET, PATCH, Batch-Read und der Verknüpfungs-PUT (idempotent) werden bei 429 und 5xx wiederholt; **anlegende POSTs** (Aufgabe, Notiz, Datei-Upload) nur bei 429 (`ExponentialBackoffHandler.RateLimitOnly`) – bei 429 legt HubSpot nichts an, ein 5xx geht an den Job-Retry.
 - **Geschrieben wird nur mit `HubSpot__WriteEnabled=true`** (Default `false`, Memory „HubSpot nur lesend“). Ohne den Schalter schreibt kein Sink etwas, es entsteht nur ein Debug-Log je übersprungenem Write. Lesen ist davon unabhängig.
 
@@ -136,8 +136,8 @@ Beschluss Termin 3 (26.10.): Passwort nach erfolgreicher Registrierung löschen.
 
 ## Offen
 
-- Interne Property-Namen und Stage-IDs fehlen bis zum Token (Struktur-Endpunkt); bis dahin leer in `instance.json`.
-- Scopes in Michaels Anleitung: Deals, Notizen, E-Mails, Aufgaben, Dateien statt Projekte/Kontakte; für die Auftragsübernahme zusätzlich `crm.objects.line_items.read` / `.write`.
+- reinsolar (08.12.): Start-Stage und vier Deal-Properties zugeordnet, Kundendaten vom Kontakt (Standardnamen, erst nach Scope `crm.objects.contacts.read` verifizierbar); die übrigen Properties legt Michael an, bis dahin leer in `instance.json`.
+- Scopes in Michaels Anleitung: Deals, Kontakte (nur lesen, `crm.objects.contacts.read`), Notizen, E-Mails, Aufgaben, Dateien; für die Auftragsübernahme zusätzlich `crm.objects.line_items.read` / `.write`.
 - **Endzustände holen keinen gescheiterten Status nach:** Scheitert der PATCH beim Wechsel nach `Completed` oder `Cancelled` (transient), läuft der Vorgang nicht mehr; HubSpot zeigt den vorigen Status, bis jemand eingreift (nur Warning im Log).
 - **Kein erneuter Alarm nach gescheitertem Alarm:** Scheitert die Alarm-Mail beim Blockieren, wird das nur geloggt (Error); eine zweite Retry-Kette alarmiert nicht erneut, weil der Vorgang schon blockiert ist. Erinnerung nur über den Watchdog (Frist `Blocked`, 1 Tag), und dessen Aufgabe braucht ein erreichbares HubSpot.
 - **Umlaute im Multipart-Dateinamen** (z. B. „Zählerantrag.pdf“) gegen echtes HubSpot prüfen: .NET schreibt zusätzlich `filename*` (RFC 5987); ob die Files API den Namen korrekt übernimmt, ist ungetestet.

@@ -81,6 +81,57 @@ public class HubSpotContactValidationTests
         Assert.Contains(errors, e => e.Contains(K.KundeVorname));
         Assert.Contains(errors, e => e.Contains("Foo"));
     }
+
+    [Fact]
+    public void Contact_key_in_different_case_is_valid()
+    {
+        var options = HubSpotRig.DefaultOptions();
+        options.Properties.Remove(K.KundeVorname);
+        options.ContactProperties["kundeVorname"] = "firstname";
+
+        Assert.Empty(HubSpotOptionsValidator.Errors(options));
+        Assert.Equal("firstname", options.ContactPropertyName(K.KundeVorname));
+    }
+
+    [Fact]
+    public void Same_key_in_properties_and_contact_properties_with_different_case_is_a_startup_error()
+    {
+        var options = HubSpotRig.DefaultOptions();
+        options.Properties.Remove(K.KundeVorname);
+        options.Properties["kundevorname"] = "kunde_vorname";
+        options.ContactProperties[K.KundeVorname] = "firstname";
+
+        var error = Assert.Single(HubSpotOptionsValidator.Errors(options));
+        Assert.Contains(K.KundeVorname, error);
+        Assert.DoesNotContain("firstname", error);
+        Assert.DoesNotContain("kunde_vorname", error);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Two_entries_differing_only_in_case_are_a_startup_error_naming_both_keys_but_no_value(bool inContactProperties)
+    {
+        var options = HubSpotRig.DefaultOptions();
+        var map = inContactProperties ? options.ContactProperties : options.Properties;
+        if (!inContactProperties)
+            map.Remove(K.KundeVorname);
+        map[K.KundeVorname] = "wert_eins_geheim";
+        map["kundevorname"] = "wert_zwei_geheim";
+        if (inContactProperties)
+            options.Properties.Remove(K.KundeVorname);
+
+        var errors = HubSpotOptionsValidator.Errors(options);
+
+        var error = Assert.Single(errors, e => e.Contains("doppelt"));
+        Assert.Contains(K.KundeVorname, error);
+        Assert.Contains("kundevorname", error);
+        Assert.All(errors, e =>
+        {
+            Assert.DoesNotContain("wert_eins_geheim", e);
+            Assert.DoesNotContain("wert_zwei_geheim", e);
+        });
+    }
 }
 
 public class HubSpotContactSourceTests
@@ -275,7 +326,7 @@ public class HubSpotContactSourceTests
         Assert.Equal(new Person("Frau", "Erika", "Mustermann", "erika.mustermann@example.org", "0203 555010", "DE02120300000000202051"),
             data.Anlagenbetreiber);
         Assert.Equal(new PostalAddress("Beispielweg", "7", "47051", "Duisburg"), data.Anlagenadresse);
-        Assert.DoesNotContain(ContactRequests, _ => true);
+        Assert.Empty(ContactRequests);
     }
 
     [Fact]
@@ -286,7 +337,7 @@ public class HubSpotContactSourceTests
         var data = await _rig.ReadAsync();
 
         Assert.Empty(data.Problems);
-        Assert.DoesNotContain(ContactRequests, _ => true);
+        Assert.Empty(ContactRequests);
     }
 
     [Fact]
@@ -323,6 +374,111 @@ public class HubSpotContactSourceTests
         Assert.Null(DealMapper.ResolveValue(deal, null, _rig.Options, K.KundeVorname));
         Assert.Null(DealMapper.ResolveValue(deal, contactWithoutName, _rig.Options, K.KundeVorname));
         Assert.Equal("IBAN-DEAL", DealMapper.ResolveValue(deal, null, _rig.Options, K.KundeIban));
+    }
+
+    [Fact]
+    public async Task Contact_key_configured_in_different_case_is_read_from_the_contact()
+    {
+        MoveCustomerToContact();
+        _rig.Options.ContactProperties.Remove(K.KundeVorname);
+        _rig.Options.ContactProperties["kundeVorname"] = "firstname";
+        MapAssociations(ContactId);
+        MapContact();
+
+        var data = await _rig.ReadAsync();
+
+        Assert.Equal(Vorname, data.Anlagenbetreiber!.Vorname);
+    }
+
+    [Fact]
+    public async Task Missing_contact_value_is_reported_with_the_contact_as_source()
+    {
+        MoveCustomerToContact();
+        MapAssociations(ContactId);
+        MapContact(extra: new() { ["firstname"] = null });
+
+        var data = await _rig.ReadAsync();
+
+        Assert.Null(data.Anlagenbetreiber);
+        Assert.Contains(data.Problems, p => p.Contains("Anlagenbetreiber") && p.Contains("KundeVorname (Kontakt)"));
+    }
+
+    [Fact]
+    public async Task Missing_deal_value_is_reported_without_contact_source()
+    {
+        var deal = HubSpotRig.BaseDeal();
+        deal[K.KundeVorname] = null;
+        _rig.SetDeal(deal);
+
+        var data = await _rig.ReadAsync();
+
+        var problem = Assert.Single(data.Problems, p => p.Contains("Anlagenbetreiber"));
+        Assert.Contains(K.KundeVorname, problem);
+        Assert.DoesNotContain("(Kontakt)", problem);
+    }
+
+    [Fact]
+    public async Task Association_request_with_403_is_a_technical_error()
+    {
+        MoveCustomerToContact();
+        _rig.Handler.Get($"crm/v4/objects/0-3/{HubSpotRig.DealId}/associations/contacts", HttpStatusCode.Forbidden);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => _rig.ReadAsync());
+    }
+
+    private void MapPagedAssociations(string firstPageId, string secondPageId) =>
+        _rig.Handler.Map(HttpMethod.Get, $"crm/v4/objects/0-3/{HubSpotRig.DealId}/associations/contacts", r =>
+            r.Query.Contains("after=cursor2", StringComparison.Ordinal)
+                ? HubSpotHandler.Json(new { results = new[] { new { toObjectId = long.Parse(secondPageId) } } })
+                : HubSpotHandler.Json(new
+                {
+                    results = new[] { new { toObjectId = long.Parse(firstPageId) } },
+                    paging = new { next = new { after = "cursor2" } },
+                }));
+
+    [Fact]
+    public async Task Same_contact_id_on_two_association_pages_counts_as_one_contact()
+    {
+        MoveCustomerToContact();
+        MapPagedAssociations(ContactId, ContactId);
+        MapContact();
+
+        var data = await _rig.ReadAsync();
+
+        Assert.Equal(2, _rig.Handler.Requests.Count(r => r.Path.EndsWith("associations/contacts", StringComparison.Ordinal)));
+        Assert.Equal(Vorname, data.Anlagenbetreiber!.Vorname);
+        Assert.DoesNotContain(data.Problems, p => p.Contains("Kontakt"));
+    }
+
+    [Fact]
+    public async Task Different_contact_ids_on_two_association_pages_are_ambiguous()
+    {
+        MoveCustomerToContact();
+        MapPagedAssociations("555", "556");
+        MapContact();
+
+        var data = await _rig.ReadAsync();
+
+        Assert.Contains(HubSpotCrmProjectSource.ContactAmbiguous(2), data.Problems);
+        Assert.DoesNotContain(_rig.Handler.Requests, r => r.Path.StartsWith("crm/v3/objects/contacts/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Street_with_house_number_in_contact_address_is_split_when_house_number_is_not_mapped()
+    {
+        MoveCustomerToContact();
+        _rig.Options.Properties.Remove(K.KundeHausnummer);
+        var deal = HubSpotRig.BaseDeal();
+        foreach (var key in ContactNames.Keys.Append(K.KundeHausnummer))
+            deal.Remove(key);
+        _rig.SetDeal(deal);
+        MapAssociations(ContactId);
+        MapContact(extra: new() { ["address"] = "Kontaktstraße 12" });
+
+        var data = await _rig.ReadAsync();
+
+        Assert.Empty(data.Problems);
+        Assert.Equal(new PostalAddress("Kontaktstraße", "12", "47059", "Duisburg"), data.Anlagenadresse);
     }
 }
 
@@ -414,7 +570,19 @@ public class ReinsolarInstanceConfigTests
         Assert.True(o.UsesContact);
         Assert.Equal("firstname", o.ContactPropertyName(K.KundeVorname));
         Assert.Equal("email", o.ContactPropertyName(K.KundeEmail));
-        Assert.Empty(o.ContactProperties.Where(c => !string.IsNullOrWhiteSpace(c.Value))
-            .Select(c => c.Key).Where(k => o.PropertyName(k) is not null));
+        var overlap = o.ContactProperties.Where(c => !string.IsNullOrWhiteSpace(c.Value))
+            .Select(c => c.Key).Where(k => o.PropertyName(k) is not null).ToList();
+        Assert.True(overlap.Count == 0, "Überschneidung: " + string.Join(", ", overlap));
+    }
+
+    [Fact]
+    public void Deal_properties_are_mapped_to_the_reinsolar_portal_names()
+    {
+        var o = Load();
+
+        Assert.Equal("reonic_projekt_id", o.PropertyName(K.ReonicProjectId));
+        Assert.Equal("elektroinstallation", o.PropertyName(K.TerminElektroinstallation));
+        Assert.Equal("dachmontage", o.PropertyName(K.TerminDachmontage));
+        Assert.Equal("pv_gesamtleistung_kwp", o.PropertyName(K.AuftragKwp));
     }
 }

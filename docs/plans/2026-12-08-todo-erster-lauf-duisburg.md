@@ -22,7 +22,7 @@ Offen:
 - [ ] Scope **`crm.objects.contacts.read`** am Token ergänzen. Optional: `crm.objects.owners.read`.
 - [ ] Danach prüft Claude per `GET /admin/hubspot/structure` die Namen der Kontakt-Properties (`salutation`, `firstname`, `lastname`, `email`, `phone`, `address`, `zip`, `city`). Zu klären ist auch, ob reinsolar die Nummer in `phone` oder in `mobilephone` pflegt.
 - [ ] Properties, die Michael noch anlegen muss, stehen in Block 6. Bis dahin bleiben die Felder leer, und die zugehörigen Trigger sind inaktiv.
-## 3. Werte der Instanz (Martin)
+- [ ] Zur Kenntnis: Die Start-Stage kann vor dem Eingang der Vollmacht liegen. Dann gibt es eine Aufgabe  Werte der Instanz (Martin)
 
 `config/instances/reinsolar/instance.json`, Abschnitt `Errichter`:
 

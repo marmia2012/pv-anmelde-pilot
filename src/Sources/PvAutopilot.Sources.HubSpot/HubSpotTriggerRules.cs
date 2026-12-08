@@ -38,9 +38,16 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
                 errors.Add($"HubSpot:TriggerRules:{i}: RueckfrageResolved braucht Resolution.");
         }
 
+        // Schlüssel sind case-insensitiv; zwei Einträge, die sich nur in der Schreibweise unterscheiden, sind eine Doppelung.
+        foreach (var (name, map) in new[] { ("Properties", options.Properties), ("ContactProperties", options.ContactProperties) })
+        {
+            foreach (var group in map.Keys.GroupBy(k => k, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+                errors.Add($"HubSpot:{name}: Schlüssel doppelt (nur Groß-/Kleinschreibung verschieden): {string.Join(", ", group)}.");
+        }
+
         foreach (var (key, value) in options.ContactProperties)
         {
-            if (!HubSpotPropertyKeys.ContactKeys.Contains(key, StringComparer.Ordinal))
+            if (!HubSpotPropertyKeys.ContactKeys.Contains(key, StringComparer.OrdinalIgnoreCase))
                 errors.Add($"HubSpot:ContactProperties:{key}: Schlüssel unbekannt oder nicht für den Kontakt erlaubt "
                     + $"(erlaubt: {string.Join(", ", HubSpotPropertyKeys.ContactKeys)}).");
             else if (!string.IsNullOrWhiteSpace(value) && options.PropertyName(key) is not null)

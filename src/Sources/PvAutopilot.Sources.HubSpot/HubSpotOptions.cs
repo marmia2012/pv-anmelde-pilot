@@ -76,7 +76,13 @@ public sealed class HubSpotOptions
 
     /// <summary>Interner HubSpot-Name zum fachlichen Schlüssel; <c>null</c>, wenn nicht konfiguriert.</summary>
     public string? PropertyName(string key) =>
-        Properties.TryGetValue(key, out var name) && !string.IsNullOrWhiteSpace(name) ? name.Trim() : null;
+        Lookup(Properties, key);
+
+    /// <summary>Schlüssel sind case-insensitiv (Umgebungsvariablen kennen keine Groß-/Kleinschreibung); bevorzugt ein Eintrag mit Wert.</summary>
+    private static string? Lookup(Dictionary<string, string> map, string key) =>
+        map.Where(e => string.Equals(e.Key, key, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(e.Value))
+            .Select(e => e.Value.Trim())
+            .FirstOrDefault();
 
     /// <summary>
     /// Fachliche Kunde*-Schlüssel (<see cref="HubSpotPropertyKeys.ContactKeys"/>), die nicht am Deal, sondern am
@@ -87,7 +93,7 @@ public sealed class HubSpotOptions
 
     /// <summary>Interner Kontakt-Property-Name zum fachlichen Schlüssel; <c>null</c>, wenn nicht konfiguriert.</summary>
     public string? ContactPropertyName(string key) =>
-        ContactProperties.TryGetValue(key, out var name) && !string.IsNullOrWhiteSpace(name) ? name.Trim() : null;
+        Lookup(ContactProperties, key);
 
     /// <summary>Objekttyp der Kontakte (Verknüpfung Deal → Kontakt, Lesen der Kundendaten).</summary>
     public const string ContactObjectType = "contacts";

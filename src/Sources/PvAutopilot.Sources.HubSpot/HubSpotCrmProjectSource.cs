@@ -42,7 +42,7 @@ public sealed class HubSpotCrmProjectSource(
             .ToList();
 
         logger.LogInformation("HubSpot-Deal {DealId} wird gelesen ({PropertyCount} Properties konfiguriert)", crmProjectId, properties.Count);
-        var unconfigured = HubSpotPropertyKeys.DataCardKeys.Where(k => o.PropertyName(k) is null).ToList();
+        var unconfigured = HubSpotPropertyKeys.DataCardKeys.Where(k => o.PropertyName(k) is null && o.ContactPropertyName(k) is null).ToList();
         if (unconfigured.Count > 0)
             logger.LogDebug("HubSpot: nicht konfigurierte Felder werden nicht gelesen: {UnconfiguredKeys}", unconfigured);
 

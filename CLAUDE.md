@@ -23,7 +23,7 @@ Pilotkunde: reinsolar GmbH (Duisburg), Ansprechpartner Michael Roquet. Umfang V1
 
 ## Architektur in Kürze
 - **Prozesssteuerung:** eigene State-Machine in Postgres + Hangfire-Jobs. Idempotent, ereignisgesteuert (HubSpot-Webhook auf den Deal-Status).
-- **Trigger:** HubSpot-Deal-Pipeline (`dealstage`) „Termine an Kunde gesendet & unterschriebene Vollmacht zurück“. CRM-Objekt ist der Deal (`HubSpot:ObjectTypeId` = `0-3`, konfigurierbar).
+- **Trigger:** HubSpot-Deal-Pipeline (`dealstage`) „Termine an Kunde gesendet“ (Umsetzungs-Pipeline; früher „… & unterschriebene Vollmacht zurück“). Kundendaten kommen vom verknüpften Kontakt. CRM-Objekt ist der Deal (`HubSpot:ObjectTypeId` = `0-3`, konfigurierbar).
 - **NAB-Datenkarte:** aggregiert HubSpot + Reonic + SharePoint, gespeichert in Prozess-DB und HubSpot.
 - **Netzbetreiber-Ermittlung:** PLZ-Tabelle in der Prozess-DB (pflegbar per Admin-Endpoint/CSV); VNB Digital nur optional als Adapter.
 - **Einreichung:** vollautomatisch, Go-live in drei Stufen → als Modus abbilden: `DryRun` (Staging) → `Review` (Prüfschritt vor dem Absenden) → `Live`.
