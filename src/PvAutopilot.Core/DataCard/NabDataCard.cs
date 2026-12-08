@@ -66,7 +66,10 @@ public sealed record PostalAddress(
     string Plz,
     string Ort);
 
-/// <summary>Kontaktfelder (Strasse, PlzOrt, Telefon, Email) sind optional; ältere gespeicherte Datenkarten ohne diese Felder bleiben lesbar.</summary>
+/// <summary>
+/// Kontaktfelder (Strasse, PlzOrt, Telefon, Email) und Ansprechperson (Anrede, Vorname, Nachname) sind optional;
+/// ältere gespeicherte Datenkarten ohne diese Felder bleiben lesbar.
+/// </summary>
 public sealed record Anlagenerrichter(
     string Firma,
     string Ort,
@@ -75,7 +78,10 @@ public sealed record Anlagenerrichter(
     string? Strasse = null,
     string? PlzOrt = null,
     string? Telefon = null,
-    string? Email = null);
+    string? Email = null,
+    [property: PersonalData] string? AnsprechpartnerAnrede = null,
+    [property: PersonalData] string? AnsprechpartnerVorname = null,
+    [property: PersonalData] string? AnsprechpartnerNachname = null);
 
 /// <summary>Ein Zähler, an dem etwas passiert (Tausch, Abmeldung, Neusetzung …). Zählernummer fehlt bei Neusetzung.</summary>
 public sealed record Zaehler(

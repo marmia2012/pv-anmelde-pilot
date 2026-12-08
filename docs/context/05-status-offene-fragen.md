@@ -18,7 +18,7 @@
 - Reonic-Adapter: **unterschriebene Variante** (jüngste Signaturanfrage `signed`; ohne Unterschrift fachlicher Fehler), Katalog, Zählernummer, Checkliste, Backoff 2/4/8/16 s
 - Netzbetreiber-Ermittlung per PLZ-Tabelle
 - Auftragsübernahme Reonic → HubSpot (`docs/konzept/reonic-hubspot-auftrag.md`), schreibt nur mit `HubSpot__WriteEnabled`
-- Netze-Duisburg-Adapter (`docs/konzept/netze-duisburg-adapter.md`): Formulare E.1, E.2, E.3, E.8 und Zählerantrag; 25-kW-Grenze auf **kWp**; Kundenadresse bei Anschlussnehmer/Anlagenbetreiber (E.1); Errichter-Kontakt aus der Instanz; **Kanal Portal** (Default), Gerüst mit doppelter Absenden-Sperre
+- Netze-Duisburg-Adapter (`docs/konzept/netze-duisburg-adapter.md`): Formulare E.1, E.2, E.3, E.8 und Zählerantrag; 25-kW-Grenze auf **kWp**; Kundenadresse bei Anschlussnehmer/Anlagenbetreiber (E.1); Errichter-Kontakt aus der Instanz; **Kanal Portal** (Default) mit Klickstrecke aus der codegen-Aufzeichnung: Probelauf bis „Speichern & beenden“, Absenden gesperrt bis zur Nachaufnahme, doppelte Absenden-Sperre
 - Datenblätter (`docs/konzept/datenblatt-werte.md`): Dokumentabruf je Quelle, SharePoint-Adapter (Graph, Dateinamen-Muster), KI-Auslesen des Reonic-Datenblatts (OpenAI, Structured Outputs), Cache je Produkt + Hash mit Admin-Korrektur; Werte in E.2/E.3/E.8
 
 ### Noch nicht umgesetzt bzw. nicht nutzbar
@@ -26,12 +26,12 @@
 |---|---|
 | `instance.json` mit echten HubSpot-Namen (Stages, Properties) | gültiger Private-App-Token (`HubSpot:AccessToken`) |
 | HubSpot schreiben aktivieren (`HubSpot__WriteEnabled=true`) | Freigabe der Schreibrechte, Schreib-Scopes am Token |
-| Portal-Klickstrecke Netze Duisburg (Selektoren, Feldzuordnung); bis dahin überspringt der Probelauf mit Warnung | funktionierender Portal-Login + codegen-Aufnahme |
+| Absenden im Portal Netze Duisburg (Probelauf bis Entwurf ist umgesetzt, Absenden gesperrt) | Nachaufnahme (Optionstexte, Upload-Zeilen, Absenden, Vorgangsnummer) |
 | Inbetriebnahme/Fertigmeldung über das Portal | eigenes Feature nach der Netzanmeldung |
 | SharePoint-Unterlagen (Zertifikate E.6/E.7, Einheitenzertifikat) | Graph-App-Registrierung + Ordnerstruktur (Michael); Dateinamen-Muster abgleichen |
 | KI-Auslesen produktiv | OpenAI-Key (reinsolar) + `OpenAI:Model` |
 | Unterschrift in E.1, E.3, E.8, Zählerantrag | Unterschrift als Bild (Michael) |
-| Errichter Straße/PLZ-Ort/Telefon/E-Mail | Werte in `instance.json` (Martin) |
+| Errichter Straße/PLZ-Ort/Telefon/E-Mail/Ansprechperson (Portal: Pflicht) | Werte in `instance.json` (Martin) |
 | E.8 ab Abschnitt „Symmetrie“ | Klärung, Vorgaben aus der Einspeisezusage |
 | Lageplan-Adapter | TIM-online/WMS ALKIS |
 | MaStR-Klickstrecke (Playwright) | HubSpot-Formular für den MaStR-Login (Michael) |
@@ -43,7 +43,10 @@
 ## In Arbeit (Martin)
 - [ ] PR „Netzanmeldung Netze Duisburg komplett“ prüfen und mergen (Plan `docs/plans/2026-12-06-netze-duisburg-netzanmeldung-komplett.md`)
 - [ ] HubSpot Private App anlegen (Lese-Scopes), Token lokal und auf Railway setzen; `instance.json` füllen
-- [ ] Portal-Login Netze Duisburg reparieren, codegen-Aufnahme (Checkliste im Konzept „Versand über das Portal“)
+- [x] ~~Portal-Login Netze Duisburg reparieren, codegen-Aufnahme~~ (08.12.: Aufzeichnung übernommen, Probelauf bis „Speichern & beenden“ umgesetzt)
+- [ ] Nachaufnahme Portal Netze Duisburg mit Testdaten (Checkliste im Konzept „Versand über das Portal“: Optionstexte inkl. Anrede „Frau“ und Rechtsformen, Upload-Zeilen über Beschriftung, Login-Fehlermeldung, Hausnummer-Label, Speicher-Angaben, Entwurfsnummer, Absenden, Vorgangsnummer); danach Absenden freischalten (`CanSubmit`)
+- [ ] `instance.json`: `Errichter:Strasse` („Straße Hausnummer“) und `PlzOrt` („PLZ Ort“) füllen; Ansprechperson nur per ENV (`Errichter__AnsprechpartnerAnrede/-Vorname/-Nachname`); manueller DryRun gegen das Portal mit Martin
+- [ ] **Deploy-Reihenfolge (Portal Netze Duisburg):** vor dem Deploy dieses Stands in Railway setzen: `Errichter:Strasse`/`PlzOrt` im richtigen Format, Ansprechpartner-ENV, Portal-Zugangsdaten (`Netzbetreiber__NetzeDuisburg__PortalUser`/`__PortalPassword`). Sonst bricht der Start ab (fehlende Zugangsdaten bei `Channel=Portal`) bzw. jeder DryRun blockiert (fehlende Errichter-Pflichtwerte)
 - [ ] Staging auf Railway bereitstellen, Dry-Run mit einem echten Deal
 - [ ] Darstellung der Duisburg-PDFs in macOS-Vorschau, Chrome und HubSpot-Vorschau prüfen
 - [ ] KI-Werte an 1–2 echten Datenblättern prüfen (eigener Key lokal)

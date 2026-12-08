@@ -23,11 +23,19 @@ public class NetzeDuisburgPortalChannelTests
     private NetzeDuisburgPortalChannel Channel(bool clickPathRecorded) =>
         new(new NetzeDuisburgPortalFlow(_factory, new Resolver(), NullLogger<NetzeDuisburgPortalFlow>.Instance), _log)
         {
-            ClickPathRecorded = clickPathRecorded,
+            CanRehearse = clickPathRecorded,
+            CanSubmit = clickPathRecorded,
+        };
+
+    private NetzeDuisburgPortalChannel Channel(bool canRehearse, bool canSubmit) =>
+        new(new NetzeDuisburgPortalFlow(_factory, new Resolver(), NullLogger<NetzeDuisburgPortalFlow>.Instance), _log)
+        {
+            CanRehearse = canRehearse,
+            CanSubmit = canSubmit,
         };
 
     private static ApplicationPackage Package(SubmissionKind kind = SubmissionKind.Netzanmeldung) =>
-        new(Guid.NewGuid(), kind, "netze-duisburg", [], [], DataCard: NetzeDuisburgFixtures.Card());
+        new(Guid.NewGuid(), kind, "netze-duisburg", [], [], DataCard: NetzeDuisburgFixtures.PortalCard());
 
     private sealed class Session : NetzeDuisburgPortalSession
     {
@@ -35,7 +43,7 @@ public class NetzeDuisburgPortalChannelTests
         public override bool SupportsDraft => true;
         public override Task LoginAsync(CancellationToken ct) => Task.CompletedTask;
         public override Task CreateApplicationAsync(SubmissionKind kind, CancellationToken ct) => Task.CompletedTask;
-        public override Task FillPagesAsync(NabDataCard card, CancellationToken ct) => Task.CompletedTask;
+        public override Task FillPagesAsync(PortalApplication application, CancellationToken ct) => Task.CompletedTask;
         public override Task UploadAsync(PortalUpload upload, CancellationToken ct) => Task.CompletedTask;
         public override Task<string?> SaveDraftAsync(CancellationToken ct) => Task.FromResult<string?>("ENT-1");
         public override Task<string?> CaptureScreenshotAsync(string label, CancellationToken ct) => Task.FromResult<string?>(null);
@@ -86,15 +94,67 @@ public class NetzeDuisburgPortalChannelTests
     }
 
     [Fact]
-    public async Task Default_click_path_flag_follows_the_selectors_which_are_still_empty()
+    public async Task Default_click_path_flags_follow_the_selectors_and_submit_is_still_locked()
     {
-        // TEMPORÄR: Solange die Selektoren leer sind, darf der Standardkanal nicht versenden.
+        // TEMPORÄR: Solange Absenden-Selektoren fehlen, darf der Standardkanal nicht versenden.
         var channel = new NetzeDuisburgPortalChannel(
             new NetzeDuisburgPortalFlow(_factory, new Resolver(), NullLogger<NetzeDuisburgPortalFlow>.Instance), _log);
 
-        Assert.Equal(NetzeDuisburgSelectors.IsComplete, channel.ClickPathRecorded);
-        if (!NetzeDuisburgSelectors.IsComplete)
+        Assert.Equal(NetzeDuisburgSelectors.CanRehearse, channel.CanRehearse);
+        Assert.Equal(NetzeDuisburgSelectors.CanSubmit, channel.CanSubmit);
+        if (!NetzeDuisburgSelectors.CanSubmit)
+        {
             await Assert.ThrowsAsync<SubmissionNotSentException>(() => channel.SendAsync(Package(), default));
+            Assert.Equal(0, _factory.Opened);
+        }
+    }
+
+    // ---- Probelauf möglich, Absenden noch gesperrt (Stand 08.12.2026) ----
+
+    [Fact]
+    public async Task Rehearsal_only_rehearses_and_never_submits()
+    {
+        var result = await Channel(canRehearse: true, canSubmit: false).RehearseAsync(Package(), default);
+
+        Assert.Equal("ENT-1", result);
+        Assert.Equal(1, _factory.Opened);
+        Assert.Equal(0, _session.Submits);
+        Assert.DoesNotContain(_log.Entries, e => e.Level == LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task Rehearsal_only_send_is_not_sent_without_opening_a_session()
+    {
+        var ex = await Assert.ThrowsAsync<SubmissionNotSentException>(
+            () => Channel(canRehearse: true, canSubmit: false).SendAsync(Package(), default));
+
+        Assert.Equal(0, _factory.Opened);
+        Assert.Equal(0, _session.Submits);
+        Assert.Contains("Nachaufnahme", ex.Message);
+    }
+
+    [Fact]
+    public async Task Gate_in_Live_with_rehearsal_only_channel_sends_nothing()
+    {
+        var gate = new SubmissionGate(new InMemoryLedger(),
+            Options.Create(new SubmissionOptions { Mode = SubmissionMode.Live }), NullLogger<SubmissionGate>.Instance);
+
+        await Assert.ThrowsAnyAsync<Exception>(
+            () => gate.SubmitAsync(Package(), Channel(canRehearse: true, canSubmit: false), false, default));
+
+        Assert.Equal(0, _factory.Opened);
+        Assert.Equal(0, _session.Submits);
+    }
+
+    [Fact]
+    public async Task Without_rehearsal_flow_is_not_called_even_if_submit_flag_is_set()
+    {
+        var channel = Channel(canRehearse: false, canSubmit: true);
+
+        Assert.Null(await channel.RehearseAsync(Package(), default));
+
+        Assert.Equal(0, _factory.Opened);
+        Assert.Contains(_log.Entries, e => e.Level == LogLevel.Warning);
     }
 
     // ---- Mit Klickstrecke ----

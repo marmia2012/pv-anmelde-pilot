@@ -7,6 +7,10 @@ namespace PvAutopilot.Netzbetreiber.NetzeDuisburg.Channels;
 /// Versand über das PV-Anmeldeportal Netze Duisburg (SAP UI5) per Playwright (Beschluss 09.11.: Portal).
 /// Im DryRun füllt der Probelauf das Portal bis vor das Absenden (Entscheidung Martin, 06.12.); Absenden nur im Versand.
 /// Umfang: nur die Netzanmeldung; die Fertigmeldung (E.8) im Portal ist ein eigenes Feature.
+/// <para>
+/// Stand 08.12.2026: Probelauf möglich (<see cref="NetzeDuisburgSelectors.CanRehearse"/>), Absenden gesperrt, bis die
+/// Nachaufnahme vorliegt (<see cref="NetzeDuisburgSelectors.CanSubmit"/>).
+/// </para>
 /// </summary>
 public sealed class NetzeDuisburgPortalChannel(NetzeDuisburgPortalFlow flow, ILogger<NetzeDuisburgPortalChannel> logger)
     : ISubmissionChannel
@@ -15,17 +19,20 @@ public sealed class NetzeDuisburgPortalChannel(NetzeDuisburgPortalFlow flow, ILo
 
     public string Name => ChannelName;
 
+    /// <summary>Klickstrecke bis zum Entwurf aufgenommen? Default <see cref="NetzeDuisburgSelectors.CanRehearse"/>; in Tests überschreibbar.</summary>
+    internal bool CanRehearse { get; init; } = NetzeDuisburgSelectors.CanRehearse;
+
     /// <summary>
-    /// TEMPORÄR: Klickstrecke aus dem codegen-Skript übernommen? Default <see cref="NetzeDuisburgSelectors.IsComplete"/>;
-    /// in Tests überschreibbar.
+    /// TEMPORÄR <c>false</c>: Absenden, Vorgangsnummer, Upload-Zeilen und Optionstexte aufgenommen? Default
+    /// <see cref="NetzeDuisburgSelectors.CanSubmit"/>; in Tests überschreibbar.
     /// </summary>
-    internal bool ClickPathRecorded { get; init; } = NetzeDuisburgSelectors.IsComplete;
+    internal bool CanSubmit { get; init; } = NetzeDuisburgSelectors.CanSubmit;
 
     public async Task<string?> RehearseAsync(ApplicationPackage package, CancellationToken ct)
     {
-        if (!ClickPathRecorded)
+        if (!CanRehearse)
         {
-            // TEMPORÄR, bis Martins codegen-Skript übernommen ist: nicht blockieren, damit DryRun-Demos auf Staging laufen.
+            // Nicht blockieren, damit DryRun-Demos auf Staging laufen, solange die Klickstrecke fehlt.
             logger.LogWarning("Portal-Probelauf übersprungen: Klickstrecke noch nicht aufgenommen ({SubmissionKey})",
                 package.IdempotencyKey);
             return null;
@@ -41,9 +48,9 @@ public sealed class NetzeDuisburgPortalChannel(NetzeDuisburgPortalFlow flow, ILo
 
     public async Task<SubmissionReceipt> SendAsync(ApplicationPackage package, CancellationToken ct)
     {
-        if (!ClickPathRecorded)
+        if (!CanSubmit)
             throw new SubmissionNotSentException(
-                "Portalversand Netze Duisburg: Klickstrecke noch nicht aufgenommen (Selektoren fehlen).");
+                "Portalversand Netze Duisburg: Klickstrecke für das Absenden noch nicht aufgenommen (Nachaufnahme fehlt).");
         if (package.Kind != SubmissionKind.Netzanmeldung)
             throw new SubmissionNotSentException($"Portalversand Netze Duisburg: {package.Kind} ist noch nicht umgesetzt.");
 

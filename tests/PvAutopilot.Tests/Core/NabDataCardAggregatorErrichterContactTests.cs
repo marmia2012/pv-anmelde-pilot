@@ -89,6 +89,58 @@ public class NabDataCardAggregatorErrichterContactTests
             (result.Card!.Errichter.Strasse, result.Card.Errichter.PlzOrt, result.Card.Errichter.Telefon, result.Card.Errichter.Email));
     }
 
+    // ---- Ansprechperson des Errichters (Portal Netze Duisburg) ----
+
+    private static readonly ErrichterOptions WithPerson = new()
+    {
+        Firma = "Instanz Elektro GmbH", Ort = "Duisburg", Eintragungsnummer = "E-1", EingetragenBeiNetzbetreiber = "netze-duisburg",
+        AnsprechpartnerAnrede = " Frau ", AnsprechpartnerVorname = " Petra ", AnsprechpartnerNachname = "Beispiel",
+    };
+
+    [Fact]
+    public async Task Instance_errichter_carries_the_contact_person_from_the_options()
+    {
+        var result = await Aggregate(Crm_(), WithPerson);
+
+        var errichter = result.Card!.Errichter;
+        Assert.Equal(("Frau", "Petra", "Beispiel"),
+            (errichter.AnsprechpartnerAnrede, errichter.AnsprechpartnerVorname, errichter.AnsprechpartnerNachname));
+    }
+
+    [Fact]
+    public async Task Overridden_errichter_of_the_instance_firm_gets_the_contact_person()
+    {
+        var ueberschrieben = new Anlagenerrichter(" instanz elektro gmbh ", "Duisburg-Nord", "E-2", "netze-duisburg");
+
+        var result = await Aggregate(Crm_(ueberschrieben), WithPerson);
+
+        var errichter = result.Card!.Errichter;
+        Assert.Equal(("Frau", "Petra", "Beispiel"),
+            (errichter.AnsprechpartnerAnrede, errichter.AnsprechpartnerVorname, errichter.AnsprechpartnerNachname));
+    }
+
+    [Fact]
+    public async Task Overridden_errichter_of_another_firm_gets_no_contact_person()
+    {
+        var ueberschrieben = new Anlagenerrichter("Andere GmbH", "Köln", "E-9", "rheinnetz", AnsprechpartnerVorname: "Fremd");
+
+        var result = await Aggregate(Crm_(ueberschrieben), WithPerson);
+
+        var errichter = result.Card!.Errichter;
+        Assert.Equal((null, null, null),
+            (errichter.AnsprechpartnerAnrede, errichter.AnsprechpartnerVorname, errichter.AnsprechpartnerNachname));
+    }
+
+    [Fact]
+    public async Task Instance_without_contact_person_leaves_it_empty()
+    {
+        var result = await Aggregate(Crm_(), Instance);
+
+        var errichter = result.Card!.Errichter;
+        Assert.Equal((null, null, null),
+            (errichter.AnsprechpartnerAnrede, errichter.AnsprechpartnerVorname, errichter.AnsprechpartnerNachname));
+    }
+
     private sealed class Crm(CrmProjectData data) : ICrmProjectSource
     {
         public Task<CrmProjectData> GetProjectAsync(string crmProjectId, CancellationToken ct) => Task.FromResult(data);
