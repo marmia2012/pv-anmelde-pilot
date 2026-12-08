@@ -156,6 +156,7 @@
     "PlzOrt": "",
     "Telefon": "",
     "Email": "",
+    "_commentAnsprechpartner": "Strasse im Format „Straße Hausnummer“, PlzOrt im Format „PLZ Ort“ (Portal Netze Duisburg). Ansprechperson = Name einer natürlichen Person: hier leer lassen und per ENV setzen (Errichter__AnsprechpartnerAnrede/-Vorname/-Nachname), ENV hat Vorrang.",
     "AnsprechpartnerAnrede": "",
     "AnsprechpartnerVorname": "",
     "AnsprechpartnerNachname": ""

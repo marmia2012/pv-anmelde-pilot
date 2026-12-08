@@ -147,11 +147,18 @@ internal static class NetzeDuisburgPortalFields
         var anlageAdresse = Address("Anlage", card.Anlagenadresse, missing);
         var betreiberAdresse = Address("Anlagenbetreiber", card.Betreiberadresse ?? card.Anlagenadresse, missing);
 
+        // Erzeugungsleistung ist Pflicht im Portal: ohne Wechselrichter-Leistung kein Antrag.
+        var erzeugungsleistung = card.WechselrichterLeistungKw > 0
+            ? card.WechselrichterLeistungKw.ToString("0.###", German)
+            : string.Empty;
+        if (erzeugungsleistung.Length == 0)
+            missing.Add("Anlage.Erzeugungsleistung");
+
         var anlage = new PortalAnlage(
             anlageAdresse,
             Clean(card.Hauptzaehlernummer),
             Option(NetzeDuisburgSelectors.Optionen.Einspeisung, card.Einspeiseart),
-            card.Wechselrichter.Count > 0 ? card.WechselrichterLeistungKw.ToString("0.###", German) : string.Empty,
+            erzeugungsleistung,
             NetzeDuisburgMesskonzepte.Nummer(card.Messkonzept) is { } nummer
                 ? Option(NetzeDuisburgSelectors.Optionen.Messkonzept, nummer)
                 : string.Empty);
@@ -192,10 +199,13 @@ internal static class NetzeDuisburgPortalFields
         var person = new PortalPerson(
             Anrede(errichter.AnsprechpartnerAnrede), vorname, nachname, Clean(errichter.Telefon), Clean(errichter.Email),
             new PortalAddress(plz ?? string.Empty, strasse ?? string.Empty, hausnummer ?? string.Empty));
-        return new PortalErrichter(Clean(errichter.Firma), Rechtsform(errichter.Firma), person);
+        // Rechtsform → Optionstext im Portal; nicht aufgenommen (Nachaufnahme) → keine Auswahl.
+        var rechtsform = Rechtsform(errichter.Firma);
+        var rechtsformOption = rechtsform.Length == 0 ? string.Empty : Option(NetzeDuisburgSelectors.Optionen.Rechtsform, rechtsform);
+        return new PortalErrichter(Clean(errichter.Firma), rechtsformOption, person);
     }
 
-    /// <summary>Längste passende Rechtsform am Ende der Firma (Groß/klein egal); keine → leer.</summary>
+    /// <summary>Längste passende Rechtsform am Ende der Firma (Groß/klein egal); keine → leer. Fachwert, nicht der Optionstext.</summary>
     internal static string Rechtsform(string? firma)
     {
         var name = Clean(firma);
@@ -208,10 +218,14 @@ internal static class NetzeDuisburgPortalFields
         return string.Empty;
     }
 
-    /// <summary>„Straße Hausnummer“ → Teile; <c>(null, null)</c>, wenn keine Hausnummer am Ende steht.</summary>
+    /// <summary>
+    /// „Straße Hausnummer“ → Teile; Hausnummer <c>null</c>, wenn keine am Ende steht. Ein Komma (z. B. „Werkstraße 5,
+    /// Halle 3“) gilt als nicht eindeutig: keine Hausnummer, damit der Pflichtfehler greift statt einer falschen Nummer.
+    /// (Der Adress-Parser des HubSpot-Adapters ist bewusst nicht referenziert: Netzbetreiber und Datenquellen bleiben entkoppelt.)
+    /// </summary>
     internal static (string? Strasse, string? Hausnummer) SplitStrasse(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value) || StrassePattern.Match(value) is not { Success: true } m)
+        if (string.IsNullOrWhiteSpace(value) || value.Contains(',') || StrassePattern.Match(value) is not { Success: true } m)
             return (string.IsNullOrWhiteSpace(value) ? null : value.Trim(), null);
         return (m.Groups["strasse"].Value.Trim(), m.Groups["nr"].Value.Trim());
     }

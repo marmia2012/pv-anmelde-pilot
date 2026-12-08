@@ -46,11 +46,19 @@ public class NetzeDuisburgPortalFieldsTests
     }
 
     [Fact]
-    public void Erzeugungsleistung_is_empty_without_inverters()
+    public void Erzeugungsleistung_is_required_without_inverters()
     {
-        var application = NetzeDuisburgPortalFields.Map(Card() with { Wechselrichter = [] });
+        var ex = Assert.Throws<PortalDataException>(() => NetzeDuisburgPortalFields.Map(Card() with { Wechselrichter = [] }));
 
-        Assert.Equal(string.Empty, application.Anlage.Erzeugungsleistung);
+        Assert.Equal(["Anlage.Erzeugungsleistung"], ex.MissingFields);
+    }
+
+    [Fact]
+    public void Erzeugungsleistung_of_zero_is_required()
+    {
+        var ex = Assert.Throws<PortalDataException>(() => NetzeDuisburgPortalFields.Map(WithWechselrichter(0, 1)));
+
+        Assert.Contains("Anlage.Erzeugungsleistung", ex.MissingFields);
     }
 
     // ---- Anlage ----
@@ -161,9 +169,26 @@ public class NetzeDuisburgPortalFieldsTests
     [InlineData("  Sonnenschein GmbH  ", "GmbH")]
     public void Rechtsform_comes_from_the_end_of_the_company_name(string firma, string expected)
     {
-        var application = NetzeDuisburgPortalFields.Map(WithErrichter(e => e with { Firma = firma }));
+        Assert.Equal(expected, NetzeDuisburgPortalFields.Rechtsform(firma));
 
-        Assert.Equal(expected, application.Errichter.Rechtsform);
+        // Im Portal steht der aufgenommene Optionstext (heute nur „GmbH“; Rest Nachaufnahme → keine Auswahl).
+        var application = NetzeDuisburgPortalFields.Map(WithErrichter(e => e with { Firma = firma }));
+        Assert.Equal(NetzeDuisburgSelectors.Optionen.Rechtsform[expected], application.Errichter.Rechtsform);
+    }
+
+    [Fact]
+    public void Recorded_legal_form_gmbh_is_selected_in_the_portal()
+    {
+        var application = NetzeDuisburgPortalFields.Map(WithErrichter(e => e with { Firma = "reinsolar GmbH" }));
+
+        Assert.Equal("GmbH", application.Errichter.Rechtsform);
+    }
+
+    [Fact]
+    public void Every_legal_form_has_an_option_entry()
+    {
+        Assert.All(NetzeDuisburgPortalFields.Rechtsformen,
+            r => Assert.True(NetzeDuisburgSelectors.Optionen.Rechtsform.ContainsKey(r), r));
     }
 
     [Theory]
@@ -196,7 +221,8 @@ public class NetzeDuisburgPortalFieldsTests
     {
         var person = NetzeDuisburgPortalFields.Map(Card()).Errichter.Ansprechpartner;
 
-        Assert.Equal("Frau", person.Anrede);
+        // „Frau“ ist noch nicht aufgenommen (Nachaufnahme) → Optionstext leer, keine Auswahl.
+        Assert.Equal(NetzeDuisburgSelectors.Optionen.Anrede["Frau"], person.Anrede);
         Assert.Equal("Petra", person.Vorname);
         Assert.Equal("Sonnenschein", person.Nachname);
     }
@@ -224,6 +250,27 @@ public class NetzeDuisburgPortalFieldsTests
 
         Assert.Null(hausnummer);
         Assert.Equal(value, strasse);
+    }
+
+    [Theory]
+    [InlineData("Werkstraße 5, Halle 3")]
+    [InlineData("Werkstraße, 5")]
+    public void SplitStrasse_with_comma_has_no_house_number(string value)
+    {
+        var (strasse, hausnummer) = NetzeDuisburgPortalFields.SplitStrasse(value);
+
+        Assert.Null(hausnummer);
+        Assert.Equal(value, strasse);
+    }
+
+    [Fact]
+    public void Errichter_street_with_comma_is_a_missing_house_number()
+    {
+        var ex = Assert.Throws<PortalDataException>(() =>
+            NetzeDuisburgPortalFields.Map(WithErrichter(e => e with { Strasse = "Werkstraße 5, Halle 3" })));
+
+        Assert.Equal(["Errichter.Hausnummer"], ex.MissingFields);
+        Assert.DoesNotContain("Werkstraße", ex.Message);
     }
 
     [Theory]

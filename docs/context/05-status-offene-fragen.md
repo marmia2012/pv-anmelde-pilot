@@ -44,8 +44,9 @@
 - [ ] PR „Netzanmeldung Netze Duisburg komplett“ prüfen und mergen (Plan `docs/plans/2026-12-06-netze-duisburg-netzanmeldung-komplett.md`)
 - [ ] HubSpot Private App anlegen (Lese-Scopes), Token lokal und auf Railway setzen; `instance.json` füllen
 - [x] ~~Portal-Login Netze Duisburg reparieren, codegen-Aufnahme~~ (08.12.: Aufzeichnung übernommen, Probelauf bis „Speichern & beenden“ umgesetzt)
-- [ ] Nachaufnahme Portal Netze Duisburg mit Testdaten (Checkliste im Konzept „Versand über das Portal“: Optionstexte, Upload-Zeilen, Hausnummer-Label, Speicher-Angaben, Entwurfsnummer, Absenden, Vorgangsnummer); danach Absenden freischalten (`CanSubmit`)
-- [ ] `instance.json`: `Errichter:Strasse` („Straße Hausnummer“), `PlzOrt` („PLZ Ort“) und `Errichter:Ansprechpartner*` füllen; manueller DryRun gegen das Portal mit Martin
+- [ ] Nachaufnahme Portal Netze Duisburg mit Testdaten (Checkliste im Konzept „Versand über das Portal“: Optionstexte inkl. Anrede „Frau“ und Rechtsformen, Upload-Zeilen über Beschriftung, Login-Fehlermeldung, Hausnummer-Label, Speicher-Angaben, Entwurfsnummer, Absenden, Vorgangsnummer); danach Absenden freischalten (`CanSubmit`)
+- [ ] `instance.json`: `Errichter:Strasse` („Straße Hausnummer“) und `PlzOrt` („PLZ Ort“) füllen; Ansprechperson nur per ENV (`Errichter__AnsprechpartnerAnrede/-Vorname/-Nachname`); manueller DryRun gegen das Portal mit Martin
+- [ ] **Deploy-Reihenfolge (Portal Netze Duisburg):** vor dem Deploy dieses Stands in Railway setzen: `Errichter:Strasse`/`PlzOrt` im richtigen Format, Ansprechpartner-ENV, Portal-Zugangsdaten (`Netzbetreiber__NetzeDuisburg__PortalUser`/`__PortalPassword`). Sonst bricht der Start ab (fehlende Zugangsdaten bei `Channel=Portal`) bzw. jeder DryRun blockiert (fehlende Errichter-Pflichtwerte)
 - [ ] Staging auf Railway bereitstellen, Dry-Run mit einem echten Deal
 - [ ] Darstellung der Duisburg-PDFs in macOS-Vorschau, Chrome und HubSpot-Vorschau prüfen
 - [ ] KI-Werte an 1–2 echten Datenblättern prüfen (eigener Key lokal)

@@ -1,6 +1,6 @@
 # Netze-Duisburg-Adapter: Unterlagen erzeugen
 
-Stand: 06.12.2026 · intern. Code: `src/Netzbetreiber/PvAutopilot.Netzbetreiber.NetzeDuisburg/`. Plan: [docs/plans/2026-11-06-netze-duisburg-formulare.md](../plans/2026-11-06-netze-duisburg-formulare.md).
+Stand: 08.12.2026 · intern. Code: `src/Netzbetreiber/PvAutopilot.Netzbetreiber.NetzeDuisburg/`. Plan: [docs/plans/2026-11-06-netze-duisburg-formulare.md](../plans/2026-11-06-netze-duisburg-formulare.md).
 
 Der Adapter füllt die Formulare von Netze Duisburg aus der NAB-Datenkarte und stellt das Antragspaket zusammen. Der Versand ist davon getrennt. Kanal laut Beschluss 09.11.2026: **Portal** (Default von `Netzbetreiber:NetzeDuisburg:Channel`) in `Channels/Portal/` (Probelauf möglich, Absenden gesperrt bis zur Nachaufnahme), siehe [Versand über das Portal](#versand-über-das-portal). Der Mail-Kanal (`Channels/Channels.cs`, Platzhalter) bleibt als Code.
 
@@ -216,11 +216,19 @@ Referenz der Klickstrecke: [AufzeichnungAnmeldungDuisburg.cs](../context/netze-d
 
 **Stand 08.12.2026: Probelauf möglich, Absenden gesperrt.** Die Klickstrecke ist aus der codegen-Aufzeichnung übernommen; was die Aufzeichnung nicht zeigt, ist ein Platzhalter (`// Nachaufnahme`). Die Freigaben stehen in `NetzeDuisburgSelectors`:
 - `CanRehearse` (heute `true`): alle Selektoren bis einschließlich „Speichern & beenden“ gesetzt. Ist er `false`, loggt `RehearseAsync` die Warnung „Portal-Probelauf übersprungen: Klickstrecke noch nicht aufgenommen“ und gibt `null` zurück.
-- `CanSubmit` (TEMPORÄR `false`): zusätzlich Absenden-Button, Vorgangsnummer, alle Upload-Zeilen und alle Optionstexte. Solange `false`, wirft `SendAsync` `SubmissionNotSentException` (nichts versendet, Ledger `Failed`), ohne das Portal zu öffnen.
+- `CanSubmit` (TEMPORÄR `false`): zusätzlich Absenden-Button, Vorgangsnummer, alle Upload-Zeilen (Formulare und jede Anhangsart der Netzanmeldung inkl. Default-Pflichtanhänge) und alle Optionstexte (Einspeisung, Messkonzept, Anrede Herr **und** Frau, jede Rechtsform der Liste). Solange `false`, wirft `SendAsync` `SubmissionNotSentException` (nichts versendet, Ledger `Failed`), ohne das Portal zu öffnen.
 - `PortalUser`/`PortalPassword` sind Pflicht, sobald `CanRehearse` gilt und `Channel=Portal` ist – schon der DryRun-Probelauf meldet sich an. Ohne Zugangsdaten bricht der Start ab.
-- Leere Optionstexte (Einspeisung, Messkonzept) überspringen die Auswahl (Debug-Log mit Feldname); der Probelauf läuft weiter.
+- Leere Optionstexte (Einspeisung, Messkonzept, Anrede „Frau“, Rechtsformen außer „GmbH“) überspringen die Auswahl (Debug-Log mit Feldname); der Probelauf läuft weiter.
 
-**Robustheit:** Generierte UI5-IDs werden über ihre Endung gesucht (`[id$='--userName-inner']`, `[id$='--PasswordInput-inner']`, `[id$='--streetInput-inner']`). Die Hausnummer hat nur eine generierte ID: Sie wird nach Tab aus der Straße in das fokussierte Feld getippt. Nach „PLZ / Ort“ drückt die Sitzung Tab (das Portal lädt den Ort nach) und wartet auf das Straßenfeld. Felder der Personen-Dialoge werden nur im geöffneten Dialog gesucht (dieselben Labels stehen mehrfach im DOM). Nach „Weiter“, Upload und „Übernehmen“ wartet die Sitzung auf Netzruhe (UI5-Busy). Timeouts zentral in `NetzeDuisburgSelectors` (Aktion 30 s, Netzruhe 15 s, Absenden-Button 15 s).
+**Robustheit:**
+- Generierte UI5-IDs werden über ihre Endung gesucht (`[id$='--userName-inner']`, `[id$='--PasswordInput-inner']`, `[id$='--streetInput-inner']`); Labels aus der Aufzeichnung mit `Exact` (Weiter, Anmeldung, Zählernummer, Vorname, Nachname, Telefonnummer, E-Mail, Firma).
+- Hausnummer: Sie hat nur eine generierte ID. Nach Tab aus der Straße muss genau ein `input` im Scope fokussiert sein, und es darf nicht das Straßenfeld sein; dann `Fill` und Kontrolle des Eingabewerts (ohne Wert im Log). Sonst Fehler mit Feldname.
+- Nach „PLZ / Ort“ drückt die Sitzung Tab (das Portal lädt den Ort nach) und wartet auf das Straßenfeld.
+- Personen-Dialoge: Felder nur im geöffneten Dialog suchen (dieselben Labels stehen mehrfach im DOM); Dialog = sichtbarer Dialog mit „Übernehmen“, bei mehreren der oberste.
+- Warten auf UI5: „networkidle“ greift in der SPA nicht. Die Sitzung wartet per `WaitForFunction`, bis kein Busy-Indikator sichtbar ist (`#sapUiBusyIndicator`, `.sapUiLocalBusyIndicator`, Selektor in `NetzeDuisburgSelectors.BusyIndicators`) und – falls vorhanden – `sap.ui.getCore().getUIDirty()` `false` ist. Zeitüberschreitung: Debug-Log, weiter.
+- Nach jedem „Weiter“ wartet die Sitzung auf ein Element der Zielseite: Seite Anlage („Adresse manuell eingeben“), Personen (Tabelle „Anschlussnehmer (Eigentümer)“), Upload (Datei-Inputs der Upload-Tabelle), letzte Seite („Speichern & beenden“). Nach „Speichern & beenden“ muss der Button verschwinden, sonst technischer Fehler.
+- Absenden: Fehler vor dem Klick (Playwright-Fehler, `TimeoutException`, Abbruch, fehlende Selektoren) → `SubmissionNotSentException` (`IsSafelyNotClicked`); alles andere bleibt „unklar“.
+- Timeouts zentral in `NetzeDuisburgSelectors` (Aktion 30 s, UI5-Busy 15 s, Absenden-Button 15 s).
 
 **Screenshots** nach dem Ausfüllen, nach dem Upload, nach Entwurf/Absenden und bei Fehlern, nur wenn `Netzbetreiber:NetzeDuisburg:ScreenshotDirectory` gesetzt ist (Volume). Sie enthalten Kundendaten: nie ins Log, nie in Fehlermeldungen; dort steht nur die Screenshot-ID (Zeit, Einreichungsschlüssel, Schritt). Sie gehen derzeit auch nicht als Anhang in die Alarm-Mail.
 
@@ -232,25 +240,28 @@ Referenz der Klickstrecke: [AufzeichnungAnmeldungDuisburg.cs](../context/netze-d
 | Anlage → Zählernummer | `Hauptzaehlernummer` | |
 | Anlage → PLZ / Ort, Straße, Hausnummer | `Anlagenadresse` | Pflicht |
 | Anlage → Einspeisung | `Einspeiseart` → Optionstext | Optionstexte: Nachaufnahme |
-| Anlage → Erzeugungsleistung in kW | `WechselrichterLeistungKw` | Wechselrichter-Leistung, nicht kWp; `de-DE`, ohne überflüssige Nachkommastellen (11 → „11“, 9,6 → „9,6“). Die 25-kW-Prüfung bleibt auf kWp |
+| Anlage → Erzeugungsleistung in kW | `WechselrichterLeistungKw` | Pflicht (fehlt/0 → Pflichtfehler). Wechselrichter-Leistung, nicht kWp; `de-DE`, ohne überflüssige Nachkommastellen (11 → „11“, 9,6 → „9,6“). Die 25-kW-Prüfung bleibt auf kWp |
 | Anlage → Messkonzept | `Messkonzept` → Katalognummer (`NetzeDuisburgMesskonzepte`, wie E.2) → Optionstext | unbekannt oder „Sonstiges“ → keine Auswahl; Optionstexte: Nachaufnahme |
-| Anschlussnehmer (Eigentümer) → Anrede, Vorname, Nachname, Telefonnummer, E-Mail | `Anlagenbetreiber` | Anrede „Herr“/„Frau“, sonst keine Auswahl |
+| Anschlussnehmer (Eigentümer) → Anrede, Vorname, Nachname, Telefonnummer, E-Mail | `Anlagenbetreiber` | Anrede „Herr“ (aufgenommen), „Frau“ (Nachaufnahme), sonst keine Auswahl |
 | Anschlussnehmer → PLZ / Ort, Straße, Hausnummer | `Betreiberadresse`, sonst `Anlagenadresse` | wie E.1; Pflicht |
 | Anlagenbetreiber → alle Felder | wie Anschlussnehmer | |
 | Anlagenerrichter → Firma | `Errichter.Firma` | |
-| Anlagenerrichter → Rechtsform | Ende von `Errichter.Firma` | längste passende Endung aus `GmbH & Co. KG`, `GmbH`, `UG (haftungsbeschränkt)`, `UG`, `AG`, `KG`, `OHG`, `GbR`, `e.K.`; keine → keine Auswahl |
+| Anlagenerrichter → Rechtsform | Ende von `Errichter.Firma` | längste passende Endung aus `GmbH & Co. KG`, `GmbH`, `UG (haftungsbeschränkt)`, `UG`, `AG`, `KG`, `OHG`, `GbR`, `e.K.`; keine → keine Auswahl. Optionstext heute nur für „GmbH“ aufgenommen, Rest Nachaufnahme |
 | Anlagenerrichter → Anrede, Vorname, Nachname | `Errichter:AnsprechpartnerAnrede/-Vorname/-Nachname` | Vor- und Nachname Pflicht |
 | Anlagenerrichter → Telefonnummer, E-Mail | `Errichter:Telefon`, `Errichter:Email` | |
 | Anlagenerrichter → PLZ / Ort | führende 5 Ziffern aus `Errichter:PlzOrt` | Pflicht; Format „PLZ Ort“ |
-| Anlagenerrichter → Straße, Hausnummer | `Errichter:Strasse` | Hausnummer = letztes Token mit Ziffer am Ende, mit Zusatz (`12a`, `12 a`, `12-14`); „Straße des 17. Juni 5“ → „Straße des 17. Juni“ / „5“. Pflicht |
-| Upload → Zeile 1 / Zeile 2 | E.1 / E.2 aus dem Paket | weitere Zeilen (E.3, Anhänge): Nachaufnahme |
+| Anlagenerrichter → Straße, Hausnummer | `Errichter:Strasse` | Hausnummer = letztes Token mit Ziffer am Ende, mit Zusatz (`12a`, `12 a`, `12-14`); „Straße des 17. Juni 5“ → „Straße des 17. Juni“ / „5“. Mit Komma (z. B. „Werkstraße 5, Halle 3“) keine Hausnummer → Pflichtfehler. Pflicht |
+| Upload → Zeile 1 / Zeile 2 | E.1 / E.2 aus dem Paket | Datei-Input per Zeilenindex in der Upload-Tabelle (`input[type=file][id*=-__table][id$=-1-fu]`), muss eindeutig sein; weitere Zeilen (E.3, Anhänge): Nachaufnahme |
 | Antrag auf Zählermontage | – | nie gewählt |
 
 **Checkliste Nachaufnahme** (codegen mit **Testdaten**, danach Login und Passwort in der Aufzeichnung bereinigen):
 - [ ] Optionstexte „Einspeisung“ (Teileinspeisung/Überschuss, Volleinspeisung)
 - [ ] Optionstexte „Messkonzept“ für MK 1, MK 2, MK 3, MK 8
-- [ ] Optionstexte „Anrede (Titel)“ (Herr ist aufgenommen, Frau prüfen)
-- [ ] Beschriftung aller Upload-Zeilen (Zeile 0 und Zeile 4 sind unklar, E.3, Lageplan, Schaltplan, Datenblätter, Einheiten-/NA-Schutz-Zertifikat, Prüfbericht, EVU-Vollmacht)
+- [ ] Optionstexte „Anrede (Titel)“ (Herr ist aufgenommen, „Frau“ fehlt)
+- [ ] Optionstexte „Rechtsform“ für alle Einträge der Liste (nur „GmbH“ ist aufgenommen)
+- [ ] Beschriftung aller Upload-Zeilen (Zeile 0 und Zeile 4 sind unklar, E.3, Lageplan, Schaltplan, Datenblätter, Einheiten-/NA-Schutz-Zertifikat, Prüfbericht, EVU-Vollmacht) – jede Anhangsart der Netzanmeldung inkl. Pflichtanhänge braucht eine Zeile
+- [ ] Upload-Zeilen über ihre Beschriftung statt über den Zeilenindex suchen (heute Index 1 = E.1, 2 = E.2)
+- [ ] Login-Fehlermeldung aufnehmen (falsches Passwort), damit ohne Retry blockiert wird – sonst Sperrgefahr des Portal-Zugangs durch Hangfire-Retries
 - [ ] Feld „Hausnummer“ (Label, falls vorhanden)
 - [ ] Speicher-Angaben (in der Aufzeichnung nicht zu sehen – fragt das Portal sie ab oder nur über E.3?)
 - [ ] Entwurfsnummer nach „Speichern & beenden“

@@ -15,7 +15,11 @@ public sealed record PortalUpload(
     [property: PersonalData] string FileName,
     string ContentType,
     byte[] Content,
-    NetzeDuisburgForm? Form = null);
+    NetzeDuisburgForm? Form = null)
+{
+    /// <summary>Ohne Dateiname und Inhalt: nur Formular bzw. Dokumentart.</summary>
+    public override string ToString() => $"{nameof(PortalUpload)}({Form?.ToString() ?? "-"}/{Kind?.ToString() ?? "-"})";
+}
 
 /// <summary>
 /// Schmale Schnittstelle zum PV-Anmeldeportal Netze Duisburg (eine Browser-Sitzung je Lauf). Die Reihenfolge der

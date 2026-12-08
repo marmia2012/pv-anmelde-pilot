@@ -123,9 +123,9 @@ Errichter der Instanz für alle Vorgänge. Liefert der Deal einen eigenen Errich
 | `Errichter:PlzOrt` | INST | leer | PLZ und Ort des Errichters für die Zeile „Firma, Ort“ (E.3, E.8); leer = `Errichter:Ort`. **Format „PLZ Ort“** (z. B. `47051 Duisburg`): Das Portal braucht die fünfstellige PLZ am Anfang (Pflicht). Gilt wie `Errichter:Strasse` |
 | `Errichter:Telefon` | INST | leer | Telefon des Errichters (E.3, E.8, Feld „Telefon, E-Mail“; Portal Netze Duisburg). Gilt wie `Errichter:Strasse` |
 | `Errichter:Email` | INST | leer | E-Mail des Errichters (E.3, E.8; Portal Netze Duisburg). Gilt wie `Errichter:Strasse` |
-| `Errichter:AnsprechpartnerAnrede` | INST | leer | Anrede der Ansprechperson des Errichters im Portal Netze Duisburg (Dialog „Anlagenerrichter“): `Herr` oder `Frau`; anderes/leer = keine Auswahl. Gilt wie `Errichter:Strasse`. Kein Secret, keine ENV |
-| `Errichter:AnsprechpartnerVorname` | INST | leer | Vorname der Ansprechperson (Portal Netze Duisburg). Pflicht für das Portal: fehlt er, bricht der Portal-Lauf vor dem Login ab (Probelauf: technischer Fehler mit Mail an Martin; Versand: nicht versendet). Gilt wie `Errichter:Strasse` |
-| `Errichter:AnsprechpartnerNachname` | INST | leer | Nachname der Ansprechperson; Pflicht wie `AnsprechpartnerVorname`. Gilt wie `Errichter:Strasse` |
+| `Errichter__AnsprechpartnerAnrede` | ENV | leer | Anrede der Ansprechperson des Errichters im Portal Netze Duisburg (Dialog „Anlagenerrichter“): `Herr` oder `Frau`; anderes/leer = keine Auswahl („Frau“ ist im Portal noch nicht aufgenommen). Gilt wie `Errichter:Strasse`. Kein Secret, aber Name einer natürlichen Person: **nur per ENV setzen**, nicht in `instance.json` (dort steht der Schlüssel leer; ENV hat Vorrang) |
+| `Errichter__AnsprechpartnerVorname` | ENV | leer | Vorname der Ansprechperson (Portal Netze Duisburg). Pflicht für das Portal: fehlt er, bricht der Portal-Lauf vor dem Login ab (Probelauf: technischer Fehler mit Mail an Martin; Versand: nicht versendet). Gilt wie `Errichter:Strasse`. Nur per ENV wie `AnsprechpartnerAnrede` |
+| `Errichter__AnsprechpartnerNachname` | ENV | leer | Nachname der Ansprechperson; Pflicht wie `AnsprechpartnerVorname`. Gilt wie `Errichter:Strasse`. Nur per ENV wie `AnsprechpartnerAnrede` |
 
 ### Reonic (`Reonic`)
 

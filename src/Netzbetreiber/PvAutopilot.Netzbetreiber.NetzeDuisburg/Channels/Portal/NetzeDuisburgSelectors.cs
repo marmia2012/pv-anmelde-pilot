@@ -70,7 +70,8 @@ internal sealed record PortalLocator
 /// <para>
 /// Generierte IDs (<c>__xmlview2--streetInput-inner</c>) werden über ihre Endung gesucht (<c>[id$='--streetInput-inner']</c>).
 /// Was die Aufzeichnung nicht zeigt, ist <see cref="PortalLocator.None"/> bzw. ein leerer Optionstext (Kommentar
-/// <c>// Nachaufnahme</c>): Absenden, Vorgangsnummer, Entwurfsnummer, Optionstexte, Upload-Zeilen außer E.1/E.2.
+/// <c>// Nachaufnahme</c>): Absenden, Vorgangsnummer, Entwurfsnummer, Optionstexte (außer Anrede „Herr“, Rechtsform „GmbH“),
+/// Upload-Zeilen außer E.1/E.2.
 /// </para>
 /// <para>
 /// <see cref="CanRehearse"/>: Probelauf bis „Speichern &amp; beenden“ möglich. <see cref="CanSubmit"/>: zusätzlich Absenden,
@@ -82,8 +83,14 @@ internal static class NetzeDuisburgSelectors
     /// <summary>Timeout je Playwright-Aktion.</summary>
     public static readonly TimeSpan ActionTimeout = TimeSpan.FromSeconds(30);
 
-    /// <summary>Warten auf Ruhe im Netz (UI5-Busy-Indikator, Nachladen von Ort/Straße).</summary>
-    public static readonly TimeSpan NetworkIdleTimeout = TimeSpan.FromSeconds(15);
+    /// <summary>Warten, bis UI5 nicht mehr beschäftigt ist (Busy-Indikator, Nachladen von Ort/Straße).</summary>
+    public static readonly TimeSpan BusyTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// UI5-Busy-Indikatoren (global und lokal). Die SPA lädt per XHR nach, ohne dass „networkidle“ zuverlässig greift:
+    /// Die Sitzung wartet, bis keiner davon sichtbar ist (und <c>sap.ui.getCore().getUIDirty()</c> – falls vorhanden – <c>false</c> ist).
+    /// </summary>
+    public const string BusyIndicators = "#sapUiBusyIndicator, .sapUiLocalBusyIndicator";
 
     /// <summary>Warten auf die Absenden-Schaltfläche, bevor feststeht, dass nicht geklickt wurde.</summary>
     public static readonly TimeSpan SubmitButtonTimeout = TimeSpan.FromSeconds(15);
@@ -92,7 +99,7 @@ internal static class NetzeDuisburgSelectors
     {
         public static readonly PortalLocator User = PortalLocator.ByCss("[id$='--userName-inner']");
         public static readonly PortalLocator Password = PortalLocator.ByCss("[id$='--PasswordInput-inner']");
-        public static readonly PortalLocator Submit = PortalLocator.ByRole(AriaRole.Button, "Anmeldung");
+        public static readonly PortalLocator Submit = PortalLocator.ByRole(AriaRole.Button, "Anmeldung", exact: true);
 
         /// <summary>Nur nach erfolgreichem Login sichtbar: die Kachel der Netzanmeldung.</summary>
         public static readonly PortalLocator LoggedIn = Antrag.Netzanmeldung;
@@ -104,14 +111,14 @@ internal static class NetzeDuisburgSelectors
         public static readonly PortalLocator Netzanmeldung = PortalLocator.ByText("Anmeldung PV-Anlagen bis 25 kW", exact: true);
 
         /// <summary>„Weiter“ zwischen den Seiten des Antrags.</summary>
-        public static readonly PortalLocator Weiter = PortalLocator.ByRole(AriaRole.Button, "Weiter");
+        public static readonly PortalLocator Weiter = PortalLocator.ByRole(AriaRole.Button, "Weiter", exact: true);
     }
 
     /// <summary>Seite „Anlage“ (Adresse, Zähler, Einspeisung, Leistung, Messkonzept).</summary>
     public static class Anlage
     {
         public static readonly PortalLocator AdresseManuell = PortalLocator.ByRole(AriaRole.Radio, "Adresse manuell eingeben");
-        public static readonly PortalLocator Zaehlernummer = PortalLocator.ByRole(AriaRole.Textbox, "Zählernummer");
+        public static readonly PortalLocator Zaehlernummer = PortalLocator.ByRole(AriaRole.Textbox, "Zählernummer", exact: true);
         public static readonly PortalLocator Einspeisung = PortalLocator.ByRole(AriaRole.Combobox, "Einspeisung");
         public static readonly PortalLocator Erzeugungsleistung = PortalLocator.ByRole(AriaRole.Textbox, "Erzeugungsleistung in kW");
         public static readonly PortalLocator Messkonzept = PortalLocator.ByRole(AriaRole.Combobox, "Messkonzept");
@@ -137,35 +144,48 @@ internal static class NetzeDuisburgSelectors
         /// <summary>Titel (Tooltip) der Schaltfläche in der Tabelle, die den Dialog öffnet.</summary>
         public const string BearbeitenTitel = "Bearbeiten";
 
-        /// <summary>Der geöffnete Dialog; alle Felder darin werden nur im Dialog gesucht (Labels stehen mehrfach im DOM).</summary>
+        /// <summary>
+        /// Der geöffnete Dialog; alle Felder darin werden nur im Dialog gesucht (Labels stehen mehrfach im DOM). Die Sitzung
+        /// grenzt ihn auf den sichtbaren Dialog mit „Übernehmen“ ein und nimmt den obersten (<c>Last</c>).
+        /// </summary>
         public static readonly PortalLocator Dialog = PortalLocator.ByRole(AriaRole.Dialog);
 
         public static readonly PortalLocator Anrede = PortalLocator.ByRole(AriaRole.Combobox, "Anrede (Titel)");
-        public static readonly PortalLocator Vorname = PortalLocator.ByRole(AriaRole.Textbox, "Vorname");
-        public static readonly PortalLocator Nachname = PortalLocator.ByRole(AriaRole.Textbox, "Nachname");
-        public static readonly PortalLocator Telefon = PortalLocator.ByRole(AriaRole.Textbox, "Telefonnummer");
-        public static readonly PortalLocator Email = PortalLocator.ByRole(AriaRole.Textbox, "E-Mail");
-        public static readonly PortalLocator Firma = PortalLocator.ByRole(AriaRole.Textbox, "Firma");
+        public static readonly PortalLocator Vorname = PortalLocator.ByRole(AriaRole.Textbox, "Vorname", exact: true);
+        public static readonly PortalLocator Nachname = PortalLocator.ByRole(AriaRole.Textbox, "Nachname", exact: true);
+        public static readonly PortalLocator Telefon = PortalLocator.ByRole(AriaRole.Textbox, "Telefonnummer", exact: true);
+        public static readonly PortalLocator Email = PortalLocator.ByRole(AriaRole.Textbox, "E-Mail", exact: true);
+        public static readonly PortalLocator Firma = PortalLocator.ByRole(AriaRole.Textbox, "Firma", exact: true);
         public static readonly PortalLocator Rechtsform = PortalLocator.ByRole(AriaRole.Combobox, "Rechtsform");
         public static readonly PortalLocator Uebernehmen = PortalLocator.ByRole(AriaRole.Button, "Übernehmen");
     }
 
     /// <summary>
-    /// Datei-Inputs der Upload-Seite. Aufgenommen sind nur die Zeilenindizes 1 = E.1 und 2 = E.2; alle anderen Zeilen
-    /// sind Platzhalter, bis ihre Beschriftungen bekannt sind (danach Zeile über ihren Text suchen).
+    /// Datei-Inputs der Upload-Seite. Aufgenommen sind nur die Zeilenindizes 1 = E.1 und 2 = E.2 (Aufzeichnung:
+    /// <c>__uploader0-__table1-1-fu</c>); alle anderen Zeilen sind Platzhalter, bis ihre Beschriftungen bekannt sind
+    /// (danach Zeile über ihren Text suchen). Die Zeilen werden nur innerhalb der Upload-Tabelle gesucht und müssen
+    /// eindeutig sein (die Sitzung prüft <c>Count == 1</c>).
     /// </summary>
     public static class Upload
     {
+        /// <summary>Datei-Inputs der Upload-Tabelle (unabhängig von der generierten Tabellennummer); Ziel nach „Weiter“.</summary>
+        public static readonly PortalLocator Bereich = PortalLocator.ByCss("input[type='file'][id*='-__table'][id$='-fu']");
+
         public static readonly IReadOnlyDictionary<NetzeDuisburgForm, PortalLocator> Formulare =
             new Dictionary<NetzeDuisburgForm, PortalLocator>
             {
-                [NetzeDuisburgForm.E1] = PortalLocator.ByCss("[id$='-__table1-1-fu']"),
-                [NetzeDuisburgForm.E2] = PortalLocator.ByCss("[id$='-__table1-2-fu']"),
+                [NetzeDuisburgForm.E1] = Zeile(1),
+                [NetzeDuisburgForm.E2] = Zeile(2),
                 [NetzeDuisburgForm.E3] = PortalLocator.None, // Nachaufnahme
             };
 
+        /// <summary>Alle Anhänge der Netzanmeldung inkl. Default-Pflichtanhänge; alle noch ohne Zeile.</summary>
         public static readonly IReadOnlyDictionary<DocumentKind, PortalLocator> Anhaenge =
-            NetzeDuisburgAdapter.NetzanmeldungAttachments.ToDictionary(k => k, _ => PortalLocator.None); // Nachaufnahme
+            NetzanmeldungDocumentKinds.ToDictionary(k => k, _ => PortalLocator.None); // Nachaufnahme
+
+        /// <summary>Datei-Input der Zeile <paramref name="index"/> (0-basiert) in der Upload-Tabelle.</summary>
+        private static PortalLocator Zeile(int index) =>
+            PortalLocator.ByCss($"input[type='file'][id*='-__table'][id$='-{index}-fu']");
     }
 
     public static class Entwurf
@@ -206,13 +226,34 @@ internal static class NetzeDuisburgSelectors
             [NetzeDuisburgMesskonzepte.Mk8] = "", // Nachaufnahme
         };
 
-        /// <summary>Anrede der Datenkarte (Groß/klein egal) → Optionstext. „Herr“ ist aufgenommen, „Frau“ analog.</summary>
+        /// <summary>Anrede der Datenkarte (Groß/klein egal) → Optionstext. Nur „Herr“ ist aufgenommen.</summary>
         public static readonly IReadOnlyDictionary<string, string> Anrede = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["Herr"] = "Herr",
-            ["Frau"] = "Frau",
+            ["Frau"] = "", // Nachaufnahme
+        };
+
+        /// <summary>Rechtsform (<see cref="NetzeDuisburgPortalFields.Rechtsformen"/>) → Optionstext. Nur „GmbH“ ist aufgenommen.</summary>
+        public static readonly IReadOnlyDictionary<string, string> Rechtsform = new Dictionary<string, string>
+        {
+            ["GmbH & Co. KG"] = "", // Nachaufnahme
+            ["GmbH"] = "GmbH",
+            ["UG (haftungsbeschränkt)"] = "", // Nachaufnahme
+            ["UG"] = "", // Nachaufnahme
+            ["AG"] = "", // Nachaufnahme
+            ["KG"] = "", // Nachaufnahme
+            ["OHG"] = "", // Nachaufnahme
+            ["GbR"] = "", // Nachaufnahme
+            ["e.K."] = "", // Nachaufnahme
         };
     }
+
+    /// <summary>Alle Anhangsarten, die eine Netzanmeldung tragen kann (Anhänge laut Adapter und Default-Pflichtanhänge).</summary>
+    internal static IEnumerable<DocumentKind> NetzanmeldungDocumentKinds =>
+        NetzeDuisburgAdapter.NetzanmeldungAttachments.Concat(NetzeDuisburgOptions.DefaultRequiredAttachments).Distinct();
+
+    private static bool HasOption<TKey>(IReadOnlyDictionary<TKey, string> options, TKey key) where TKey : notnull =>
+        options.TryGetValue(key, out var option) && !string.IsNullOrWhiteSpace(option);
 
     /// <summary>Selektoren bis einschließlich Entwurf (Probelauf).</summary>
     private static IEnumerable<PortalLocator> RehearsalSelectors =>
@@ -231,17 +272,19 @@ internal static class NetzeDuisburgSelectors
     public static bool CanRehearse => RehearsalSelectors.All(s => s.IsSet);
 
     /// <summary>
-    /// Versand möglich: <see cref="CanRehearse"/> plus Absenden, Vorgangsnummer, alle Upload-Zeilen und alle Optionstexte.
-    /// TEMPORÄR <c>false</c> bis zur Nachaufnahme.
+    /// Versand möglich: <see cref="CanRehearse"/> plus Absenden, Vorgangsnummer, alle Upload-Zeilen (Formulare und jede
+    /// Anhangsart der Netzanmeldung inkl. Pflichtanhänge) und alle Optionstexte (Einspeisung, Messkonzept, Anrede Herr/Frau,
+    /// jede Rechtsform). TEMPORÄR <c>false</c> bis zur Nachaufnahme.
     /// </summary>
     public static bool CanSubmit =>
         CanRehearse
         && Absenden.Button.IsSet && Absenden.Vorgangsnummer.IsSet
-        && Upload.Formulare.Values.All(s => s.IsSet) && Upload.Anhaenge.Values.All(s => s.IsSet)
-        && Optionen.Einspeisung.Count == Enum.GetValues<Einspeiseart>().Length
-        && Optionen.Einspeisung.Values.All(o => !string.IsNullOrWhiteSpace(o))
-        && NetzeDuisburgMesskonzepte.Nummern.All(n => Optionen.Messkonzept.TryGetValue(n, out var o) && !string.IsNullOrWhiteSpace(o))
-        && Optionen.Anrede.Values.All(o => !string.IsNullOrWhiteSpace(o));
+        && Upload.Formulare.Values.All(s => s.IsSet)
+        && NetzanmeldungDocumentKinds.All(k => Upload.Anhaenge.TryGetValue(k, out var row) && row.IsSet)
+        && Enum.GetValues<Einspeiseart>().All(e => HasOption(Optionen.Einspeisung, e))
+        && NetzeDuisburgMesskonzepte.Nummern.All(n => HasOption(Optionen.Messkonzept, n))
+        && new[] { "Herr", "Frau" }.All(a => HasOption(Optionen.Anrede, a))
+        && NetzeDuisburgPortalFields.Rechtsformen.All(r => HasOption(Optionen.Rechtsform, r));
 
     public static bool SupportsDraft => Entwurf.Speichern.IsSet;
 

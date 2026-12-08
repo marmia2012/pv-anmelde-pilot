@@ -87,7 +87,7 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
             throw new NotSupportedException($"Portal Netze Duisburg: {kind} ist nicht umgesetzt (nur Netzanmeldung).");
         ct.ThrowIfCancellationRequested();
         await S.Antrag.Netzanmeldung.Resolve(_page).ClickAsync();
-        await NextPageAsync(ct);
+        await NextPageAsync(S.Anlage.AdresseManuell, WaitForSelectorState.Visible, ct);
     }
 
     public override async Task FillPagesAsync(PortalApplication application, CancellationToken ct)
@@ -101,15 +101,15 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
         await SelectOptionAsync(S.Anlage.Einspeisung.Resolve(_page), anlage.Einspeisung, "Anlage.Einspeisung");
         await FillTextAsync(S.Anlage.Erzeugungsleistung.Resolve(_page), anlage.Erzeugungsleistung, "Anlage.Erzeugungsleistung");
         await SelectOptionAsync(S.Anlage.Messkonzept.Resolve(_page), anlage.Messkonzept, "Anlage.Messkonzept");
-        await NextPageAsync(ct);
+        await NextPageAsync(S.Personen.AnschlussnehmerTabelle, WaitForSelectorState.Visible, ct);
 
         // 2. Personen-Dialoge: Bearbeiten → Felder → Übernehmen
         await EditPersonAsync(S.Personen.AnschlussnehmerTabelle, application.Anschlussnehmer, null, "Anschlussnehmer", ct);
         await EditPersonAsync(S.Personen.AnlagenbetreiberTabelle, application.Anlagenbetreiber, null, "Anlagenbetreiber", ct);
         await EditPersonAsync(S.Personen.ErrichterTabelle, application.Errichter.Ansprechpartner, application.Errichter, "Errichter", ct);
 
-        // 3. Zur Upload-Seite
-        await NextPageAsync(ct);
+        // 3. Zur Upload-Seite (Datei-Inputs sind in UI5 oft unsichtbar → nur im DOM erwarten)
+        await NextPageAsync(S.Upload.Bereich, WaitForSelectorState.Attached, ct);
         _logger.LogDebug("Portal Netze Duisburg: Seiten ausgefüllt ({RunId})", _runId);
     }
 
@@ -122,7 +122,11 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
         if (!row.IsSet)
             throw new InvalidOperationException(
                 $"Portal Netze Duisburg: keine Portalzeile für {upload.Form?.ToString() ?? "-"}/{upload.Kind?.ToString() ?? "-"}.");
-        await row.Resolve(_page).SetInputFilesAsync(new FilePayload
+        var input = row.Resolve(_page);
+        if (await input.CountAsync() != 1)
+            throw new InvalidOperationException(
+                $"Portal Netze Duisburg: Upload-Zeile für {upload.Form?.ToString() ?? "-"}/{upload.Kind?.ToString() ?? "-"} nicht eindeutig.");
+        await input.SetInputFilesAsync(new FilePayload
         {
             Name = upload.FileName,
             MimeType = upload.ContentType,
@@ -137,7 +141,10 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
             return null;
         await GoToLastPageAsync(ct);
         ct.ThrowIfCancellationRequested();
-        await S.Entwurf.Speichern.Resolve(_page).ClickAsync();
+        var speichern = S.Entwurf.Speichern.Resolve(_page);
+        await speichern.ClickAsync();
+        // Nachbedingung: Der Antrag ist geschlossen (Speichern-Button weg). Sonst Exception → technischer Fehler im Flow.
+        await speichern.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden });
         await WaitForIdleAsync();
         if (!S.Entwurf.Nummer.IsSet)
             return null; // Entwurfsnummer nicht aufgenommen (Nachaufnahme)
@@ -161,7 +168,7 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
                 Timeout = (float)S.SubmitButtonTimeout.TotalMilliseconds,
             });
         }
-        catch (Exception ex) when (ex is PlaywrightException or OperationCanceledException or InvalidOperationException)
+        catch (Exception ex) when (IsSafelyNotClicked(ex))
         {
             // Die Schaltfläche wurde nicht geklickt – sicher nichts angekommen.
             // Ohne innere Exception: Playwright-Meldungen können Seiteninhalte (personenbezogene Daten) enthalten.
@@ -175,6 +182,13 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
             throw new InvalidOperationException("Portal Netze Duisburg: keine Vorgangsnummer nach dem Absenden.");
         return nummer.Trim();
     }
+
+    /// <summary>
+    /// Fehler vor dem Absenden-Klick, bei denen sicher nicht geklickt wurde: Playwright-Fehler, Zeitüberschreitung
+    /// (Playwright .NET wirft <see cref="TimeoutException"/>), Abbruch, fehlende Selektoren. Alles andere bleibt „unklar“.
+    /// </summary>
+    internal static bool IsSafelyNotClicked(Exception ex) =>
+        ex is PlaywrightException or TimeoutException or OperationCanceledException or InvalidOperationException;
 
     public override async Task<string?> CaptureScreenshotAsync(string label, CancellationToken ct)
     {
@@ -210,7 +224,10 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
     {
         ct.ThrowIfCancellationRequested();
         await table.Resolve(_page).GetByTitle(S.Personen.BearbeitenTitel).ClickAsync();
-        var dialog = S.Personen.Dialog.Resolve(_page);
+        // Eindeutig: sichtbarer Dialog mit „Übernehmen“, bei mehreren der oberste.
+        var dialog = S.Personen.Dialog.Resolve(_page)
+            .Filter(new LocatorFilterOptions { Has = S.Personen.Uebernehmen.Resolve(_page) })
+            .Last;
         await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
 
         if (errichter is not null)
@@ -252,8 +269,18 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
             _logger.LogDebug("Portalfeld {Feld} leer, übersprungen ({RunId})", $"{section}.Hausnummer", _runId);
             return;
         }
-        await _page.Keyboard.PressAsync("ControlOrMeta+A");
-        await _page.Keyboard.TypeAsync(address.Hausnummer);
+
+        // Nach Tab muss genau ein Eingabefeld im Scope fokussiert sein – und nicht mehr die Straße.
+        var name = $"{section}.Hausnummer";
+        var focused = scope.Locator("input:focus");
+        if (await focused.CountAsync() != 1)
+            throw new InvalidOperationException($"Portal Netze Duisburg: Feld {name} nicht fokussiert.");
+        var id = await focused.GetAttributeAsync("id") ?? string.Empty;
+        if (id.EndsWith("--streetInput-inner", StringComparison.Ordinal))
+            throw new InvalidOperationException($"Portal Netze Duisburg: Feld {name} nicht erreicht (Fokus auf der Straße).");
+        await focused.FillAsync(address.Hausnummer);
+        if (!string.Equals(await focused.InputValueAsync(), address.Hausnummer, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Portal Netze Duisburg: Feld {name} nicht übernommen.");
     }
 
     private async Task FillTextAsync(ILocator field, string value, string name)
@@ -278,33 +305,55 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
         await _page.GetByRole(AriaRole.Option, new PageGetByRoleOptions { Name = option, Exact = true }).ClickAsync();
     }
 
-    private async Task NextPageAsync(CancellationToken ct)
+    /// <summary>„Weiter“, dann warten, bis UI5 fertig ist und ein Element der Zielseite da ist.</summary>
+    private async Task NextPageAsync(PortalLocator target, WaitForSelectorState state, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         await S.Antrag.Weiter.Resolve(_page).ClickAsync();
         await WaitForIdleAsync();
+        await target.Resolve(_page).First.WaitForAsync(new LocatorWaitForOptions { State = state });
     }
 
-    /// <summary>Von der Upload-Seite auf die letzte Seite (Entwurf/Absenden); „Antrag auf Zählermontage“ bleibt unberührt.</summary>
+    /// <summary>
+    /// Von der Upload-Seite auf die letzte Seite (Entwurf/Absenden; Ziel: „Speichern &amp; beenden“). „Antrag auf
+    /// Zählermontage“ bleibt unberührt. Erst nach Erfolg gilt die letzte Seite als erreicht.
+    /// </summary>
     private async Task GoToLastPageAsync(CancellationToken ct)
     {
         if (_onLastPage)
             return;
-        await NextPageAsync(ct);
+        await NextPageAsync(S.Entwurf.Speichern, WaitForSelectorState.Visible, ct);
         _onLastPage = true;
     }
 
-    /// <summary>Wartet, bis UI5 nicht mehr lädt (Busy-Indikator, Nachladen). Zeitüberschreitung ist kein Fehler.</summary>
+    /// <summary>
+    /// Wartet, bis kein UI5-Busy-Indikator sichtbar ist (<see cref="NetzeDuisburgSelectors.BusyIndicators"/>) und – falls
+    /// vorhanden – <c>sap.ui.getCore().getUIDirty()</c> <c>false</c> liefert. „networkidle“ greift in der SPA nicht.
+    /// Zeitüberschreitung ist kein Fehler (Debug-Log); der nächste Schritt wartet ohnehin auf sein Element.
+    /// </summary>
     private async Task WaitForIdleAsync()
     {
+        const string script = """
+            selector => {
+              const visible = el => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+              if (Array.from(document.querySelectorAll(selector)).some(visible)) return false;
+              try {
+                if (typeof sap !== 'undefined' && sap.ui && typeof sap.ui.getCore === 'function') {
+                  const core = sap.ui.getCore();
+                  if (core && typeof core.getUIDirty === 'function' && core.getUIDirty()) return false;
+                }
+              } catch (e) { }
+              return true;
+            }
+            """;
         try
         {
-            await _page.WaitForLoadStateAsync(LoadState.NetworkIdle,
-                new PageWaitForLoadStateOptions { Timeout = (float)S.NetworkIdleTimeout.TotalMilliseconds });
+            await _page.WaitForFunctionAsync(script, S.BusyIndicators,
+                new PageWaitForFunctionOptions { Timeout = (float)S.BusyTimeout.TotalMilliseconds });
         }
         catch (TimeoutException)
         {
-            _logger.LogDebug("Portal Netze Duisburg: keine Netzruhe innerhalb des Timeouts ({RunId})", _runId);
+            _logger.LogDebug("Portal Netze Duisburg: UI5 innerhalb des Timeouts nicht fertig ({RunId})", _runId);
         }
     }
 }

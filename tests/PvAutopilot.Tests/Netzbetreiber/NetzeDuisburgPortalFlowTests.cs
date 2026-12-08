@@ -209,6 +209,20 @@ public class NetzeDuisburgPortalFlowTests
     }
 
     [Fact]
+    public async Task Rehearsal_draft_failure_is_an_automation_error_without_draft_saved_log()
+    {
+        // Nachbedingung von „Speichern & beenden“ verfehlt (z. B. Timeout) → technischer Fehler, kein Erfolg im Log.
+        _session.Failures["Draft"] = new TimeoutException("Speichern-Button bleibt sichtbar");
+
+        var ex = await Assert.ThrowsAsync<AutomationException>(() => Flow().RehearseAsync(Package(), default));
+
+        Assert.Contains(PortalStep.SaveDraft.ToString(), ex.Message);
+        Assert.Contains(nameof(TimeoutException), ex.Message);
+        Assert.DoesNotContain(_log.Entries, e => e.Message.Contains("Entwurf gespeichert"));
+        Assert.Equal(0, _session.SubmitCoreCalls);
+    }
+
+    [Fact]
     public async Task Rehearsal_document_fetch_failure_is_an_automation_error_before_any_session()
     {
         _resolver.Failure = new DocumentUnavailableException("SharePoint-Datei nicht gefunden");
