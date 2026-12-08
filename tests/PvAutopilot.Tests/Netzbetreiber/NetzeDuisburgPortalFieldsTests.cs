@@ -170,6 +170,8 @@ public class NetzeDuisburgPortalFieldsTests
     [InlineData("Sonnenschein Elektro")]
     [InlineData("Karg")]
     [InlineData("GmbH Sonnenschein")]
+    [InlineData("Solartag")]
+    [InlineData("MusterGmbH")]
     public void Company_without_legal_form_gives_an_empty_legal_form(string firma)
     {
         var application = NetzeDuisburgPortalFields.Map(WithErrichter(e => e with { Firma = firma }));
