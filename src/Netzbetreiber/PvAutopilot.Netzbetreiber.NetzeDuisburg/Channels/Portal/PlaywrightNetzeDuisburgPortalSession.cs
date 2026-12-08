@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Playwright;
-using PvAutopilot.Core.DataCard;
 using PvAutopilot.Core.Submission;
+using S = PvAutopilot.Netzbetreiber.NetzeDuisburg.Channels.NetzeDuisburgSelectors;
 
 namespace PvAutopilot.Netzbetreiber.NetzeDuisburg.Channels;
 
@@ -19,8 +19,14 @@ public sealed class PlaywrightNetzeDuisburgPortalSessionFactory(
         try
         {
             var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
-            var context = await browser.NewContextAsync(new BrowserNewContextOptions { Locale = "de-DE", TimezoneId = "Europe/Berlin" });
+            var context = await browser.NewContextAsync(new BrowserNewContextOptions
+            {
+                Locale = "de-DE",
+                TimezoneId = "Europe/Berlin",
+                ViewportSize = new ViewportSize { Width = 1280, Height = 900 }, // wie in der Aufzeichnung
+            });
             var page = await context.NewPageAsync();
+            page.SetDefaultTimeout((float)S.ActionTimeout.TotalMilliseconds);
             return new PlaywrightNetzeDuisburgPortalSession(playwright, browser, page, options.Value, runId, time, logger);
         }
         catch
@@ -32,14 +38,12 @@ public sealed class PlaywrightNetzeDuisburgPortalSessionFactory(
 }
 
 /// <summary>
-/// Klickstrecke im PV-Anmeldeportal Netze Duisburg (SAP UI5) mit den Selektoren aus <see cref="NetzeDuisburgSelectors"/>.
-/// TEMPORÄR ohne aufgenommene Klickstrecke: wird erst erreicht, wenn <see cref="NetzeDuisburgSelectors.IsComplete"/> gilt.
-/// Werte aus der Datenkarte und Zugangsdaten werden nie geloggt.
+/// Klickstrecke im PV-Anmeldeportal Netze Duisburg (SAP UI5) mit den Selektoren aus <see cref="NetzeDuisburgSelectors"/>,
+/// umgesetzt nach Martins codegen-Aufzeichnung (08.12.2026). Werte aus der Datenkarte und Zugangsdaten werden nie geloggt;
+/// im Log stehen nur Feldnamen und die Lauf-ID. „Antrag auf Zählermontage“ wird nie angeklickt.
 /// </summary>
 public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSession
 {
-    private static readonly TimeSpan SubmitButtonTimeout = TimeSpan.FromSeconds(15);
-
     private readonly IPlaywright _playwright;
     private readonly IBrowser _browser;
     private readonly IPage _page;
@@ -47,6 +51,9 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
     private readonly string _runId;
     private readonly TimeProvider _time;
     private readonly ILogger<PlaywrightNetzeDuisburgPortalSession> _logger;
+
+    /// <summary>Die letzte Seite (nach der Upload-Seite) ist erreicht – „Weiter“ nicht doppelt klicken.</summary>
+    private bool _onLastPage;
 
     internal PlaywrightNetzeDuisburgPortalSession(
         IPlaywright playwright, IBrowser browser, IPage page, NetzeDuisburgOptions options, string runId,
@@ -61,16 +68,16 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
         _logger = logger;
     }
 
-    public override bool SupportsDraft => NetzeDuisburgSelectors.SupportsDraft;
+    public override bool SupportsDraft => S.SupportsDraft;
 
     public override async Task LoginAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         await _page.GotoAsync(_options.PortalUrl.ToString());
-        await _page.Locator(NetzeDuisburgSelectors.Login.User).FillAsync(_options.PortalUser);
-        await _page.Locator(NetzeDuisburgSelectors.Login.Password).FillAsync(_options.PortalPassword);
-        await _page.Locator(NetzeDuisburgSelectors.Login.Submit).ClickAsync();
-        await _page.Locator(NetzeDuisburgSelectors.Login.LoggedIn).WaitForAsync();
+        await S.Login.User.Resolve(_page).FillAsync(_options.PortalUser);
+        await S.Login.Password.Resolve(_page).FillAsync(_options.PortalPassword);
+        await S.Login.Submit.Resolve(_page).ClickAsync();
+        await S.Login.LoggedIn.Resolve(_page).WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
         _logger.LogDebug("Portal Netze Duisburg: angemeldet ({RunId})", _runId);
     }
 
@@ -79,51 +86,82 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
         if (kind != SubmissionKind.Netzanmeldung)
             throw new NotSupportedException($"Portal Netze Duisburg: {kind} ist nicht umgesetzt (nur Netzanmeldung).");
         ct.ThrowIfCancellationRequested();
-        await _page.Locator(NetzeDuisburgSelectors.Antrag.Neu).ClickAsync();
-        await _page.Locator(NetzeDuisburgSelectors.Antrag.Netzanmeldung).ClickAsync();
+        await S.Antrag.Netzanmeldung.Resolve(_page).ClickAsync();
+        await NextPageAsync(ct);
     }
 
-    public override Task FillPagesAsync(NabDataCard card, CancellationToken ct) =>
-        // aus codegen-Skript: Seite für Seite Felder aus der Datenkarte füllen (NetzeDuisburgSelectors.Seiten),
-        // dazwischen NetzeDuisburgSelectors.Antrag.Weiter. Zuordnung in docs/konzept/netze-duisburg-adapter.md.
-        throw new NotImplementedException("Portal Netze Duisburg: Feldzuordnung der Portalseiten ist noch nicht aufgenommen.");
+    public override async Task FillPagesAsync(PortalApplication application, CancellationToken ct)
+    {
+        // 1. Seite Anlage
+        ct.ThrowIfCancellationRequested();
+        var anlage = application.Anlage;
+        await S.Anlage.AdresseManuell.Resolve(_page).ClickAsync();
+        await FillTextAsync(S.Anlage.Zaehlernummer.Resolve(_page), anlage.Zaehlernummer, "Anlage.Zaehlernummer");
+        await FillAddressAsync(_page.Locator(":root"), anlage.Adresse, "Anlage", ct);
+        await SelectOptionAsync(S.Anlage.Einspeisung.Resolve(_page), anlage.Einspeisung, "Anlage.Einspeisung");
+        await FillTextAsync(S.Anlage.Erzeugungsleistung.Resolve(_page), anlage.Erzeugungsleistung, "Anlage.Erzeugungsleistung");
+        await SelectOptionAsync(S.Anlage.Messkonzept.Resolve(_page), anlage.Messkonzept, "Anlage.Messkonzept");
+        await NextPageAsync(ct);
+
+        // 2. Personen-Dialoge: Bearbeiten → Felder → Übernehmen
+        await EditPersonAsync(S.Personen.AnschlussnehmerTabelle, application.Anschlussnehmer, null, "Anschlussnehmer", ct);
+        await EditPersonAsync(S.Personen.AnlagenbetreiberTabelle, application.Anlagenbetreiber, null, "Anlagenbetreiber", ct);
+        await EditPersonAsync(S.Personen.ErrichterTabelle, application.Errichter.Ansprechpartner, application.Errichter, "Errichter", ct);
+
+        // 3. Zur Upload-Seite
+        await NextPageAsync(ct);
+        _logger.LogDebug("Portal Netze Duisburg: Seiten ausgefüllt ({RunId})", _runId);
+    }
+
+    public override bool CanUpload(PortalUpload upload) => S.UploadFor(upload.Form, upload.Kind).IsSet;
 
     public override async Task UploadAsync(PortalUpload upload, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        await _page.Locator(NetzeDuisburgSelectors.UploadFor(upload.Kind)).SetInputFilesAsync(new FilePayload
+        var row = S.UploadFor(upload.Form, upload.Kind);
+        if (!row.IsSet)
+            throw new InvalidOperationException(
+                $"Portal Netze Duisburg: keine Portalzeile für {upload.Form?.ToString() ?? "-"}/{upload.Kind?.ToString() ?? "-"}.");
+        await row.Resolve(_page).SetInputFilesAsync(new FilePayload
         {
             Name = upload.FileName,
             MimeType = upload.ContentType,
             Buffer = upload.Content,
         });
+        await WaitForIdleAsync();
     }
 
     public override async Task<string?> SaveDraftAsync(CancellationToken ct)
     {
         if (!SupportsDraft)
             return null;
+        await GoToLastPageAsync(ct);
         ct.ThrowIfCancellationRequested();
-        await _page.Locator(NetzeDuisburgSelectors.Entwurf.Speichern).ClickAsync();
-        if (string.IsNullOrWhiteSpace(NetzeDuisburgSelectors.Entwurf.Nummer))
-            return null;
-        var nummer = await _page.Locator(NetzeDuisburgSelectors.Entwurf.Nummer).InnerTextAsync();
+        await S.Entwurf.Speichern.Resolve(_page).ClickAsync();
+        await WaitForIdleAsync();
+        if (!S.Entwurf.Nummer.IsSet)
+            return null; // Entwurfsnummer nicht aufgenommen (Nachaufnahme)
+        var nummer = await S.Entwurf.Nummer.Resolve(_page).InnerTextAsync();
         return string.IsNullOrWhiteSpace(nummer) ? null : nummer.Trim();
     }
 
     protected override async Task<string> SubmitCoreAsync(CancellationToken ct)
     {
-        var button = _page.Locator(NetzeDuisburgSelectors.Absenden.Button);
+        ILocator button;
         try
         {
+            if (!S.Absenden.Button.IsSet || !S.Absenden.Vorgangsnummer.IsSet)
+                throw new InvalidOperationException("Absenden-Selektoren nicht aufgenommen.");
+            await GoToLastPageAsync(ct);
             ct.ThrowIfCancellationRequested();
+            button = S.Absenden.Button.Resolve(_page);
             await button.WaitForAsync(new LocatorWaitForOptions
             {
                 State = WaitForSelectorState.Visible,
-                Timeout = (float)SubmitButtonTimeout.TotalMilliseconds,
+                Timeout = (float)S.SubmitButtonTimeout.TotalMilliseconds,
             });
         }
-        catch (Exception ex) when (ex is PlaywrightException or OperationCanceledException)
+        catch (Exception ex) when (ex is PlaywrightException or OperationCanceledException or InvalidOperationException)
         {
             // Die Schaltfläche wurde nicht geklickt – sicher nichts angekommen.
             // Ohne innere Exception: Playwright-Meldungen können Seiteninhalte (personenbezogene Daten) enthalten.
@@ -132,7 +170,7 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
 
         // Ab hier ist der Versand unklar, wenn etwas schiefgeht.
         await button.ClickAsync();
-        var nummer = await _page.Locator(NetzeDuisburgSelectors.Absenden.Vorgangsnummer).InnerTextAsync();
+        var nummer = await S.Absenden.Vorgangsnummer.Resolve(_page).InnerTextAsync();
         if (string.IsNullOrWhiteSpace(nummer))
             throw new InvalidOperationException("Portal Netze Duisburg: keine Vorgangsnummer nach dem Absenden.");
         return nummer.Trim();
@@ -161,6 +199,112 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
         finally
         {
             _playwright.Dispose();
+        }
+    }
+
+    // ---- Bausteine ----
+
+    /// <summary>Öffnet den Dialog der Tabelle, füllt die Person (beim Errichter zusätzlich Firma/Rechtsform) und übernimmt.</summary>
+    private async Task EditPersonAsync(
+        PortalLocator table, PortalPerson person, PortalErrichter? errichter, string section, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await table.Resolve(_page).GetByTitle(S.Personen.BearbeitenTitel).ClickAsync();
+        var dialog = S.Personen.Dialog.Resolve(_page);
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+
+        if (errichter is not null)
+        {
+            await FillTextAsync(S.Personen.Firma.Resolve(dialog), errichter.Firma, "Errichter.Firma");
+            await SelectOptionAsync(S.Personen.Rechtsform.Resolve(dialog), errichter.Rechtsform, "Errichter.Rechtsform");
+        }
+        await SelectOptionAsync(S.Personen.Anrede.Resolve(dialog), person.Anrede, $"{section}.Anrede");
+        await FillTextAsync(S.Personen.Vorname.Resolve(dialog), person.Vorname, $"{section}.Vorname");
+        await FillTextAsync(S.Personen.Nachname.Resolve(dialog), person.Nachname, $"{section}.Nachname");
+        await FillTextAsync(S.Personen.Telefon.Resolve(dialog), person.Telefon, $"{section}.Telefon");
+        await FillTextAsync(S.Personen.Email.Resolve(dialog), person.Email, $"{section}.Email");
+        await FillAddressAsync(dialog, person.Adresse, section, ct);
+
+        await S.Personen.Uebernehmen.Resolve(dialog).ClickAsync();
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden });
+        await WaitForIdleAsync();
+    }
+
+    /// <summary>
+    /// PLZ in „PLZ / Ort“, Tab (das Portal lädt den Ort nach), auf das Straßenfeld warten, Straße, Tab, Hausnummer in das
+    /// fokussierte Feld (die Hausnummer hat nur eine generierte ID).
+    /// </summary>
+    private async Task FillAddressAsync(ILocator scope, PortalAddress address, string section, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var plz = S.Adresse.PlzOrt.Resolve(scope);
+        await FillTextAsync(plz, address.Plz, $"{section}.Plz");
+        await plz.PressAsync("Tab");
+        await WaitForIdleAsync();
+
+        var strasse = S.Adresse.Strasse.Resolve(scope);
+        await strasse.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+        await FillTextAsync(strasse, address.Strasse, $"{section}.Strasse");
+        await strasse.PressAsync("Tab");
+
+        if (string.IsNullOrWhiteSpace(address.Hausnummer))
+        {
+            _logger.LogDebug("Portalfeld {Feld} leer, übersprungen ({RunId})", $"{section}.Hausnummer", _runId);
+            return;
+        }
+        await _page.Keyboard.PressAsync("ControlOrMeta+A");
+        await _page.Keyboard.TypeAsync(address.Hausnummer);
+    }
+
+    private async Task FillTextAsync(ILocator field, string value, string name)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            _logger.LogDebug("Portalfeld {Feld} leer, übersprungen ({RunId})", name, _runId);
+            return;
+        }
+        await field.FillAsync(value);
+    }
+
+    /// <summary>Combobox öffnen und Option per Rolle <c>Option</c> wählen (Liste liegt außerhalb des Dialogs).</summary>
+    private async Task SelectOptionAsync(ILocator combobox, string option, string name)
+    {
+        if (string.IsNullOrWhiteSpace(option))
+        {
+            _logger.LogDebug("Portalauswahl {Feld} ohne Optionstext, übersprungen ({RunId})", name, _runId);
+            return;
+        }
+        await combobox.ClickAsync();
+        await _page.GetByRole(AriaRole.Option, new PageGetByRoleOptions { Name = option, Exact = true }).ClickAsync();
+    }
+
+    private async Task NextPageAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await S.Antrag.Weiter.Resolve(_page).ClickAsync();
+        await WaitForIdleAsync();
+    }
+
+    /// <summary>Von der Upload-Seite auf die letzte Seite (Entwurf/Absenden); „Antrag auf Zählermontage“ bleibt unberührt.</summary>
+    private async Task GoToLastPageAsync(CancellationToken ct)
+    {
+        if (_onLastPage)
+            return;
+        await NextPageAsync(ct);
+        _onLastPage = true;
+    }
+
+    /// <summary>Wartet, bis UI5 nicht mehr lädt (Busy-Indikator, Nachladen). Zeitüberschreitung ist kein Fehler.</summary>
+    private async Task WaitForIdleAsync()
+    {
+        try
+        {
+            await _page.WaitForLoadStateAsync(LoadState.NetworkIdle,
+                new PageWaitForLoadStateOptions { Timeout = (float)S.NetworkIdleTimeout.TotalMilliseconds });
+        }
+        catch (TimeoutException)
+        {
+            _logger.LogDebug("Portal Netze Duisburg: keine Netzruhe innerhalb des Timeouts ({RunId})", _runId);
         }
     }
 }

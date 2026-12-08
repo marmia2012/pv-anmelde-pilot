@@ -1,18 +1,21 @@
 using PvAutopilot.Core.DataCard;
 using PvAutopilot.Core.Logging;
 using PvAutopilot.Core.Submission;
+using PvAutopilot.Netzbetreiber.NetzeDuisburg.Forms;
 
 namespace PvAutopilot.Netzbetreiber.NetzeDuisburg.Channels;
 
 /// <summary>
-/// Eine Datei für den Upload im Portal: ein erzeugtes Formular (<see cref="Kind"/> = <c>null</c>) oder ein Anhang
-/// der Datenkarte. <see cref="FileName"/> kann Kundennamen enthalten und wird nie geloggt.
+/// Eine Datei für den Upload im Portal: ein erzeugtes Formular (<see cref="Kind"/> = <c>null</c>, <see cref="Form"/> aus dem
+/// Dateinamen des Pakets, <c>null</c> = unbekannt) oder ein Anhang der Datenkarte. <see cref="FileName"/> kann Kundennamen
+/// enthalten und wird nie geloggt.
 /// </summary>
 public sealed record PortalUpload(
     DocumentKind? Kind,
     [property: PersonalData] string FileName,
     string ContentType,
-    byte[] Content);
+    byte[] Content,
+    NetzeDuisburgForm? Form = null);
 
 /// <summary>
 /// Schmale Schnittstelle zum PV-Anmeldeportal Netze Duisburg (eine Browser-Sitzung je Lauf). Die Reihenfolge der
@@ -21,7 +24,7 @@ public sealed record PortalUpload(
 /// </summary>
 public interface INetzeDuisburgPortalSession : IAsyncDisposable
 {
-    /// <summary>Kann das Portal einen Antrag als Entwurf speichern? (Klären beim codegen-Skript.)</summary>
+    /// <summary>Kann das Portal einen Antrag als Entwurf speichern? („Speichern &amp; beenden“.)</summary>
     bool SupportsDraft { get; }
 
     /// <summary>Absenden freigegeben? Wird nur vom Versand (<see cref="NetzeDuisburgPortalFlow.SendAsync"/>) gesetzt.</summary>
@@ -31,8 +34,17 @@ public interface INetzeDuisburgPortalSession : IAsyncDisposable
 
     Task CreateApplicationAsync(SubmissionKind kind, CancellationToken ct);
 
-    /// <summary>Füllt alle Portalseiten aus der Datenkarte.</summary>
-    Task FillPagesAsync(NabDataCard card, CancellationToken ct);
+    /// <summary>
+    /// Füllt alle Portalseiten bis zur Upload-Seite aus den zugeordneten Werten (<see cref="NetzeDuisburgPortalFields"/>,
+    /// vor dem Öffnen der Sitzung erzeugt).
+    /// </summary>
+    Task FillPagesAsync(PortalApplication application, CancellationToken ct);
+
+    /// <summary>
+    /// Kennt das Portal eine Upload-Zeile für dieses Formular bzw. diese Dokumentart? <c>false</c> = Zeile noch nicht
+    /// aufgenommen; der Probelauf überspringt die Datei, der Versand bricht vor dem Absenden ab.
+    /// </summary>
+    bool CanUpload(PortalUpload upload);
 
     Task UploadAsync(PortalUpload upload, CancellationToken ct);
 
@@ -91,7 +103,10 @@ public abstract class NetzeDuisburgPortalSession : INetzeDuisburgPortalSession
 
     public abstract Task CreateApplicationAsync(SubmissionKind kind, CancellationToken ct);
 
-    public abstract Task FillPagesAsync(NabDataCard card, CancellationToken ct);
+    public abstract Task FillPagesAsync(PortalApplication application, CancellationToken ct);
+
+    /// <summary>Standard: jede Datei hat eine Zeile. Die Playwright-Sitzung fragt die aufgenommenen Selektoren.</summary>
+    public virtual bool CanUpload(PortalUpload upload) => true;
 
     public abstract Task UploadAsync(PortalUpload upload, CancellationToken ct);
 

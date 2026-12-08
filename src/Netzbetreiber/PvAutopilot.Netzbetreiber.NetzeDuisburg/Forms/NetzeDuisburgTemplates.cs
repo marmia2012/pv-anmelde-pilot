@@ -37,6 +37,21 @@ internal static class NetzeDuisburgTemplates
         _ => throw new ArgumentOutOfRangeException(nameof(form), form, null),
     };
 
+    /// <summary>
+    /// Formular eines erzeugten Dokuments anhand seines Dateinamens (<see cref="FileName"/> bzw. <c>Zaehlerantrag_{n}.pdf</c>,
+    /// siehe <see cref="NetzeDuisburgFormGenerator"/>); <c>null</c> = kein Netze-Duisburg-Formular. Die Namen enthalten keine
+    /// personenbezogenen Daten.
+    /// </summary>
+    public static NetzeDuisburgForm? FormOf(string fileName)
+    {
+        foreach (var form in Enum.GetValues<NetzeDuisburgForm>())
+        {
+            if (string.Equals(fileName, FileName(form), StringComparison.OrdinalIgnoreCase))
+                return form;
+        }
+        return fileName.StartsWith("Zaehlerantrag_", StringComparison.OrdinalIgnoreCase) ? NetzeDuisburgForm.Zaehlerantrag : null;
+    }
+
     public static Stream Open(NetzeDuisburgForm form)
     {
         var name = Prefix + FileName(form);

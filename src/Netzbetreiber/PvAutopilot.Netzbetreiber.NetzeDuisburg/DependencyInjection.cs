@@ -12,7 +12,7 @@ public static class DependencyInjection
     {
         services.AddOptions<NetzeDuisburgOptions>()
             .Bind(configuration.GetSection(NetzeDuisburgOptions.SectionName))
-            .Validate(o => PortalCredentialsPresent(o, NetzeDuisburgSelectors.IsComplete),
+            .Validate(o => PortalCredentialsPresent(o, NetzeDuisburgSelectors.CanRehearse),
                 "Netzbetreiber:NetzeDuisburg:PortalUser und :PortalPassword sind Pflicht, wenn der Kanal Portal ist "
                 + "(Umgebungsvariablen Netzbetreiber__NetzeDuisburg__PortalUser/__PortalPassword).")
             .ValidateOnStart();
@@ -27,8 +27,8 @@ public static class DependencyInjection
     }
 
     /// <summary>
-    /// Zugangsdaten sind nur Pflicht, wenn der Portal-Kanal gewählt und die Klickstrecke aufgenommen ist
-    /// (TEMPORÄR: ohne Selektoren meldet sich der Portal-Kanal nicht an, siehe <see cref="NetzeDuisburgSelectors"/>).
+    /// Zugangsdaten sind nur Pflicht, wenn der Portal-Kanal gewählt und die Klickstrecke (mindestens bis zum Probelauf) aufgenommen ist
+    /// (<see cref="NetzeDuisburgSelectors.CanRehearse"/>): Schon der DryRun-Probelauf meldet sich im Portal an.
     /// </summary>
     internal static bool PortalCredentialsPresent(NetzeDuisburgOptions options, bool clickPathRecorded) =>
         options.Channel != NetzeDuisburgChannelKind.Portal

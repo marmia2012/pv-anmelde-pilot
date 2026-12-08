@@ -5,6 +5,7 @@ using PvAutopilot.Core.Notifications;
 using PvAutopilot.Core.Sources;
 using PvAutopilot.Core.Submission;
 using PvAutopilot.Netzbetreiber.NetzeDuisburg.Channels;
+using PvAutopilot.Netzbetreiber.NetzeDuisburg.Forms;
 
 namespace PvAutopilot.Tests.Netzbetreiber;
 
@@ -28,7 +29,7 @@ public class NetzeDuisburgPortalFlowTests
         [new GeneratedDocument(FormFile, "application/pdf", [1]), new GeneratedDocument("E2.pdf", "application/pdf", [2])],
         [new DocumentRef(DocumentKind.EvuVollmacht, "test", "ref-a", "geheim-a.pdf"),
          new DocumentRef(DocumentKind.Schaltplan, "test", "ref-b", "geheim-b.pdf")],
-        DataCard: withCard ? NetzeDuisburgFixtures.Card() : null);
+        DataCard: withCard ? NetzeDuisburgFixtures.PortalCard() : null);
 
     // ---- Fakes ----
 
@@ -47,6 +48,16 @@ public class NetzeDuisburgPortalFlowTests
 
         public override bool SupportsDraft => Draft;
 
+        /// <summary>Welche Dateien hat das Portal als Zeile? Standard: alle.</summary>
+        public Func<PortalUpload, bool> HasRow { get; set; } = _ => true;
+        public List<PortalUpload> Asked { get; } = [];
+
+        public override bool CanUpload(PortalUpload upload)
+        {
+            Asked.Add(upload);
+            return HasRow(upload);
+        }
+
         private Task Step(string name, string call)
         {
             Calls.Add(call);
@@ -55,7 +66,7 @@ public class NetzeDuisburgPortalFlowTests
 
         public override Task LoginAsync(CancellationToken ct) => Step("Login", "Login");
         public override Task CreateApplicationAsync(SubmissionKind kind, CancellationToken ct) => Step("Create", $"Create:{kind}");
-        public override Task FillPagesAsync(NabDataCard card, CancellationToken ct) => Step("Fill", "Fill");
+        public override Task FillPagesAsync(PortalApplication application, CancellationToken ct) => Step("Fill", "Fill");
         public override Task UploadAsync(PortalUpload upload, CancellationToken ct) =>
             Step("Upload", $"Upload:{upload.Kind?.ToString() ?? "Form"}:{upload.FileName}");
 
@@ -481,6 +492,182 @@ public class NetzeDuisburgPortalFlowTests
         foreach (var entry in _log.Entries)
             foreach (var word in forbidden)
                 Assert.DoesNotContain(word, entry.Message);
+    }
+
+    // ---- Feldzuordnung vor der Sitzung ----
+
+    private static ApplicationPackage PackageWith(NabDataCard card, IReadOnlyList<GeneratedDocument>? documents = null) => new(
+        Guid.NewGuid(), SubmissionKind.Netzanmeldung, "netze-duisburg",
+        documents ?? [new GeneratedDocument("E1_Antragstellung.pdf", "application/pdf", [1]), new GeneratedDocument("E2_Datenblatt_Erzeugungsanlage.pdf", "application/pdf", [2])],
+        [new DocumentRef(DocumentKind.EvuVollmacht, "test", "ref-a", "geheim-a.pdf"),
+         new DocumentRef(DocumentKind.Schaltplan, "test", "ref-b", "geheim-b.pdf")],
+        DataCard: card);
+
+    /// <summary>Datenkarte ohne Ansprechperson des Errichters (Pflichtwert fehlt).</summary>
+    private static NabDataCard CardWithoutContactPerson()
+    {
+        var card = NetzeDuisburgFixtures.PortalCard();
+        return card with { Errichter = card.Errichter with { AnsprechpartnerVorname = null, AnsprechpartnerNachname = null } };
+    }
+
+    private static readonly string[] PersonalValues =
+    [
+        NetzeDuisburgFixtures.Vorname, NetzeDuisburgFixtures.Nachname, NetzeDuisburgFixtures.Strasse, NetzeDuisburgFixtures.Email,
+        NetzeDuisburgFixtures.Telefon, NetzeDuisburgFixtures.Hauptzaehlernummer, "Petra", "Sonnenschein", "Werkstraße",
+        "0208 998877", "sonnenschein.example", "Mueller", "geheim-", FormFile,
+    ];
+
+    [Fact]
+    public async Task Rehearsal_with_missing_portal_data_is_an_automation_error_and_opens_no_session()
+    {
+        var ex = await Assert.ThrowsAsync<AutomationException>(() => Flow().RehearseAsync(PackageWith(CardWithoutContactPerson()), default));
+
+        Assert.IsNotType<SubmissionNotSentException>(ex);
+        Assert.Contains("Errichter.AnsprechpartnerVorname", ex.Message);
+        Assert.Contains("Errichter.AnsprechpartnerNachname", ex.Message);
+        Assert.Equal(0, _factory.Opened);
+        Assert.Empty(_session.Calls);
+        Assert.Equal(0, _session.SubmitCoreCalls);
+    }
+
+    [Fact]
+    public async Task Send_with_missing_portal_data_is_not_sent_and_opens_no_session()
+    {
+        var ex = await Assert.ThrowsAsync<SubmissionNotSentException>(() => Flow().SendAsync(PackageWith(CardWithoutContactPerson()), default));
+
+        Assert.Contains("Errichter.AnsprechpartnerNachname", ex.Message);
+        Assert.Equal(0, _factory.Opened);
+        Assert.Empty(_session.Calls);
+        Assert.Equal(0, _session.SubmitCoreCalls);
+    }
+
+    [Fact]
+    public async Task Missing_portal_data_leaks_no_personal_data_in_exceptions_or_logs()
+    {
+        var rehearsal = await Assert.ThrowsAsync<AutomationException>(() => Flow().RehearseAsync(PackageWith(CardWithoutContactPerson()), default));
+        var send = await Assert.ThrowsAsync<SubmissionNotSentException>(() => Flow().SendAsync(PackageWith(CardWithoutContactPerson()), default));
+
+        foreach (var value in PersonalValues)
+        {
+            Assert.DoesNotContain(value, rehearsal.Message);
+            Assert.DoesNotContain(value, send.Message);
+            foreach (var entry in _log.Entries)
+                Assert.DoesNotContain(value, entry.Message);
+        }
+    }
+
+    [Fact]
+    public async Task Field_mapping_is_logged_with_field_names_only()
+    {
+        await Flow().RehearseAsync(Package(), default);
+
+        var entry = Assert.Single(_log.Entries, e => e.Level == LogLevel.Debug && e.Message.Contains("zugeordnet"));
+        Assert.Contains("leer:", entry.Message);
+        foreach (var value in PersonalValues)
+            Assert.DoesNotContain(value, entry.Message);
+    }
+
+    // ---- Upload ohne Portalzeile ----
+
+    [Fact]
+    public async Task Rehearsal_skips_uploads_without_a_portal_row_warns_and_continues()
+    {
+        _session.HasRow = u => u.Kind != DocumentKind.Schaltplan;
+
+        var draft = await Flow().RehearseAsync(PackageWith(NetzeDuisburgFixtures.PortalCard()), default);
+
+        Assert.Equal("ENT-7", draft);
+        Assert.Contains("Upload:Form:E1_Antragstellung.pdf", _session.Calls);
+        Assert.Contains("Upload:Form:E2_Datenblatt_Erzeugungsanlage.pdf", _session.Calls);
+        Assert.Contains($"Upload:EvuVollmacht:{ResolvedFilePrefix}ref-a.pdf", _session.Calls);
+        Assert.DoesNotContain(_session.Calls, c => c.StartsWith("Upload:Schaltplan"));
+        Assert.Contains("SaveDraft", _session.Calls);
+        Assert.Equal(0, _session.SubmitCoreCalls);
+        var warning = Assert.Single(_log.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("Upload übersprungen"));
+        Assert.Contains("Schaltplan", warning.Message);
+        foreach (var value in PersonalValues)
+            Assert.DoesNotContain(value, warning.Message);
+    }
+
+    [Fact]
+    public async Task Rehearsal_skips_a_form_without_a_row_and_still_uploads_the_others()
+    {
+        _session.HasRow = u => u.Form != NetzeDuisburgForm.E2;
+
+        await Flow().RehearseAsync(PackageWith(NetzeDuisburgFixtures.PortalCard()), default);
+
+        Assert.DoesNotContain("Upload:Form:E2_Datenblatt_Erzeugungsanlage.pdf", _session.Calls);
+        Assert.Contains("Upload:Form:E1_Antragstellung.pdf", _session.Calls);
+        Assert.Contains($"Upload:Schaltplan:{ResolvedFilePrefix}ref-b.pdf", _session.Calls);
+        Assert.Contains("SaveDraft", _session.Calls);
+        Assert.Contains(_log.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("E2"));
+    }
+
+    [Fact]
+    public async Task Rehearsal_without_any_row_uploads_nothing_but_saves_the_draft()
+    {
+        _session.HasRow = _ => false;
+
+        var draft = await Flow().RehearseAsync(PackageWith(NetzeDuisburgFixtures.PortalCard()), default);
+
+        Assert.Equal("ENT-7", draft);
+        Assert.DoesNotContain(_session.Calls, c => c.StartsWith("Upload:"));
+        Assert.Contains("SaveDraft", _session.Calls);
+    }
+
+    [Fact]
+    public async Task Rehearsal_never_calls_submit_even_with_missing_rows()
+    {
+        _session.HasRow = _ => false;
+
+        await Flow().RehearseAsync(PackageWith(NetzeDuisburgFixtures.PortalCard()), default);
+
+        Assert.Equal(0, _session.SubmitCoreCalls);
+        Assert.DoesNotContain("Submit", _session.Calls);
+        Assert.False(_session.SubmitAllowed);
+    }
+
+    [Fact]
+    public async Task Send_with_an_upload_without_a_portal_row_is_not_sent_and_never_submits()
+    {
+        _session.HasRow = u => u.Kind != DocumentKind.Schaltplan;
+
+        var ex = await Assert.ThrowsAsync<SubmissionNotSentException>(() => Flow().SendAsync(PackageWith(NetzeDuisburgFixtures.PortalCard()), default));
+
+        Assert.Contains(PortalStep.Upload.ToString(), ex.Message);
+        Assert.Equal(0, _session.SubmitCoreCalls);
+        Assert.DoesNotContain("Submit", _session.Calls);
+        Assert.False(_session.SubmitAllowed);
+        Assert.True(_session.Disposed);
+        foreach (var value in PersonalValues)
+            Assert.DoesNotContain(value, ex.Message);
+    }
+
+    [Fact]
+    public async Task Send_with_a_form_without_a_portal_row_is_not_sent()
+    {
+        _session.HasRow = u => u.Form != NetzeDuisburgForm.E1;
+
+        await Assert.ThrowsAsync<SubmissionNotSentException>(() => Flow().SendAsync(PackageWith(NetzeDuisburgFixtures.PortalCard()), default));
+
+        Assert.Equal(0, _session.SubmitCoreCalls);
+    }
+
+    [Fact]
+    public async Task Forms_carry_the_form_recognised_from_the_file_name_and_foreign_names_none()
+    {
+        var documents = new[]
+        {
+            new GeneratedDocument("E1_Antragstellung.pdf", "application/pdf", [1]),
+            new GeneratedDocument("Zaehlerantrag_2.pdf", "application/pdf", [2]),
+            new GeneratedDocument("irgendwas.pdf", "application/pdf", [3]),
+        };
+
+        await Flow().RehearseAsync(PackageWith(NetzeDuisburgFixtures.PortalCard(), documents), default);
+
+        var forms = _session.Asked.Where(u => u.Kind is null).Select(u => u.Form).ToList();
+        Assert.Equal([NetzeDuisburgForm.E1, NetzeDuisburgForm.Zaehlerantrag, null], forms);
+        Assert.All(_session.Asked.Where(u => u.Kind is not null), u => Assert.Null(u.Form));
     }
 
     [Fact]

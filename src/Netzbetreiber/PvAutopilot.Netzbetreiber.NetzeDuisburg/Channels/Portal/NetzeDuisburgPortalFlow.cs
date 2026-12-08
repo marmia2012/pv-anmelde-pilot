@@ -3,6 +3,7 @@ using PvAutopilot.Core.DataCard;
 using PvAutopilot.Core.Notifications;
 using PvAutopilot.Core.Sources;
 using PvAutopilot.Core.Submission;
+using PvAutopilot.Netzbetreiber.NetzeDuisburg.Forms;
 
 namespace PvAutopilot.Netzbetreiber.NetzeDuisburg.Channels;
 
@@ -31,6 +32,17 @@ public sealed class NetzeDuisburgPortalFlow(
     {
         var card = package.DataCard
             ?? throw new InvalidOperationException("Paket ohne Datenkarte – Portal-Probelauf nicht möglich.");
+
+        // Feldzuordnung vor dem Login: Fehlen Pflichtwerte, wird das Portal nicht berührt.
+        PortalApplication application;
+        try
+        {
+            application = MapFields(package, card);
+        }
+        catch (PortalDataException ex)
+        {
+            throw new AutomationException(MissingData(ex) + " (Probelauf)");
+        }
 
         // Anhänge vor dem Login laden: Ein zu großer oder nicht abrufbarer Anhang bricht ab, bevor das Portal berührt wird.
         IReadOnlyList<PortalUpload> attachments;
@@ -62,7 +74,7 @@ public sealed class NetzeDuisburgPortalFlow(
 
         try
         {
-            await FillAsync(session, package, card, attachments, progress, ct);
+            await FillAsync(session, package, application, attachments, progress, rehearsal: true, ct);
             if (!session.SupportsDraft)
             {
                 logger.LogInformation("Portal-Probelauf {SubmissionKey}: ausgefüllt, Portal speichert keine Entwürfe",
@@ -98,6 +110,17 @@ public sealed class NetzeDuisburgPortalFlow(
         if (package.DataCard is not { } card)
             throw new SubmissionNotSentException("Paket ohne Datenkarte – Portalversand nicht möglich.");
 
+        // Feldzuordnung vor dem Login: Fehlen Pflichtwerte, ist sicher nichts angekommen.
+        PortalApplication application;
+        try
+        {
+            application = MapFields(package, card);
+        }
+        catch (PortalDataException ex)
+        {
+            throw new SubmissionNotSentException(MissingData(ex));
+        }
+
         // Anhänge vor dem Login laden (Größe, Abrufbarkeit). Bis zum Absenden-Klick ist nichts angekommen.
         IReadOnlyList<PortalUpload> attachments;
         try
@@ -130,7 +153,7 @@ public sealed class NetzeDuisburgPortalFlow(
             // Vor dem Absenden-Klick ist sicher nichts beim Netzbetreiber angekommen – auch bei Abbruch.
             try
             {
-                await FillAsync(session, package, card, attachments, progress, ct);
+                await FillAsync(session, package, application, attachments, progress, rehearsal: false, ct);
             }
             catch (Exception ex)
             {
@@ -171,10 +194,14 @@ public sealed class NetzeDuisburgPortalFlow(
         }
     }
 
-    /// <summary>Gemeinsame Strecke von Probelauf und Versand – ohne Entwurf und ohne Absenden.</summary>
+    /// <summary>
+    /// Gemeinsame Strecke von Probelauf und Versand – ohne Entwurf und ohne Absenden. Eine Datei ohne bekannte Portalzeile
+    /// überspringt der Probelauf (Warnung); im Versand ist das ein Fehler vor dem Absenden (dort verlangt
+    /// <see cref="NetzeDuisburgSelectors.CanSubmit"/> ohnehin alle Zeilen).
+    /// </summary>
     private async Task FillAsync(
-        INetzeDuisburgPortalSession session, ApplicationPackage package, NabDataCard card, IReadOnlyList<PortalUpload> attachments,
-        Progress progress, CancellationToken ct)
+        INetzeDuisburgPortalSession session, ApplicationPackage package, PortalApplication application,
+        IReadOnlyList<PortalUpload> attachments, Progress progress, bool rehearsal, CancellationToken ct)
     {
         progress.Step = PortalStep.Login;
         await session.LoginAsync(ct);
@@ -183,18 +210,48 @@ public sealed class NetzeDuisburgPortalFlow(
         await session.CreateApplicationAsync(package.Kind, ct);
 
         progress.Step = PortalStep.FillPages;
-        await session.FillPagesAsync(card, ct);
+        await session.FillPagesAsync(application, ct);
         await TryScreenshotAsync(session, package, "ausgefuellt");
 
         progress.Step = PortalStep.Upload;
-        foreach (var form in package.Documents)
-            await session.UploadAsync(new PortalUpload(null, form.FileName, form.ContentType, form.Content), ct);
-        foreach (var attachment in attachments)
-            await session.UploadAsync(attachment, ct);
+        var forms = package.Documents
+            .Select(d => new PortalUpload(null, d.FileName, d.ContentType, d.Content, NetzeDuisburgTemplates.FormOf(d.FileName)))
+            .ToList();
+        int uploadedForms = 0, uploadedAttachments = 0;
+        foreach (var upload in forms.Concat(attachments))
+        {
+            if (!session.CanUpload(upload))
+            {
+                if (!rehearsal)
+                    throw new InvalidOperationException(
+                        $"Portal Netze Duisburg: keine Portalzeile für {upload.Form?.ToString() ?? "-"}/{upload.Kind?.ToString() ?? "-"}.");
+                logger.LogWarning("Upload übersprungen: keine Portalzeile für {Formular}/{Dokumentart} ({SubmissionKey})",
+                    upload.Form?.ToString() ?? "-", upload.Kind?.ToString() ?? "-", package.IdempotencyKey);
+                continue;
+            }
+            await session.UploadAsync(upload, ct);
+            if (upload.Kind is null)
+                uploadedForms++;
+            else
+                uploadedAttachments++;
+        }
         await TryScreenshotAsync(session, package, "hochgeladen");
         logger.LogInformation("Portal Netze Duisburg {SubmissionKey}: {Formulare} Formulare, {Anhaenge} Anhänge hochgeladen",
-            package.IdempotencyKey, package.Documents.Count, attachments.Count);
+            package.IdempotencyKey, uploadedForms, uploadedAttachments);
     }
+
+    /// <summary>Feldzuordnung ohne Browser; im Debug-Log nur die Namen der leeren Felder.</summary>
+    private PortalApplication MapFields(ApplicationPackage package, NabDataCard card)
+    {
+        var application = NetzeDuisburgPortalFields.Map(card);
+        logger.LogDebug("Portalfelder für {SubmissionKey} zugeordnet, leer: {LeereFelder}",
+            package.IdempotencyKey, string.Join(", ", application.EmptyFields()));
+        return application;
+    }
+
+    /// <summary>Meldung „Pflichtwerte fehlen“ mit Feldnamen, ohne Werte.</summary>
+    private static string MissingData(PortalDataException ex) =>
+        $"Portal Netze Duisburg: Datenkarte für das Portal unvollständig – fehlt: {string.Join(", ", ex.MissingFields)}. Portal nicht berührt.";
 
     /// <summary>
     /// Lädt alle Anhänge, bevor eine Portal-Sitzung geöffnet wird.

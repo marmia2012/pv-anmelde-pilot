@@ -155,7 +155,10 @@
     "Strasse": "",
     "PlzOrt": "",
     "Telefon": "",
-    "Email": ""
+    "Email": "",
+    "AnsprechpartnerAnrede": "",
+    "AnsprechpartnerVorname": "",
+    "AnsprechpartnerNachname": ""
   },
 
   "Reonic": {

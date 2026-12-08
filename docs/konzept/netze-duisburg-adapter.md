@@ -2,7 +2,7 @@
 
 Stand: 06.12.2026 · intern. Code: `src/Netzbetreiber/PvAutopilot.Netzbetreiber.NetzeDuisburg/`. Plan: [docs/plans/2026-11-06-netze-duisburg-formulare.md](../plans/2026-11-06-netze-duisburg-formulare.md).
 
-Der Adapter füllt die Formulare von Netze Duisburg aus der NAB-Datenkarte und stellt das Antragspaket zusammen. Der Versand ist davon getrennt. Kanal laut Beschluss 09.11.2026: **Portal** (Default von `Netzbetreiber:NetzeDuisburg:Channel`) in `Channels/Portal/` (Gerüst ohne aufgenommene Klickstrecke), siehe [Versand über das Portal](#versand-über-das-portal). Der Mail-Kanal (`Channels/Channels.cs`, Platzhalter) bleibt als Code.
+Der Adapter füllt die Formulare von Netze Duisburg aus der NAB-Datenkarte und stellt das Antragspaket zusammen. Der Versand ist davon getrennt. Kanal laut Beschluss 09.11.2026: **Portal** (Default von `Netzbetreiber:NetzeDuisburg:Channel`) in `Channels/Portal/` (Probelauf möglich, Absenden gesperrt bis zur Nachaufnahme), siehe [Versand über das Portal](#versand-über-das-portal). Der Mail-Kanal (`Channels/Channels.cs`, Platzhalter) bleibt als Code.
 
 ## Bausteine
 
@@ -194,14 +194,18 @@ Code: `Channels/Portal/`. Umfang: nur die **Netzanmeldung**; die Fertigmeldung (
 | `NetzeDuisburgPortalChannel.cs` | `ISubmissionChannel`: `RehearseAsync` (DryRun-Probelauf) und `SendAsync` (Review/Live) → `NetzeDuisburgPortalFlow` |
 | `NetzeDuisburgPortalFlow.cs` | Ablauf ohne Browser-Details, mit einer Fake-Sitzung testbar |
 | `NetzeDuisburgPortalSession.cs` | Schnittstelle `INetzeDuisburgPortalSession` (Login, Antrag anlegen, Seiten füllen, Upload, Entwurf, Absenden, Screenshot), Basis `NetzeDuisburgPortalSession` mit der Absenden-Sperre, `INetzeDuisburgPortalSessionFactory` |
-| `PlaywrightNetzeDuisburgPortalSession.cs` | Playwright-Implementierung (headless Chromium je Lauf, `de-DE`) |
-| `NetzeDuisburgSelectors.cs` | **alle** Selektoren zentral, `IsComplete` |
+| `PlaywrightNetzeDuisburgPortalSession.cs` | Playwright-Implementierung (headless Chromium je Lauf, `de-DE`), Klickstrecke nach der codegen-Aufzeichnung |
+| `NetzeDuisburgSelectors.cs` | **alle** Selektoren zentral (`PortalLocator`: Rolle + Name, Text oder CSS; leer = nicht aufgenommen), Optionstexte, Timeouts, `CanRehearse`/`CanSubmit` |
+| `NetzeDuisburgPortalFields.cs` | Feldzuordnung Datenkarte → `PortalApplication` ohne Browser, `PortalDataException` bei fehlenden Pflichtwerten |
+
+Referenz der Klickstrecke: [AufzeichnungAnmeldungDuisburg.cs](../context/netze-duisburg-formulare/AufzeichnungAnmeldungDuisburg.cs) (codegen 08.12.2026, bereinigt, wird nicht kompiliert).
 
 **Ablauf**
 
-- Vor dem Login (Probelauf und Versand): alle Anhänge der Datenkarte über `IDocumentContentResolver` laden. Ein zu großer Anhang (`DocumentTooLargeException`) bricht mit der Meldung „Anhang zu groß“ (Dokumentart, Quelle, Limit; nie Dateiname) ab, bevor das Portal berührt wird: im Probelauf `AutomationException`, im Versand `SubmissionNotSentException`. Ein nicht abrufbarer Anhang (`DocumentUnavailableException`, z. B. abgelaufene signierte URL) bleibt technisch (Retry). Hinweis: Für Kanäle gibt es keinen Weg, ein fachliches Problem als HubSpot-Task zu melden (fachliche Prüfungen laufen nur über `INetzbetreiberAdapter.Validate`); „Anhang zu groß“ ist deshalb ein technischer Fehler mit eindeutiger Meldung im technischen Log.
+- Vor dem Login (Probelauf und Versand), zuerst: Feldzuordnung `NetzeDuisburgPortalFields.Map(card)`. Fehlen Pflichtwerte (Anlagenadresse bzw. Betreiberadresse: PLZ/Straße/Hausnummer; Errichter: PLZ aus `PlzOrt`, Straße/Hausnummer aus `Strasse`, Ansprechperson Vor-/Nachname), bricht der Lauf mit `PortalDataException` ab – die Meldung nennt nur Feldnamen. Im Probelauf `AutomationException` (Retry, dann blockiert, Mail an Martin), im Versand `SubmissionNotSentException`. Das Portal wird nicht berührt. Debug-Log: Namen der leeren Felder.
+- Danach, ebenfalls vor dem Login: alle Anhänge der Datenkarte über `IDocumentContentResolver` laden. Ein zu großer Anhang (`DocumentTooLargeException`) bricht mit der Meldung „Anhang zu groß“ (Dokumentart, Quelle, Limit; nie Dateiname) ab, bevor das Portal berührt wird: im Probelauf `AutomationException`, im Versand `SubmissionNotSentException`. Ein nicht abrufbarer Anhang (`DocumentUnavailableException`, z. B. abgelaufene signierte URL) bleibt technisch (Retry). Hinweis: Für Kanäle gibt es keinen Weg, ein fachliches Problem als HubSpot-Task zu melden (fachliche Prüfungen laufen nur über `INetzbetreiberAdapter.Validate`); „Anhang zu groß“ ist deshalb ein technischer Fehler mit eindeutiger Meldung im technischen Log.
 - Fehlermeldungen der Klickstrecke tragen nie die innere Browser-/Sitzungs-Exception (deren Meldung kann Seiteninhalte mit personenbezogenen Daten enthalten), sondern Schritt und Exception-Typname.
-- Probelauf (DryRun): Login → Antrag anlegen → Seiten aus der Datenkarte füllen → Upload (erzeugte Formulare aus dem Paket, vorab geladene Anhänge) → Entwurf speichern, falls das Portal das kann. Rückgabe: Entwurfsnummer (nur im Log). Jeder Fehler → `AutomationException` (technisch: Retry, dann blockiert), Ledger bleibt `DryRun`. Doppelte Entwürfe bei wiederholten DryRuns sind akzeptiert (Beschluss 06.12.).
+- Probelauf (DryRun): Login → Kachel „Anmeldung PV-Anlagen bis 25 kW“ → Weiter → Seite Anlage → Weiter → Dialoge Anschlussnehmer, Anlagenbetreiber, Anlagenerrichter → Weiter → Upload (erzeugte Formulare aus dem Paket, vorab geladene Anhänge) → Weiter → „Speichern & beenden“ (Entwurf). „Antrag auf Zählermontage“ wird nie angeklickt (Zählermontage läuft mit dem E.8). Rückgabe: Entwurfsnummer, solange nicht aufgenommen `null`. Eine Datei ohne bekannte Upload-Zeile wird im Probelauf übersprungen (Warnung „Upload übersprungen: keine Portalzeile für {Formular}/{Dokumentart}“, ohne Dateiname); im Versand ist das ein Fehler vor dem Absenden. Das Formular einer erzeugten Datei ergibt sich aus ihrem festen Dateinamen (`NetzeDuisburgTemplates.FormOf`). Jeder Fehler → `AutomationException` (technisch: Retry, dann blockiert), Ledger bleibt `DryRun`. Doppelte Entwürfe bei wiederholten DryRuns sind akzeptiert (Beschluss 06.12.).
 - Versand (Review nach Freigabe, Live): dieselbe Strecke ohne Entwurf, dann Absenden; Vorgangsnummer → `ExternalReference`. Fehler **vor** dem Absenden-Klick (inkl. Sitzung öffnen, Abbruch, Absenden-Schaltfläche nicht gefunden) → `SubmissionNotSentException` (gefahrlos wiederholbar). Fehler **beim oder nach** dem Klick (z. B. keine Vorgangsnummer) → `AutomationException`; der Ledger bleibt auf `Sending` und meldet den Versand als „unklar“ (manuelle Prüfung). Das Schließen des Browsers nach dem Absenden kann den Versand nicht mehr „unklar“ machen (Fehler dort nur Warnung).
 - Die Datenkarte reist im `ApplicationPackage` mit (`DataCard`, als personenbezogen markiert; Paket nie loggen).
 
@@ -210,15 +214,47 @@ Code: `Channels/Portal/`. Umfang: nur die **Netzanmeldung**; die Fertigmeldung (
 1. Nur `NetzeDuisburgPortalFlow.SendAsync` ruft den Absenden-Schritt auf; der Probelauf kennt ihn nicht.
 2. `NetzeDuisburgPortalSession.SubmitAsync` wirft `InvalidOperationException`, solange `SubmitAllowed` nicht gesetzt ist. `AllowSubmit()` ruft nur `SendAsync` auf, direkt vor dem Klick.
 
-**TEMPORÄR: Klickstrecke noch nicht aufgenommen.** Bis Martins `playwright codegen`-Skript übernommen ist, sind alle Selektoren leer (`// aus codegen-Skript`) und `NetzeDuisburgSelectors.IsComplete == false`. Solange gilt:
-- `RehearseAsync` loggt die Warnung „Portal-Probelauf übersprungen: Klickstrecke noch nicht aufgenommen“ und gibt `null` zurück – DryRun-Demos auf Staging laufen weiter.
-- `SendAsync` wirft `SubmissionNotSentException` (nichts versendet, Ledger `Failed`).
-- `PortalUser`/`PortalPassword` sind nicht Pflicht. Sobald die Selektoren vollständig sind und `Channel=Portal` gilt, bricht der Start ohne Zugangsdaten ab.
-- `FillPagesAsync` der Playwright-Sitzung wirft `NotImplementedException`, bis die Feldzuordnung umgesetzt ist.
+**Stand 08.12.2026: Probelauf möglich, Absenden gesperrt.** Die Klickstrecke ist aus der codegen-Aufzeichnung übernommen; was die Aufzeichnung nicht zeigt, ist ein Platzhalter (`// Nachaufnahme`). Die Freigaben stehen in `NetzeDuisburgSelectors`:
+- `CanRehearse` (heute `true`): alle Selektoren bis einschließlich „Speichern & beenden“ gesetzt. Ist er `false`, loggt `RehearseAsync` die Warnung „Portal-Probelauf übersprungen: Klickstrecke noch nicht aufgenommen“ und gibt `null` zurück.
+- `CanSubmit` (TEMPORÄR `false`): zusätzlich Absenden-Button, Vorgangsnummer, alle Upload-Zeilen und alle Optionstexte. Solange `false`, wirft `SendAsync` `SubmissionNotSentException` (nichts versendet, Ledger `Failed`), ohne das Portal zu öffnen.
+- `PortalUser`/`PortalPassword` sind Pflicht, sobald `CanRehearse` gilt und `Channel=Portal` ist – schon der DryRun-Probelauf meldet sich an. Ohne Zugangsdaten bricht der Start ab.
+- Leere Optionstexte (Einspeisung, Messkonzept) überspringen die Auswahl (Debug-Log mit Feldname); der Probelauf läuft weiter.
+
+**Robustheit:** Generierte UI5-IDs werden über ihre Endung gesucht (`[id$='--userName-inner']`, `[id$='--PasswordInput-inner']`, `[id$='--streetInput-inner']`). Die Hausnummer hat nur eine generierte ID: Sie wird nach Tab aus der Straße in das fokussierte Feld getippt. Nach „PLZ / Ort“ drückt die Sitzung Tab (das Portal lädt den Ort nach) und wartet auf das Straßenfeld. Felder der Personen-Dialoge werden nur im geöffneten Dialog gesucht (dieselben Labels stehen mehrfach im DOM). Nach „Weiter“, Upload und „Übernehmen“ wartet die Sitzung auf Netzruhe (UI5-Busy). Timeouts zentral in `NetzeDuisburgSelectors` (Aktion 30 s, Netzruhe 15 s, Absenden-Button 15 s).
 
 **Screenshots** nach dem Ausfüllen, nach dem Upload, nach Entwurf/Absenden und bei Fehlern, nur wenn `Netzbetreiber:NetzeDuisburg:ScreenshotDirectory` gesetzt ist (Volume). Sie enthalten Kundendaten: nie ins Log, nie in Fehlermeldungen; dort steht nur die Screenshot-ID (Zeit, Einreichungsschlüssel, Schritt). Sie gehen derzeit auch nicht als Anhang in die Alarm-Mail.
 
-**Feldzuordnung Portal ← Datenkarte:** folgt aus dem codegen-Skript (je Portalseite Feld → Datenkarten-Feld), wird hier ergänzt.
+**Feldzuordnung Portal ← Datenkarte** (`NetzeDuisburgPortalFields`, Beschlüsse 06.12. und 08.12.2026):
+
+| Portal (Seite/Dialog → Feld) | Datenkarte | Hinweis |
+|---|---|---|
+| Anlage → „Adresse manuell eingeben“ | – | immer gewählt |
+| Anlage → Zählernummer | `Hauptzaehlernummer` | |
+| Anlage → PLZ / Ort, Straße, Hausnummer | `Anlagenadresse` | Pflicht |
+| Anlage → Einspeisung | `Einspeiseart` → Optionstext | Optionstexte: Nachaufnahme |
+| Anlage → Erzeugungsleistung in kW | `WechselrichterLeistungKw` | Wechselrichter-Leistung, nicht kWp; `de-DE`, ohne überflüssige Nachkommastellen (11 → „11“, 9,6 → „9,6“). Die 25-kW-Prüfung bleibt auf kWp |
+| Anlage → Messkonzept | `Messkonzept` → Katalognummer (`NetzeDuisburgMesskonzepte`, wie E.2) → Optionstext | unbekannt oder „Sonstiges“ → keine Auswahl; Optionstexte: Nachaufnahme |
+| Anschlussnehmer (Eigentümer) → Anrede, Vorname, Nachname, Telefonnummer, E-Mail | `Anlagenbetreiber` | Anrede „Herr“/„Frau“, sonst keine Auswahl |
+| Anschlussnehmer → PLZ / Ort, Straße, Hausnummer | `Betreiberadresse`, sonst `Anlagenadresse` | wie E.1; Pflicht |
+| Anlagenbetreiber → alle Felder | wie Anschlussnehmer | |
+| Anlagenerrichter → Firma | `Errichter.Firma` | |
+| Anlagenerrichter → Rechtsform | Ende von `Errichter.Firma` | längste passende Endung aus `GmbH & Co. KG`, `GmbH`, `UG (haftungsbeschränkt)`, `UG`, `AG`, `KG`, `OHG`, `GbR`, `e.K.`; keine → keine Auswahl |
+| Anlagenerrichter → Anrede, Vorname, Nachname | `Errichter:AnsprechpartnerAnrede/-Vorname/-Nachname` | Vor- und Nachname Pflicht |
+| Anlagenerrichter → Telefonnummer, E-Mail | `Errichter:Telefon`, `Errichter:Email` | |
+| Anlagenerrichter → PLZ / Ort | führende 5 Ziffern aus `Errichter:PlzOrt` | Pflicht; Format „PLZ Ort“ |
+| Anlagenerrichter → Straße, Hausnummer | `Errichter:Strasse` | Hausnummer = letztes Token mit Ziffer am Ende, mit Zusatz (`12a`, `12 a`, `12-14`); „Straße des 17. Juni 5“ → „Straße des 17. Juni“ / „5“. Pflicht |
+| Upload → Zeile 1 / Zeile 2 | E.1 / E.2 aus dem Paket | weitere Zeilen (E.3, Anhänge): Nachaufnahme |
+| Antrag auf Zählermontage | – | nie gewählt |
+
+**Checkliste Nachaufnahme** (codegen mit **Testdaten**, danach Login und Passwort in der Aufzeichnung bereinigen):
+- [ ] Optionstexte „Einspeisung“ (Teileinspeisung/Überschuss, Volleinspeisung)
+- [ ] Optionstexte „Messkonzept“ für MK 1, MK 2, MK 3, MK 8
+- [ ] Optionstexte „Anrede (Titel)“ (Herr ist aufgenommen, Frau prüfen)
+- [ ] Beschriftung aller Upload-Zeilen (Zeile 0 und Zeile 4 sind unklar, E.3, Lageplan, Schaltplan, Datenblätter, Einheiten-/NA-Schutz-Zertifikat, Prüfbericht, EVU-Vollmacht)
+- [ ] Feld „Hausnummer“ (Label, falls vorhanden)
+- [ ] Speicher-Angaben (in der Aufzeichnung nicht zu sehen – fragt das Portal sie ab oder nur über E.3?)
+- [ ] Entwurfsnummer nach „Speichern & beenden“
+- [ ] Absenden-Button und Anzeige der Vorgangsnummer
 
 **Zugangsdaten:** `Netzbetreiber__NetzeDuisburg__PortalUser` / `__PortalPassword` (nur ENV), siehe [konfiguration.md](../konfiguration.md#netzbetreiber-netzbetreibercode).
 
@@ -239,4 +275,4 @@ Code: `Channels/Portal/`. Umfang: nur die **Netzanmeldung**; die Fertigmeldung (
   - Wallbox > 4,2 kW Ladeleistung → Mantelbogen (separater Zähler, MK 2, Fachplaner Michael, Unterschrift) – noch nicht umgesetzt.
   - E.2 „Inselbetrieb vorgesehen = ja“ (Dataflow) auch bei Anlagen ohne Speicher bzw. Notstrom?
   - E.8 „Drosselung auf 70 % im Umrichter“ vs. E.3 dauerhafte Begrenzung auf 60 %.
-- Portal (Beschluss 09.11.: immer Portal): Klickstrecke und Feldzuordnung aus dem codegen-Skript; Inbetriebnahme/Fertigmeldung über das Portal; Aufräumen alter Screenshots; Lageplan-Adapter.
+- Portal (Beschluss 09.11.: immer Portal): Nachaufnahme laut Checkliste (danach `CanSubmit`); manueller DryRun mit Martin gegen das echte Portal (Endungs-Selektoren, Anrede Pflicht?); Inbetriebnahme/Fertigmeldung über das Portal; Aufräumen alter Screenshots; Lageplan-Adapter.

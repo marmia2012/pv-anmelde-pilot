@@ -26,20 +26,6 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
 
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
-    /// <summary>
-    /// Netzbetreiberneutrale Messkonzepte der Datenkarte (Schreibweise wie im Reonic-Adapter,
-    /// <c>NetzanmeldungChecklist.Messkonzepte</c>) → Nummer im Netze-Duisburg-Katalog „Messkonzepte 2026“.
-    /// </summary>
-    private static readonly Dictionary<string, string> Messkonzepte = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Volleinspeisung – Erzeugungszähler"] = "MK 1",
-        ["Überschusseinspeisung – Zweirichtungszähler"] = "MK 2",
-        ["Kaskade – Zweirichtungs- + Erzeugungszähler"] = "MK 3",
-        ["Überschuss + separater Zähler steuerbare Verbrauchseinrichtung (§ 14a)"] = "MK 8",
-    };
-
-    private const string MesskonzeptSonstiges = "Sonstiges (siehe Bemerkung)";
-
     /// <summary>E.1 Antragstellung. <paramref name="attachments"/> steuert die Beilagen-Checkboxen, <paramref name="antragsdatum"/> ist ein stabiler Stichtag des Vorgangs.</summary>
     public GeneratedDocument CreateE1(NabDataCard card, IReadOnlyCollection<DocumentKind> attachments, DateOnly antragsdatum) =>
         Fill(NetzeDuisburgForm.E1, form =>
@@ -372,20 +358,19 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
         } : null;
     }
 
-    private const string Mk8 = "MK 8";
+    private const string Mk8 = NetzeDuisburgMesskonzepte.Mk8;
 
     /// <summary>Netze-Duisburg-Nummer des Messkonzepts (z. B. „MK 2“), <c>null</c> bei „Sonstiges“ oder unbekannt.</summary>
-    private static string? MesskonzeptNummer(NabDataCard card) =>
-        card.Messkonzept is { } m && Messkonzepte.TryGetValue(m.Trim(), out var nummer) ? nummer : null;
+    private static string? MesskonzeptNummer(NabDataCard card) => NetzeDuisburgMesskonzepte.Nummer(card.Messkonzept);
 
     private static string? MesskonzeptText(NabDataCard card)
     {
         if (string.IsNullOrWhiteSpace(card.Messkonzept))
             return null;
         var messkonzept = card.Messkonzept.Trim();
-        if (Messkonzepte.TryGetValue(messkonzept, out var nummer))
+        if (NetzeDuisburgMesskonzepte.Nummer(messkonzept) is { } nummer)
             return $"Messkonzept {nummer} gem. Netze-Duisburg-Messkonzepte 2026";
-        if (string.Equals(messkonzept, MesskonzeptSonstiges, StringComparison.OrdinalIgnoreCase))
+        if (NetzeDuisburgMesskonzepte.IsSonstiges(messkonzept))
             return Join(": ", "Messkonzept", card.MesskonzeptBemerkung ?? messkonzept);
         return $"Messkonzept: {messkonzept}";
     }
