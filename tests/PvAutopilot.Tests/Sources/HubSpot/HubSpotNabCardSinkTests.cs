@@ -80,6 +80,18 @@ public class HubSpotNabCardSinkTests
     }
 
     [Fact]
+    public async Task Complete_card_clears_the_gap_property_even_if_the_card_carries_gap_text()
+    {
+        var card = new NabCard("Kartentext", true, "- alter Lückentext", At);
+
+        await Sink().PublishNabCardAsync(Deal, Sig, card, default);
+
+        var props = Props(Assert.Single(Patches));
+        Assert.Equal("karte_bereit", props["nab_status"]);
+        Assert.Equal(string.Empty, props["nab_fehlende_daten"]);
+    }
+
+    [Fact]
     public async Task Status_values_come_from_the_configuration()
     {
         _rig.Options.NabStatusValues = new() { Complete = "  Karte bereit ", Incomplete = "Daten fehlen" };
