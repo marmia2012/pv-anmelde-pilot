@@ -30,7 +30,7 @@ Offen:
 `config/instances/reinsolar/instance.json`, Abschnitt `Errichter`:
 
 - [x] `Firma` (mit Rechtsform am Ende, daraus liest das Portal die Rechtsform), `Ort` (09.12.)
-- [ ] `Eintragungsnummer`, `EingetragenBeiNetzbetreiber`
+- [x] ~~`Eintragungsnummer`, `EingetragenBeiNetzbetreiber`~~: für Netze Duisburg nicht nötig (Martin, 09.12.); bei weiteren Netzbetreibern erneut prüfen
 - [x] `Strasse` im Format **„Straße Hausnummer“**, `PlzOrt` im Format **„PLZ Ort“**. Beides ist im Portal Pflicht.
 - [x] `Telefon`, `Email` (09.12.)
 
