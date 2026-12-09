@@ -23,7 +23,7 @@ public class OrderTransferJobTests
 
     private OrderTransferJob Job()
     {
-        var service = new OrderTransferService(_source, new FakePlanningSource(), _sink, _alert, new InMemoryCrmWriteLedger(), TimeProvider.System, NullLogger<OrderTransferService>.Instance);
+        var service = new OrderTransferService(_source, new FakePlanningSource(), _sink, _alert, new InMemoryCrmWriteLedger(), TimeProvider.System, new FakePlanningBoard(), OrderFlowFakes.Switches(), NullLogger<OrderTransferService>.Instance);
         return new OrderTransferJob(service, _lock, _jobs, _alert, NullLogger<OrderTransferJob>.Instance);
     }
 

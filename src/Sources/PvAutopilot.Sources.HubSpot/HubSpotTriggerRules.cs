@@ -89,9 +89,38 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
             && string.Equals(options.NabStatusValues.Complete.Trim(), options.NabStatusValues.Incomplete?.Trim(), StringComparison.OrdinalIgnoreCase))
             errors.Add("HubSpot:NabStatusValues: Complete und Incomplete dürfen nicht gleich sein, sonst ist der Status der NAB-Karte nicht unterscheidbar.");
 
+        errors.AddRange(OrderReceivedErrors(options));
         errors.AddRange(StatusPropertyErrors(options));
         errors.AddRange(EchoErrors(options));
         return errors;
+    }
+
+    /// <summary>
+    /// „Auftrag erhalten“: Ziel-Stage nur mit erlaubten Ausgangs-Stages (sonst wäre „nie zurückschieben“ nicht prüfbar) und
+    /// umgekehrt. Echo-Regel: die Ziel-Stage darf keine aktive Trigger-Regel auf <c>dealstage</c> auslösen.
+    /// </summary>
+    private static IEnumerable<string> OrderReceivedErrors(HubSpotOptions options)
+    {
+        var target = options.OrderReceivedDealStage?.Trim();
+        var hasFrom = options.OrderReceivedFromStages.Any(s => !string.IsNullOrWhiteSpace(s));
+        if (string.IsNullOrEmpty(target))
+        {
+            if (hasFrom)
+                yield return "HubSpot:OrderReceivedFromStages ist gesetzt, aber HubSpot:OrderReceivedDealStage ist leer; beide oder keines setzen.";
+            yield break;
+        }
+        if (!hasFrom)
+            yield return "HubSpot:OrderReceivedDealStage ist gesetzt; dann braucht HubSpot:OrderReceivedFromStages mindestens eine Stage-ID, "
+                + "aus der der Deal verschoben werden darf (sonst ließe sich ein Zurückschieben nicht ausschließen).";
+
+        // Trigger-Regeln gelten für das Arbeitsobjekt; nur wenn das der Deal ist, meldet der Webhook die eigene Stage-Änderung zurück.
+        foreach (var (rule, index) in options.TriggerRules.Select((r, i) => (r, i)))
+        {
+            if (options.ObjectIsDeal && rule.IsActive && SameProperty(rule.PropertyName, HubSpotOrderSink.DealStageProperty)
+                && (rule.Values.Count == 0 || HubSpotTriggerEvaluator.ValueMatches(rule.Values, target)))
+                yield return $"HubSpot:OrderReceivedDealStage {target} löst HubSpot:TriggerRules:{index} ({rule.Kind}) auf {HubSpotOrderSink.DealStageProperty} aus "
+                    + "(Echo-Regel): der Autopilot würde sich selbst auslösen. Andere Stage oder andere Regel wählen.";
+        }
     }
 
     /// <summary>Property-Namen sind in HubSpot klein geschrieben; verglichen wird getrimmt und ohne Groß-/Kleinschreibung.</summary>

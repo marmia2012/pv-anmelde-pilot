@@ -6,11 +6,29 @@ namespace PvAutopilot.Sources.Reonic.Api;
 // Einkaufspreise (unitPurchasePrice, totalPurchasePrice, purchase*) werden bewusst nicht gelesen.
 
 /// <summary><c>GET /residentialProjects/{projectId}</c> (<c>getResidentialProjectById</c>).</summary>
+/// <remarks>
+/// <see cref="Stage"/>: <c>request</c>, <c>offer</c>, <c>installation</c>, <c>finished</c> (oder <c>null</c>).
+/// <see cref="CustomerPortalUrl"/> ist ein öffentlicher Link zum Kundenportal (Muster
+/// <c>https://portal.reonic.de/public/&lt;tenantId&gt;/customer-portal/&lt;projectId&gt;</c>) und wird nie geloggt.
+/// </remarks>
 public sealed record ReonicProject(
     string Id,
     string? MeterNumber,
     string? PrimaryOfferVariantId,
-    ReonicProjectIntegrations? Integrations = null);
+    ReonicProjectIntegrations? Integrations = null,
+    string? Stage = null,
+    IReadOnlyList<ReonicKanbanPlacement>? KanbanPlacements = null,
+    [property: PersonalData] string? CustomerPortalUrl = null)
+{
+    public const string StageInstallation = "installation";
+    public const string StageFinished = "finished";
+}
+
+/// <summary>Platzierung eines Projekts auf einem Kanban-Board (<c>kanbanPlacements[]</c>, lesen und schreiben).</summary>
+public sealed record ReonicKanbanPlacement(string BoardId, string ColumnId);
+
+/// <summary><c>GET /links?type=…&amp;id=…</c>: interne URL in die Reonic-Oberfläche. Wird nie geloggt.</summary>
+public sealed record ReonicLink([property: PersonalData] string? Url);
 
 /// <summary>Verknüpfungen des Projekts mit anderen Systemen; <c>hubspotDealId</c> ist der HubSpot-Deal.</summary>
 public sealed record ReonicProjectIntegrations(string? HubspotDealId);

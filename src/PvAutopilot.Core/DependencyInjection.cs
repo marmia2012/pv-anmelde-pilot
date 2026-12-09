@@ -36,7 +36,10 @@ public static class DependencyInjection
         services.AddScoped<ProcessWatchdog>();
 
         // Auftragsübernahme Planungssoftware → CRM, eigener Ablauf außerhalb der State-Machine.
+        services.AddOptions<OrderTransferOptions>().Bind(configuration.GetSection(OrderTransferOptions.SectionName));
         services.AddScoped<OrderTransferService>();
+        // Angebotslinks an den Deal („Detailplanung fertig“).
+        services.AddScoped<OfferLinksService>();
 
         // Je Zustand genau ein Schritt; ProcessEngine prüft das beim Erzeugen.
         services.AddScoped<IProcessStep, AggregateDataCardStep>();

@@ -119,7 +119,7 @@ public class ComponentProblemDetailsTests
     {
         var routes = ProblemRoutes();
         var http = new HttpClient(routes) { BaseAddress = new Uri("https://api.reonic.test/rest/v3/") };
-        var source = new ReonicSignedOrderSource(new ReonicApiClient(http), new ReonicFileDownloader(new HttpClient(routes)),
+        var source = new ReonicSignedOrderSource(new ReonicApiClient(http), new ReonicFileDownloader(new HttpClient(routes)), PvAutopilot.Tests.Core.OrderFlowFakes.Switches(),
             NullLogger<ReonicSignedOrderSource>.Instance);
 
         var order = await source.GetSignedOrderAsync(ProjectId, "sig-1", default);

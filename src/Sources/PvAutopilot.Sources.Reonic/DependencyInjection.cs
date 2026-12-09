@@ -18,6 +18,11 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(ReonicOptions.SectionName))
             .Validate(o => !string.IsNullOrWhiteSpace(o.ApiKey), "Reonic:ApiKey fehlt (Umgebungsvariable Reonic__ApiKey).")
             .Validate(o => o.BaseUrl.AbsoluteUri.EndsWith('/'), "Reonic:BaseUrl muss mit / enden, sonst fällt /v3 aus relativen Pfaden.")
+            .Validate(o => o.AuftragErhalten.IsConsistent,
+                "Reonic:AuftragErhalten braucht BoardId und ColumnId (beide aus GET /kanbanBoards) oder keinen von beiden.")
+            .Validate(o => string.IsNullOrWhiteSpace(o.OfferWebUrlTemplate)
+                    || o.OfferWebUrlTemplate.Trim().StartsWith("https://", StringComparison.OrdinalIgnoreCase),
+                "Reonic:OfferWebUrlTemplate muss mit https:// beginnen (oder leer sein).")
             .ValidateOnStart();
 
         services.AddTransient<ExponentialBackoffHandler>(_ => new ExponentialBackoffHandler());
@@ -43,6 +48,9 @@ public static class DependencyInjection
         });
         services.AddScoped<ISignedOrderSource, ReonicSignedOrderSource>();
         services.AddScoped<IDocumentContentSource, ReonicDocumentContentSource>();
+        // Ablauf Sales → Projekt: Angebotslinks lesen, Projekt nach „Auftrag erhalten“ verschieben (nur mit Reonic:WriteEnabled).
+        services.AddScoped<IOfferLinkSource, ReonicOfferLinkSource>();
+        services.AddScoped<IPlanningProjectBoard, ReonicProjectBoard>();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ReonicWebhookValidator>();

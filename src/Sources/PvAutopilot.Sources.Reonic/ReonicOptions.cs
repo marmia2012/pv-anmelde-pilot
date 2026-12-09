@@ -23,4 +23,38 @@ public sealed class ReonicOptions
     /// <c>Reonic__WebhookSecret</c>. Leer = Webhook aus: <c>POST /webhooks/reonic</c> lehnt alles mit 401 ab.
     /// </summary>
     public string WebhookSecret { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Schreibzugriffe nach Reonic aktiv (Verschieben nach „Auftrag erhalten“). Default <c>false</c>: nur lesen, Vorschau im Log.
+    /// Umgebungsabhängig, deshalb per Umgebungsvariable <c>Reonic__WriteEnabled</c>.
+    /// </summary>
+    public bool WriteEnabled { get; set; }
+
+    /// <summary>
+    /// Spalten-ID (<c>newKanbanColumnId</c>) der Kanban-Spalte „Detailplanung fertig“. Erreicht ein Wohnprojekt diese Spalte
+    /// (Webhook <c>project_kanbanColumnChanged</c>), werden die Angebotslinks an den Deal geschrieben. Leer = aus.
+    /// </summary>
+    public string DetailplanungFertigColumnId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// URL-Vorlage des externen Angebotslinks (Web-Ansicht für den Kunden; die API hat dafür kein Feld) mit den Platzhaltern
+    /// <c>{tenantId}</c> (Segment nach <c>/public/</c> in <c>customerPortalUrl</c>), <c>{projectId}</c> und <c>{variantId}</c>
+    /// (<c>primaryOfferVariantId</c>). Leer = kein externer Link (Warnung je Lauf).
+    /// </summary>
+    public string OfferWebUrlTemplate { get; set; } = string.Empty;
+
+    /// <summary>Kanban-Spalte „Auftrag erhalten“: dorthin verschiebt der Autopilot ein Projekt nach der Unterschrift. Leer = aus.</summary>
+    public ReonicKanbanColumn AuftragErhalten { get; set; } = new();
+}
+
+/// <summary>Kanban-Spalte in Reonic (IDs aus <c>GET /kanbanBoards</c>). Beide leer = nicht konfiguriert.</summary>
+public sealed class ReonicKanbanColumn
+{
+    public string BoardId { get; set; } = string.Empty;
+    public string ColumnId { get; set; } = string.Empty;
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(BoardId) && !string.IsNullOrWhiteSpace(ColumnId);
+
+    /// <summary>Beide oder keiner gesetzt (Startprüfung).</summary>
+    public bool IsConsistent => string.IsNullOrWhiteSpace(BoardId) == string.IsNullOrWhiteSpace(ColumnId);
 }

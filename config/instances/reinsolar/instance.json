@@ -165,7 +165,30 @@
       "NabDatenkarte": "",
       "NabStatus": "",
       "NabFehlendeDaten": "",
-      "NabZuletztAktualisiert": ""
+      "NabZuletztAktualisiert": "",
+      "ReonicAngebotExtern": "",
+      "ReonicAngebotIntern": ""
+    },
+    "_commentOrderReceived": "Nach der Unterschrift in Reonic: Deal-Stage „Auftrag erhalten“ (Sales-Pipeline) als OrderReceivedDealStage; der Deal wird nur aus den Stages in OrderReceivedFromStages verschoben (z. B. „Angebot versendet“), nie zurück. Stage-IDs folgen (GET /admin/hubspot/structure). Beide leer = aus; Ziel ohne Ausgangs-Stages = Startfehler. Properties ReonicAngebotExtern/-Intern (Angebotslinks bei „Detailplanung fertig“): interne Namen folgen, leer = nicht geschrieben.",
+    "OrderReceivedDealStage": "",
+    "OrderReceivedFromStages": []
+  },
+
+  "Reonic": {
+    "_comment": "Ablauf Sales → Projekt (Termin 5). Schreiben nach Reonic nur mit Reonic__WriteEnabled=true (ENV, Default false).",
+    "_commentOrderTransfer": "Auftragsübernahme schlank (Beschluss 09.12.): keine Artikel und kein unterschriebenes PDF am Deal; Auftrag*/Nab*-Properties sind über leere Zuordnungen aus.",
+    "OrderTransfer": {
+      "LineItems": false,
+      "SignedPdf": false
+    },
+    "_commentDetailplanungFertigColumnId": "Spalten-ID der Kanban-Spalte „Detailplanung fertig“ (GET /kanbanBoards); folgt. Leer = Angebotslinks aus.",
+    "DetailplanungFertigColumnId": "",
+    "_commentOfferWebUrlTemplate": "URL-Vorlage des externen Angebotslinks („Finalisieren → Web“) mit {tenantId}, {projectId}, {variantId}; Muster liest Martin am Testprojekt ab. Leer = kein externer Link (Warnung).",
+    "OfferWebUrlTemplate": "",
+    "_commentAuftragErhalten": "Kanban-Spalte „Auftrag erhalten“ (BoardId und ColumnId aus GET /kanbanBoards); folgen. Beide leer = keine Verschiebung; nur einer gesetzt = Startfehler.",
+    "AuftragErhalten": {
+      "BoardId": "",
+      "ColumnId": ""
     }
   },
 
