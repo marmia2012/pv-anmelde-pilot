@@ -1,14 +1,15 @@
 # Auftragsübernahme Reonic → HubSpot nach der Unterschrift
 
-Stand: 10.11.2026 · intern. Plan: [2026-11-10-reonic-hubspot-auftrag.md](../plans/2026-11-10-reonic-hubspot-auftrag.md). Beschluss: Termin 4 (09.11.), ersetzt die bisherige Übertragung per KI. Einstellungen: [konfiguration.md](../konfiguration.md#reonic-reonic).
+Stand: 09.12.2026 · intern. Pläne: [2026-11-10-reonic-hubspot-auftrag.md](../plans/2026-11-10-reonic-hubspot-auftrag.md), [2026-12-09-nab-karte-mastr-kontakt.md](../plans/2026-12-09-nab-karte-mastr-kontakt.md) (NAB-Karte). Beschluss: Termin 4 (09.11.), ersetzt die bisherige Übertragung per KI. Einstellungen: [konfiguration.md](../konfiguration.md#reonic-reonic).
 
-Unterschreibt ein Kunde ein Angebot in Reonic, überträgt der Autopilot die unterschriebene Variante an den HubSpot-Deal: alle Positionen als Artikel (Line Items) mit Bruttopreis, zusammengefasste `Auftrag*`-Properties, Unterschriftsdatum und das unterschriebene PDF. Eigener Job **außerhalb der Anmelde-State-Machine**; er startet keinen Vorgang (Trigger der Netzanmeldung bleibt die HubSpot-Pipeline).
+Unterschreibt ein Kunde ein Angebot in Reonic, überträgt der Autopilot die unterschriebene Variante an den HubSpot-Deal: alle Positionen als Artikel (Line Items) mit Bruttopreis, zusammengefasste `Auftrag*`-Properties, Unterschriftsdatum, das unterschriebene PDF und einmal die lesbare NAB-Datenkarte (`nab__`-Felder, Schritt 5b). Eigener Job **außerhalb der Anmelde-State-Machine**; er startet keinen Vorgang (Trigger der Netzanmeldung bleibt die HubSpot-Pipeline).
 
 ## Bausteine
 
 | Baustein | Klasse | Projekt |
 |---|---|---|
 | Modell, Interfaces | `SignedOrder`, `OrderPosition`, `OrderSummary`, `ISignedOrderSource`, `ICrmOrderSink`, `IOrderTransferScheduler`, `OrderPublishResult`, `OrderTransferResult`, `OrderSkipReasons` | Core `Orders/` |
+| NAB-Karte | `NabCard`, `NabCardRenderer` (reine Funktion); Planungsdaten über `IPlanningDataSource` (Reonic: `ReonicPlanningDataSource`) | Core `Orders/NabCard.cs` |
 | Ablauf | `OrderTransferService` | Core |
 | Lesen | `ReonicSignedOrderSource`, `Mapping/ComponentLoader`, `Api/ReonicFileDownloader` | Reonic |
 | Webhook | `Webhooks/ReonicWebhookValidator`, `Webhooks/ReonicWebhookParser`, `Endpoints/ReonicWebhookEndpoints` | Reonic, Host |
@@ -25,8 +26,33 @@ Unterschreibt ein Kunde ein Angebot in Reonic, überträgt der Autopilot die unt
 4. **PDF laden** über `signedPdfUrl` (eigener HttpClient ohne API-Key, nur https, ≤ 20 MB). Nicht abrufbar → Problem.
 5. **HubSpot schreiben** (`HubSpotOrderSink`, immer am Deal `0-3`): Deal lesen → Deal beanspruchen (Ledger `order:<dealId>` = Signatur-ID, nur mit `WriteEnabled`) → andere Signatur hat den Anspruch? → nur Aufgabe → fremde Artikel zählen → Artikel anlegen → Properties `PATCH` (4xx außer 429: einmal Alarm, weiter) → PDF + Notiz.
 6. **Probleme** → genau eine Aufgabe am Deal (`order-problems:<signatur>`), Text listet die Probleme (Produktnamen, keine Werte).
+7. **5b NAB-Karte** (nur wenn Schritt 5 übertragen hat oder ohne `WriteEnabled` die Vorschau lieferte; nicht bei zweiter Unterschrift, fehlendem Deal, fehlender Variante/Positionen oder Abbruch): Planungsdaten über `IPlanningDataSource.GetPlanningDataAsync(reonicProjektId)` lesen – dieselben wie für die Netzanmeldung (unterschriebene Variante, Katalog, Checkliste, Hauptzählernummer) → `NabCardRenderer.Render` → `ICrmOrderSink.PublishNabCardAsync` (ein `PATCH` am Deal, einmal je Deal und Signatur).
 
-Die NAB-Datenkarte liest Komponenten weiter aus der Reonic-**Hauptvariante** (`primaryOfferVariantId`); die Artikel in HubSpot sind Anzeige. Die Umstellung der Netzanmeldung auf die unterschriebene Variante ist ein eigenes To-do.
+Die Netzanmeldung (NAB-Datenkarte der State-Machine) liest Komponenten aus Reonic, und zwar aus der **unterschriebenen** Variante (jüngste Signaturanfrage mit Status `signed`); die Artikel und die `nab__`-Karte in HubSpot sind Anzeige für Menschen. Korrekturen wirken nur, wenn sie in Reonic bzw. in der Checkliste gemacht werden.
+
+## NAB-Karte (`nab__`-Felder)
+
+Ersetzt Michaels bisherige Pflege der Datenkarten-Felder am Deal. Inhalt von `NabDatenkarte` (lesbarer Textblock ohne Markdown, je Zeile „Feld: Wert“, Zeilenumbruch `\n`):
+
+- Kopfzeile „Erstellt vom PV-Autopilot am {TT.MM.JJJJ, deutsche Zeit}, Quelle: Reonic (unterschriebenes Angebot)“
+- **Anlage:** Neuerrichtung/Erweiterung, Gesamtleistung kWp, Wechselrichterleistung kW
+- **Module:** Hersteller, Modell, Wp, Anzahl (bei mehreren je Block „Modul n:“)
+- **Wechselrichter:** Hersteller, Modell, kW, Anzahl
+- **Speicher:** Hersteller, Modell, kWh
+- **Wallbox:** Hersteller, Modell, kW, Anzahl
+- **Zähler:** Hauptzählernummer, Kaskade (ja/nein), je Zähler Typ, Nummer, Verbrauchsstelle (Lage, Bezeichnung), Einbauort, Befestigung (3-Punkt/eHZ)
+- **Messkonzept** mit Bemerkung
+
+Leere Werte erscheinen als „–“, ein leerer Abschnitt (kein Speicher, keine Wallbox, keine Module) als „keine“. Zahlen deutsch (Komma, höchstens zwei bzw. bei kWp/kW drei Nachkommastellen). Die Angaben der Beratungs-Checkliste hängen am Mapping der neuen „Checkliste Beratung“ (folgt nach Martins Beispielprojekt); bis dahin meldet die Quelle sie als Lücke.
+
+| Schlüssel (`HubSpot:Properties`) | Wert |
+|---|---|
+| `NabDatenkarte` | Textblock oben |
+| `NabStatus` | `HubSpot:NabStatusValues:Complete` ohne Lücken, sonst `Incomplete` (reinsolar: „Karte bereit“ / „Daten fehlen“) |
+| `NabFehlendeDaten` | Lücken aus `PlanningData.Problems`, je Zeile „- …“; leer, wenn vollständig |
+| `NabZuletztAktualisiert` | Zeitpunkt der Erzeugung als Epoch-ms |
+
+Nicht zugeordnete Keys werden ausgelassen; ist keiner zugeordnet, wird nichts geschrieben (Debug-Log). Lücken sind fachlich: sie stehen in Karte und `NabFehlendeDaten`, es entsteht keine weitere Aufgabe (die Aufgabe zu den Auftragsproblemen bleibt). Ein technischer Fehler beim Lesen der Planungsdaten (`HttpRequestException`) wirft weiter, der Job wiederholt; Artikel und PDF sind idempotent, die Karte folgt im nächsten Versuch. **Bestehende, von Hand gepflegte Karten** werden überschrieben, sobald für den Deal eine neue Unterschrift übertragen wird; ältere Deals ohne neue Unterschrift bleiben unberührt. Kartentext und Werte erscheinen nie in Log, Alarm oder Exception.
 
 ## Mapping
 
@@ -68,6 +94,8 @@ Zusammenfassung nach den Regeln des Reonic-Adapters (gleiche Komponenten addiert
 | PDF | `file:<dealId>:order-pdf:<signatur>`, Notiz `file-note:<dealId>:<hash>` |
 | Anspruch auf den Deal | `order:<dealId>` → ExternalId = Signatur-ID, gesetzt **vor** dem ersten Write |
 | Alarm Properties abgelehnt | `alert:order-patch:<signatur>` |
+| NAB-Karte (`PATCH` der `nab__`-Felder) | `nabcard:<dealId>:<signatur>` (über `HubSpotWriteOnce`, ExternalId = Deal-ID): eine wiederholte Übernahme (Retry, Admin) überschreibt keine Handkorrekturen |
+| Alarm NAB-Karte abgelehnt | `alert:nabcard-patch:<signatur>` |
 | Aufgabe Probleme | `task:order-problems:<signatur>` |
 | Aufgabe zweite Unterschrift | `task:order-second-signature:<signatur>` |
 | Aufgabe fremde Artikel | `task:order-foreign-items:<signatur>` |
@@ -92,12 +120,14 @@ Zusammenfassung nach den Regeln des Reonic-Adapters (gleiche Komponenten addiert
 | gemeldete Signatur-ID nicht gefunden / Status ≠ `signed` | technisch: Retry, letzter Versuch → Alarm (Reonic-Zwischenstand möglich); Admin-Endpunkt 409 |
 | ohne gemeldete ID keine unterschriebene Signatur | Aufgabe am Deal, nichts übertragen |
 | `PATCH` der `Auftrag*`-Properties mit 4xx außer 429 (Name falsch, Typ passt nicht) | Error-Log, einmal Alarm (`alert:order-patch:<signatur>`), Artikel und PDF trotzdem; Ergebnis `propertiesRejected = true` |
-| keine `signedVariantId`, Variante 404, keine Positionen | Aufgabe, nichts übertragen |
+| `PATCH` der NAB-Karte mit 4xx außer 429 | Error-Log, einmal Alarm (`alert:nabcard-patch:<signatur>`), kein Ledger-Eintrag (nach korrigierter Konfiguration schreibt ein erneuter Lauf), Ergebnis `nabCardWritten = false` |
+| Planungsdaten mit Lücken (Checkliste fehlt, Zählerangaben fehlen …) | Karte mit „–“, `NabStatus` = `Incomplete`, Lücken in `NabFehlendeDaten`; keine weitere Aufgabe |
+| keine `signedVariantId`, Variante 404, keine Positionen | Aufgabe, nichts übertragen (auch keine NAB-Karte) |
 | Position ohne Bruttopreis, kein bzw. nicht abrufbares PDF, Katalogprobleme | Übertragung läuft, eine Aufgabe mit allen Problemen |
 | technisch (5xx nach Backoff, Netzwerk, 401/403, Schreibfehler) | Exception → Hangfire-Retry (30 s/2/10/30 min); letzter Versuch → Alarm-Mail (Projekt-ID, Signatur-ID, Exception-Typ; bei `HttpRequestException` zusätzlich Statuscode und Message, die nur Pfad und Status enthält), Job endet ohne Fehler |
 | Webhook `residentialOffer_signatureWithdrawn` | ignoriert (Info-Log) |
 
-Ohne `HubSpot__WriteEnabled=true` schreibt nichts nach HubSpot (auch keine Aufgaben); Ergebnis `Written=false`, `SkipReason=WriteEnabled=false` mit Vorschau (Anzahl Artikel, Property-Namen, PDF ja/nein, fremde Artikel). Gelesen werden Deal und Artikel-Verknüpfungen. Alarme gehen unabhängig davon (Betreiber, nicht HubSpot).
+Ohne `HubSpot__WriteEnabled=true` schreibt nichts nach HubSpot (auch keine Aufgaben, keine NAB-Karte); Ergebnis `Written=false`, `SkipReason=WriteEnabled=false` mit Vorschau (Anzahl Artikel, Property-Namen, PDF ja/nein, fremde Artikel). Die Planungsdaten werden trotzdem gelesen und die Karte erzeugt, damit die Vorschau `nabCardComplete` zeigt (`nabCardWritten=false`). Gelesen werden Deal, Artikel-Verknüpfungen und die Reonic-Planungsdaten. Alarme gehen unabhängig davon (Betreiber, nicht HubSpot).
 
 ## Webhook
 
@@ -117,16 +147,17 @@ Ohne Secret startet der Host trotzdem; das Start-Log warnt einmal „Reonic-Webh
 
 ## Admin-Endpunkt
 
-`POST /admin/reonic/projects/{projectId}/order-sync?signatureRequestId=` (Header `X-Admin-Key`): führt die Übernahme synchron aus und antwortet mit `OrderTransferResult` (Projekt-, Signatur-, Deal-ID, `written`, `skipReason`, `lineItemCount`, `propertyNames`, `pdfStored`, `foreignLineItems`, `propertiesRejected`, `problems`). `projectId` und `signatureRequestId` werden getrimmt; leere `projectId` → 400, leere `signatureRequestId` = keine (die jüngste unterschriebene). Gemeldete Signatur nicht sichtbar → 409. Technischer Fehler → 502 mit Pfad und Status. Mit `WriteEnabled=false` reine Vorschau, lesend gegen echtes Reonic möglich.
+`POST /admin/reonic/projects/{projectId}/order-sync?signatureRequestId=` (Header `X-Admin-Key`): führt die Übernahme synchron aus und antwortet mit `OrderTransferResult` (Projekt-, Signatur-, Deal-ID, `written`, `skipReason`, `lineItemCount`, `propertyNames`, `pdfStored`, `foreignLineItems`, `propertiesRejected`, `nabCardWritten`, `nabCardComplete`, `problems`). `nabCardWritten` = Karte steht am Deal (jetzt oder in einem früheren Lauf geschrieben); `nabCardComplete` = Planungsdaten ohne Lücken (auch in der Vorschau; `false`, wenn keine Karte erzeugt wurde). `projectId` und `signatureRequestId` werden getrimmt; leere `projectId` → 400, leere `signatureRequestId` = keine (die jüngste unterschriebene). Gemeldete Signatur nicht sichtbar → 409. Technischer Fehler → 502 mit Pfad und Status. Mit `WriteEnabled=false` reine Vorschau, lesend gegen echtes Reonic möglich.
 
 ## Logging
 
-Information: Start/Ende je Schritt mit Projekt-, Signatur-, Deal-ID und Anzahlen; Debug: übersprungene Writes; Warning: Übersprungenes/Unvollständiges; Error: letzter Retry gescheitert. Nie: Namen, Preise, Artikeltexte, Dateinamen, URLs (`signedPdfUrl` ist `[PersonalData]`), Bodies.
+Information: Start/Ende je Schritt mit Projekt-, Signatur-, Deal-ID und Anzahlen, „NAB-Karte für Deal {DealId} geschrieben (vollständig: {Complete}, Lücken: {ProblemCount})“; Debug: übersprungene Writes; Warning: Übersprungenes/Unvollständiges; Error: letzter Retry gescheitert. Nie: Namen, Preise, Artikeltexte, Dateinamen, URLs (`signedPdfUrl` ist `[PersonalData]`), Bodies, Kartentext, Komponentenwerte, Zählernummern.
 
 ## Einrichtung
 
 - **Reonic:** Webhook-URL `https://<host>/webhooks/reonic`, Event `residentialOffer_signed` (optional `residentialOffer_signatureWithdrawn`), Secret als `Reonic__WebhookSecret` in Railway. Der API-Key braucht Leserechte auf Projekte inkl. Signaturanfragen.
-- **HubSpot:** Scopes zusätzlich `crm.objects.line_items.read` und `crm.objects.line_items.write`. `Auftrag*`-Properties am Deal anlegen (Michael; Typen Datum, Zahl, Text, Checkbox) und in `instance.json` eintragen.
+- **HubSpot:** Scopes zusätzlich `crm.objects.line_items.read` und `crm.objects.line_items.write`. `Auftrag*`-Properties am Deal anlegen (Michael; Typen Datum, Zahl, Text, Checkbox) und in `instance.json` eintragen. Die `nab__`-Felder gibt es bei reinsolar schon (`nab__datenkarte`, `nab__status` als Auswahl mit „Karte bereit“/„Daten fehlen“, `nab__fehlende_daten`, `nab__zuletzt_aktualisiert`); Zuordnung und Optionswerte stehen in `instance.json`. Erwartete Typen: mehrzeiliger Text bzw. Datum-Uhrzeit für den Zeitstempel (eine reine Datums-Property lehnt Epoch-ms mit Uhrzeit ab → Alarm `nabcard-patch`); vor `WriteEnabled` über `GET /admin/hubspot/structure` prüfen.
+- **Bisherige KI-Übertragung bzw. Handpflege der `nab__`-Felder abschalten** (Michael): der Autopilot befüllt sie bei jeder neuen Unterschrift.
 - **Bisherige KI-Übertragung abschalten** (Michael), sonst doppelte Artikel; die Aufgabe „fremde Artikel“ macht Dubletten sichtbar.
 
 ## Offen
@@ -134,4 +165,6 @@ Information: Start/Ende je Schritt mit Projekt-, Signatur-, Deal-ID und Anzahlen
 - `integrations.hubspotDealId` nach dem Zusammenführen doppelter Deals gegen echte Daten prüfen (Reonic-Deal ist Master).
 - Paginierung von `signatureRequests` ist nicht berücksichtigt (eine Seite angenommen).
 - Gültigkeit von `signedPdfUrl` ist nicht dokumentiert → Download direkt im Job.
-- Netzanmeldung auf die unterschriebene Variante umstellen (eigenes To-do).
+- Checklisten-Angaben der NAB-Karte hängen am Mapping der neuen „Checkliste Beratung“ (nach Martins Beispielprojekt); bis dahin als Lücke gemeldet.
+- `nab__status` hat zwei Optionen; ob eine dritte („übertragen“) gewünscht ist, klärt Michael.
+- Die Planungsdaten der Karte nehmen die jüngste unterschriebene Signaturanfrage (wie die Netzanmeldung), nicht ausdrücklich die übertragene; bei nur einer Unterschrift je Deal ist das dieselbe.

@@ -11,7 +11,8 @@ namespace PvAutopilot.Sources.HubSpot;
 /// Liest die CRM-Daten der NAB-Datenkarte vom Deal (Objekttyp <see cref="HubSpotOptions.ObjectTypeId"/>):
 /// <list type="number">
 /// <item><c>GET crm/v3/objects/{type}/{id}</c> mit allen konfigurierten Properties (<see cref="HubSpotPropertyKeys.DataCardKeys"/>)</item>
-/// <item>nur wenn <see cref="HubSpotOptions.ContactProperties"/> gesetzt ist: den verknüpften Kontakt (genau einer) lesen</item>
+/// <item>nur wenn Kunde*-Werte in <see cref="HubSpotOptions.ContactProperties"/> stehen: den verknüpften Kontakt (genau einer,
+/// <see cref="HubSpotContactReader"/>) lesen</item>
 /// <item>Mapping über <see cref="DealMapper"/> (Fallbacks Betreiber/Anlagenort, späterer Termin, Einspeiseart)</item>
 /// <item>EVU-Vollmacht unter den Anhängen am Deal (<see cref="VollmachtFinder"/>)</item>
 /// </list>
@@ -25,10 +26,9 @@ public sealed class HubSpotCrmProjectSource(
     ILogger<HubSpotCrmProjectSource> logger) : ICrmProjectSource
 {
     public const string DealNotFound = "HubSpot: Deal nicht gefunden (Deal-ID bzw. HubSpot:ObjectTypeId prüfen)";
-    public const string ContactMissing = "HubSpot: kein Kontakt am Deal (Kundendaten fehlen)";
-    public const string ContactNotFound = "HubSpot: verknüpfter Kontakt nicht gefunden";
-    public static string ContactAmbiguous(int count) =>
-        $"HubSpot: mehrere Kontakte am Deal ({count}), Kunde unklar – genau einen Kontakt verknüpfen";
+    public const string ContactMissing = HubSpotContactReader.ContactMissing;
+    public const string ContactNotFound = HubSpotContactReader.ContactNotFound;
+    public static string ContactAmbiguous(int count) => HubSpotContactReader.ContactAmbiguous(count);
     /// <summary>Fachliches Problem, wenn keine Vollmacht gefunden wird; das Muster stammt aus der Konfiguration.</summary>
     public static string VollmachtMissing(string pattern) => $"EVU-Vollmacht fehlt (kein PDF-Anhang mit '{pattern}' im Namen am Deal)";
 
@@ -57,34 +57,16 @@ public sealed class HubSpotCrmProjectSource(
         HubSpotObject? contact = null;
         if (o.UsesContact)
         {
-            var ids = await api.GetAssociatedIdsAsync(o.ObjectTypeId, crmProjectId, HubSpotOptions.ContactObjectType, ct);
-            if (ids.Count == 0)
-            {
-                logger.LogWarning("HubSpot-Deal {DealId}: kein Kontakt verknüpft ({ContactCount})", crmProjectId, ids.Count);
-                problems.Add(ContactMissing);
-            }
-            else if (ids.Count > 1)
-            {
-                logger.LogWarning("HubSpot-Deal {DealId}: mehrere Kontakte verknüpft ({ContactCount})", crmProjectId, ids.Count);
-                problems.Add(ContactAmbiguous(ids.Count));
-            }
-            else
-            {
-                var contactProperties = HubSpotPropertyKeys.ContactKeys
-                    .Select(o.ContactPropertyName)
-                    .OfType<string>()
-                    .Distinct(StringComparer.Ordinal)
-                    .ToList();
-                contact = await api.GetObjectAsync(HubSpotOptions.ContactObjectType, ids[0], contactProperties, ct);
-                if (contact is null)
-                {
-                    logger.LogWarning("HubSpot-Deal {DealId}: verknüpfter Kontakt {ContactId} nicht gefunden", crmProjectId, ids[0]);
-                    problems.Add(ContactNotFound);
-                }
-                else
-                    logger.LogInformation("HubSpot-Deal {DealId}: Kontakt {ContactId} gelesen ({PropertyCount} Properties)",
-                        crmProjectId, ids[0], contactProperties.Count);
-            }
+            // Nur die Werte der Datenkarte; ein MaStR-Login am Kontakt wird hier nie abgefragt.
+            var contactProperties = HubSpotPropertyKeys.DataCardKeys
+                .Select(o.ContactPropertyName)
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            var read = await new HubSpotContactReader(api, logger).ReadAsync(o.ObjectTypeId, crmProjectId, contactProperties, ct);
+            contact = read.Contact;
+            if (read.Problem is { } problem)
+                problems.Add(problem);
         }
 
         var (data, missingKeys) = DealMapper.Map(deal, o, contact);

@@ -54,6 +54,10 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
                 errors.Add($"HubSpot:ContactProperties:{key} ist auch in HubSpot:Properties gesetzt; "
                     + "ein Schlüssel steht entweder am Deal oder am Kontakt.");
         }
+
+        if (options.PropertyName(HubSpotPropertyKeys.NabStatus) is not null
+            && (string.IsNullOrWhiteSpace(options.NabStatusValues.Complete) || string.IsNullOrWhiteSpace(options.NabStatusValues.Incomplete)))
+            errors.Add("HubSpot:Properties:NabStatus ist gesetzt; dann braucht HubSpot:NabStatusValues die Optionswerte Complete und Incomplete.");
         return errors;
     }
 

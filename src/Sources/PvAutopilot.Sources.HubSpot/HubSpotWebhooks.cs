@@ -94,7 +94,21 @@ public sealed class HubSpotTriggerEvaluator(IOptions<HubSpotOptions> options, IL
 
     private static bool Matches(HubSpotTriggerRule rule, WebhookEvent e) =>
         string.Equals(rule.PropertyName, e.PropertyName, StringComparison.Ordinal)
-        && (rule.Values.Count == 0 || rule.Values.Contains(e.PropertyValue!.Trim(), StringComparer.OrdinalIgnoreCase));
+        && (rule.Values.Count == 0 || ValueMatches(rule.Values, e.PropertyValue!));
+
+    /// <summary>
+    /// Ganzer Wert (getrimmt) gleich einem der <paramref name="values"/>, sonst bei Mehrfachauswahl (HubSpot-Wert <c>a;b;c</c>)
+    /// ein Teilwert (getrimmt) – jeweils ohne Groß-/Kleinschreibung. Einfache Werte verhalten sich wie bisher.
+    /// </summary>
+    public static bool ValueMatches(IReadOnlyCollection<string> values, string propertyValue)
+    {
+        var whole = propertyValue.Trim();
+        if (values.Contains(whole, StringComparer.OrdinalIgnoreCase))
+            return true;
+        return whole.Contains(';')
+            && whole.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Any(part => values.Contains(part, StringComparer.OrdinalIgnoreCase));
+    }
 
     /// <summary>Zeitpunkt der Änderung in HubSpot (Epoch-Millisekunden); fehlt er oder ist er ungültig, <c>null</c>.</summary>
     private static DateTimeOffset? OccurredAt(WebhookEvent e)
