@@ -86,7 +86,7 @@
         "Values": []
       }
     ],
-    "_commentContactProperties": "Kundendaten stehen beim reinsolar am verknüpften Kontakt, nicht am Deal (Kunde*-Schlüssel gehören entweder hierher oder nach Properties). HubSpot-Standardnamen, noch nicht verifiziert (Scope crm.objects.contacts.read fehlt); nach dem Scope per GET /admin/hubspot/structure prüfen. Kein _comment im Objekt selbst (würde als Schlüssel validiert).",
+    "_commentContactProperties": "Kundendaten stehen beim reinsolar am verknüpften Kontakt, nicht am Deal (Kunde*-Schlüssel gehören entweder hierher oder nach Properties). HubSpot-Standardnamen, am 09.12. geprüft: alle vorhanden; Telefon = phone (1152 Kontakte, mobilephone nur 40). Ältere Kontakte haben PLZ/Ort teils nur im Feld address, neue (seit Okt. 2026) meist getrennt in zip/city; fehlen sie, entsteht eine Aufgabe. Kein _comment im Objekt selbst (würde als Schlüssel validiert).",
     "ContactProperties": {
       "KundeAnrede": "salutation",
       "KundeVorname": "firstname",

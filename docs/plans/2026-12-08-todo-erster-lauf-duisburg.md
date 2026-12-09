@@ -19,8 +19,9 @@ Stand 08.12.: Der Token ist eingetragen, die Struktur ist gelesen. Die Zuordnung
 
 Offen:
 
-- [ ] Scope **`crm.objects.contacts.read`** am Token ergänzen. Optional: `crm.objects.owners.read`. Stand 09.12.: laut Martin ergänzt, die API liefert aber weiter 403 für Kontakte. In der App prüfen, ob die Änderung übernommen ist und der Token in `appsettings.Local.json` zu dieser App gehört.
-- [ ] Danach prüft Claude per `GET /admin/hubspot/structure` die Namen der Kontakt-Properties (`salutation`, `firstname`, `lastname`, `email`, `phone`, `address`, `zip`, `city`). Zu klären ist auch, ob reinsolar die Nummer in `phone` oder in `mobilephone` pflegt.
+- [x] ~~Scope `crm.objects.contacts.read` am Token ergänzen~~ (09.12.). Offen ist nur noch optional `crm.objects.owners.read`.
+- [x] ~~Kontakt-Properties prüfen~~ (09.12.): Alle Standardnamen sind vorhanden. Telefon ist `phone`. Ältere Kontakte haben PLZ/Ort teils nur in `address`, neue meist getrennt.
+- [ ] **MaStR-Login liegt am Kontakt** (`mstr__benutzername`, `mstr___passwort`, Stand 09.12. bei keinem Kontakt gefüllt). Der Autopilot liest ihn heute nur vom Deal, das ist ein eigener Schritt (Entscheidung offen).
 - [ ] Properties, die Michael noch anlegen muss, stehen in Block 6. Bis dahin bleiben die Felder leer, und die zugehörigen Trigger sind inaktiv.
 - [ ] Zur Kenntnis: Die Start-Stage kann vor dem Eingang der Vollmacht liegen. Dann gibt es eine Aufgabe  Werte der Instanz (Martin)
 
