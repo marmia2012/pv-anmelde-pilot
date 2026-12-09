@@ -2,6 +2,8 @@
 
 Abschluss von Plan [2026-12-06-netze-duisburg-netzanmeldung-komplett.md](2026-12-06-netze-duisburg-netzanmeldung-komplett.md), Schritt 4 („To-do-Liste für Martin“). Grundlage ist der Code in PR #4 inklusive Portal-Klickstrecke (PR #5).
 
+> **Nach Termin 5 (09.12.):** Arbeitsobjekt wird das HubSpot-Projekt statt des Deals, die NAB-Karte am Deal entfällt, und ZEREZ-ID ersetzt die Datenblätter. Block 2 und Block 6 gelten deshalb nur noch eingeschränkt. Die neuen Pakete und ihre Reihenfolge bis zu den Testläufen ab ca. 16.12. stehen in [2026-12-09-aenderungen-termin-5.md](2026-12-09-aenderungen-termin-5.md).
+
 Reihenfolge = Abhängigkeit: Jeder Block setzt die vorherigen voraus. Schlüssel und Wirkung stehen in [konfiguration.md](../konfiguration.md), die Railway-Vorlage in [.env.example](../../config/instances/reinsolar/.env.example).
 
 ## 1. Code übernehmen (Martin)
@@ -72,7 +74,7 @@ Den Stand erst deployen, wenn die Variablen gesetzt sind. Sonst bricht der Start
 
 ## 6. Bei reinsolar / Michael
 
-- [ ] HubSpot-Properties am Deal anlegen (Stand 08.12. fehlen sie alle). Danach trägt Claude die Namen in `instance.json` ein:
+- [ ] ~~HubSpot-Properties am Deal anlegen~~ **Überholt durch Termin 5:** Status, Freigaben und Ereignisse laufen über die Statusfelder der Projektkarten. MaStR-Login, IBAN und Steuernummer liegen am Projekt, das Geburtsdatum am Kontakt. `Auftrag*` entfällt. Ursprüngliche Liste zur Referenz:
   - Freigabe je Stufe (Netzanmeldung, Inbetriebnahme, Zählerwechsel, MaStR); empfohlen als Datum/Zeitstempel
   - Datum Einspeisezusage, Rückfrage eingegangen, Rückfrage erledigt (Auswahl „direkt beantwortet“ / „neu einreichen“), Inbetriebnahmedatum, Datum Zählerwechsel
   - Einspeiseart (Auswahl Teil-/Volleinspeisung), NH-Sicherung (A), Bestandsanlage vorhanden
@@ -80,16 +82,17 @@ Den Stand erst deployen, wenn die Variablen gesetzt sind. Sonst bricht der Start
   - Status, Netzbetreiber, Fehlertext
   - `Auftrag*` außer kWp (Unterschriftsdatum, Module, Wechselrichter, WR-Leistung, Speicher, Wallbox)
   - IBAN (am Kontakt oder am Deal)
+- [ ] **NAB-Karte abschalten (Termin 5):** Zuordnungen `Nab*` in `instance.json` leeren. Der folgende Stand gilt nur noch für andere Instanzen.
 - [x] `nab__*`-Properties: Der Autopilot schreibt die NAB-Karte bei der Auftragsübernahme (unterschriebenes Angebot) einmal je Deal und Signatur in `nab__datenkarte`, `nab__status` („Karte bereit“ / „Daten fehlen“), `nab__fehlende_daten` und `nab__zuletzt_aktualisiert` (Branch `feature/nab-card-transfer`, Schreiben nur mit `WriteEnabled`). Vor der Freigabe: Typ von `nab__zuletzt_aktualisiert` (Datum oder Datum+Uhrzeit) und die Optionswerte von `nab__status` über `/admin/hubspot/structure` prüfen.
-- [ ] HubSpot-Formular für den MaStR-Login
-- [ ] **Graph-App-Registrierung** mit Leserecht auf die SharePoint-Site (`Graph__TenantId/ClientId/ClientSecret`) und `SharePoint:DriveId`
-- [ ] SharePoint-Ordnerstruktur zeigen. Die Dateimuster für Einheitenzertifikat, NA-Schutz-Zertifikat und Prüfbericht sind geraten und müssen in `SharePoint:DocumentPatterns` abgeglichen werden.
-- [ ] Unterschrift als Bild (E.1, E.3, E.8, Zählerantrag)
-- [ ] Nutzbare Speicherkapazität bei modularen Speichern: je Modul × Anzahl oder Gesamtwert?
+- [ ] HubSpot-Formular für den MaStR-Login: gebaut (08.12.), Test offen. Es setzt den MaStR-Status auf „Zugangsdaten erhalten“.
+- [ ] ~~Graph-App-Registrierung für SharePoint / Ordnerstruktur~~: für Datenblätter **entfallen** (Termin 5, ZEREZ-ID). Graph bleibt für Postfach und Alarm-Mail.
+- [x] ~~Unterschrift als Bild~~ (liegt vor; Einbau per ENV/Volume)
+- [x] ~~Nutzbare Speicherkapazität~~: **Gesamtwert** (09.12.)
 - [ ] Reonic: Projektfeld „Zählernummer“ pflegen, Webhook einrichten (`Reonic__WebhookSecret`)
-- [ ] Martin als Member im OpenAI-Plattformzugang (Key und Usage-Limits)
-- [ ] MaStR-Passwort nicht löschen: Bestätigung der Abweichung vom Beschluss 26.10. (seit 09.11. offen)
-- [ ] Neuen Go-live-Termin Duisburg festlegen
+- [ ] ZEREZ-IDs an den Reonic-Komponenten (Wechselrichter, Speicher) eintragen
+- [x] ~~Martin im OpenAI-Plattformzugang~~ (09.12., Owner im Projekt „PV Pilot“; Keys legt Martin an)
+- [x] ~~MaStR-Passwort nicht löschen: Bestätigung~~ (09.12. bestätigt)
+- [ ] Go-live Duisburg: nach den Testläufen ab ca. 16.12. mit einem ersten echten Kunden
 
 ## 7. Vor Live (nicht vor dem ersten DryRun)
 

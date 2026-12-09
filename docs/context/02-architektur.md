@@ -1,4 +1,11 @@
-# 02 – Architektur und Technikentscheidungen (Stand 26.10.2026, mit reinsolar abgestimmt)
+# 02 – Architektur und Technikentscheidungen (Stand 26.10.2026, mit reinsolar abgestimmt; Änderungen aus Termin 5 am 09.12.2026)
+
+> **Termin 5 (09.12.):** Die Zeilen unten beschreiben den gebauten Stand. Folgende Beschlüsse sind noch nicht umgesetzt, siehe `docs/plans/2026-12-09-aenderungen-termin-5.md`:
+> - **CRM-Objekt = HubSpot-Projekt** (Projektpipeline; entsteht bei Deal-Stage „Auftrag erhalten“, ist mit dem Deal verknüpft). Start, Status, Aktivitäten und Dokumente laufen am Projekt; die Umsetzungs-Pipeline der Deals entfällt.
+> - **NAB-Datenkarte am Deal, `Auftrag*` und Artikel entfallen.** HubSpot ist das Cockpit, die Daten bleiben in Reonic, verlinkt über das Projekt.
+> - **ZEREZ-ID statt Datenblätter** (Wechselrichter, Speicher), aus einem Feld der Reonic-Komponente. SharePoint für Datenblätter entfällt.
+> - **Reonic → HubSpot:** Angebotslinks bei „Detailplanung fertig“ an den Deal; bei Unterschrift das Angebot in Reonic und den Deal in HubSpot auf „Auftrag erhalten“ setzen (braucht Schreibrechte).
+> - **MaStR-Auslöser:** Projekt-Status „Zugangsdaten erhalten“ (Michaels Formular); Login, IBAN und Steuernummer am Projekt, Geburtsdatum am Kontakt. Passwort bleibt (bestätigt 09.12.).
 
 ## Grundsatz
 - Hybrid: Code als wiederverwendbares Produkt („Anmeldepilot“), **Single-Tenant-Instanz je Kunde**.
