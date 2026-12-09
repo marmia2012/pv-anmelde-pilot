@@ -29,9 +29,10 @@ Offen:
 
 `config/instances/reinsolar/instance.json`, Abschnitt `Errichter`:
 
-- [ ] `Firma` (mit Rechtsform am Ende, z. B. „reinsolar GmbH“, daraus liest das Portal die Rechtsform), `Ort`, `Eintragungsnummer`, `EingetragenBeiNetzbetreiber`
-- [ ] `Strasse` im Format **„Straße Hausnummer“**, `PlzOrt` im Format **„PLZ Ort“**. Beides ist im Portal Pflicht.
-- [ ] `Telefon`, `Email`
+- [x] `Firma` (mit Rechtsform am Ende, daraus liest das Portal die Rechtsform), `Ort` (09.12.)
+- [ ] `Eintragungsnummer`, `EingetragenBeiNetzbetreiber`
+- [x] `Strasse` im Format **„Straße Hausnummer“**, `PlzOrt` im Format **„PLZ Ort“**. Beides ist im Portal Pflicht.
+- [x] `Telefon`, `Email` (09.12.)
 
 Nur per ENV (Name einer natürlichen Person, nicht ins Repo):
 
