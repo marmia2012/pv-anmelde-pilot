@@ -69,6 +69,14 @@ public sealed class HubSpotOptions
     public List<HubSpotTriggerRule> TriggerRules { get; set; } = [];
 
     /// <summary>
+    /// Status je Karte (z. B. Netzanmeldung, MaStR, Zählerwechsel): je Eintrag eine Auswahl-Property am Objekt, in die der
+    /// <see cref="HubSpotStatusSink"/> den Optionswert zum aktuellen <see cref="ProcessState"/> schreibt. Zusätzlich zur
+    /// Einzel-Property <c>Properties:Status</c> (Zustandsname). Startprüfung: kein geschriebener Wert darf eine Trigger-Regel
+    /// auf derselben Property auslösen (Echo-Schleife).
+    /// </summary>
+    public List<HubSpotStatusProperty> StatusProperties { get; set; } = [];
+
+    /// <summary>
     /// Zuordnung fachlicher Feldnamen (<see cref="HubSpotPropertyKeys"/>) zu HubSpot-Property-Namen
     /// (z. B. <c>ReonicProjectId</c> → <c>reonic_projekt_id</c>). Leerer Name = Feld wird nicht gelesen.
     /// </summary>
@@ -95,6 +103,43 @@ public sealed class HubSpotOptions
     public string? ContactPropertyName(string key) =>
         Lookup(ContactProperties, key);
 
+    /// <summary>
+    /// Fachliche Schlüssel (<see cref="HubSpotPropertyKeys.DealKeys"/>), die nicht am Objekt (<see cref="ObjectTypeId"/>), sondern am
+    /// verknüpften Deal stehen, mit dem internen Property-Namen des Deals (z. B. <c>ReonicProjectId</c> → <c>reonic_projekt_id</c>).
+    /// Nur sinnvoll, wenn das Objekt kein Deal ist (Projekt als Arbeitsobjekt); bei <c>0-3</c> ist es ein Startfehler.
+    /// Ein Schlüssel steht in genau einer der Maps <see cref="Properties"/>, <see cref="ContactProperties"/>, <see cref="DealProperties"/>.
+    /// </summary>
+    public Dictionary<string, string> DealProperties { get; set; } = [];
+
+    /// <summary>Interner Property-Name am verknüpften Deal zum fachlichen Schlüssel; <c>null</c>, wenn nicht konfiguriert.</summary>
+    public string? DealPropertyName(string key) =>
+        Lookup(DealProperties, key);
+
+    /// <summary>Objekttyp-ID der Deals.</summary>
+    public const string DealObjectTypeId = "0-3";
+
+    /// <summary>Objekttyp-Name der Deals in den CRM-Pfaden (<c>crm/v3/objects/deals/{id}</c>, <c>…/associations/deals</c>).</summary>
+    public const string DealObjectType = "deals";
+
+    /// <summary>Das Arbeitsobjekt ist selbst der Deal; dann gibt es keinen „verknüpften Deal“.</summary>
+    public bool ObjectIsDeal =>
+        string.Equals(ObjectTypeId?.Trim(), DealObjectTypeId, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(ObjectTypeId?.Trim(), DealObjectType, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Mindestens ein Wert der Datenkarte wird vom verknüpften Deal gelesen (<see cref="DealProperties"/>, nur wenn das Objekt kein Deal ist).</summary>
+    public bool UsesLinkedDeal => !ObjectIsDeal && HubSpotPropertyKeys.DataCardKeys.Any(k => DealPropertyName(k) is not null);
+
+    /// <summary>
+    /// Verknüpfungslabel (<c>associationTypes[].label</c>, ohne Groß-/Kleinschreibung), an dem bei mehreren verknüpften
+    /// Kontakten der eine Kunde erkannt wird. Leer (Default) = es muss genau ein Kontakt verknüpft sein.
+    /// </summary>
+    public string ContactAssociationLabel { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Präfix aller Notizen des Autopiloten („{Prefix}: …“), damit sich die Aktivitäten in HubSpot filtern lassen.
+    /// </summary>
+    public string NotePrefix { get; set; } = "PV-Pilot";
+
     /// <summary>Objekttyp der Kontakte (Verknüpfung Deal → Kontakt, Lesen der Kundendaten).</summary>
     public const string ContactObjectType = "contacts";
 
@@ -119,6 +164,31 @@ public sealed class HubSpotNabStatusValues
 
     /// <summary>Karte mit Lücken (Liste in <c>NabFehlendeDaten</c>).</summary>
     public string Incomplete { get; set; } = string.Empty;
+}
+
+/// <summary>Eine Status-Property (Auswahl) am Objekt mit der Zuordnung Zustand → Optionswert.</summary>
+public sealed class HubSpotStatusProperty
+{
+    /// <summary>Interner HubSpot-Property-Name. Leer = Eintrag inaktiv, wird nicht geschrieben.</summary>
+    public string PropertyName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// <see cref="ProcessState"/>-Name (ohne Groß-/Kleinschreibung) → interner Optionswert der Property.
+    /// Ein nicht genannter Zustand (oder leerer Optionswert) wird in diese Property nicht geschrieben; der alte Wert bleibt stehen.
+    /// </summary>
+    public Dictionary<string, string> Values { get; set; } = [];
+
+    internal bool IsActive => !string.IsNullOrWhiteSpace(PropertyName);
+
+    /// <summary>Optionswert zum Zustand (getrimmt); <c>null</c>, wenn der Zustand nicht abgebildet ist.</summary>
+    public string? ValueFor(ProcessState state) =>
+        Values.Where(e => string.Equals(e.Key.Trim(), state.ToString(), StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(e.Value))
+            .Select(e => e.Value.Trim())
+            .FirstOrDefault();
+
+    /// <summary>Alle Optionswerte, die der Autopilot in diese Property schreiben kann (getrimmt, ohne leere).</summary>
+    internal IEnumerable<string> WrittenValues =>
+        Values.Values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim()).Distinct(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Eine Property-Änderung am Projekt, die ein Ereignis auslöst.</summary>

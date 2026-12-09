@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using PvAutopilot.Core.Notifications;
 using PvAutopilot.Core.Submission;
 
 namespace PvAutopilot.Core.Processes.Steps;
@@ -43,7 +44,7 @@ public abstract class SubmissionStepBase(SubmissionStage stage, IOptions<Submiss
                 if (options.Value.ContinueAfterDryRun)
                 {
                     process.TransitionTo(stage.Submitted, now, "DryRun – nicht versendet, Ablauf simuliert");
-                    return StepResult.Continue;
+                    return StepResult.Submitted(new SubmissionAuditDetails(stage.Kind, channelName, DryRun: true, result.ExternalReference));
                 }
                 return StepResult.Wait($"DryRun – {Label} erzeugt, nicht versendet");
 
@@ -66,7 +67,8 @@ public abstract class SubmissionStepBase(SubmissionStage stage, IOptions<Submiss
             case SubmissionOutcome.Sent or SubmissionOutcome.AlreadySent:
                 await onSubmitted(result, now, ct);
                 process.TransitionTo(stage.Submitted, now, $"{Label} eingereicht über {channelName}");
-                return StepResult.Continue;
+                // Strukturiert fürs Audit (Versand-Notiz), unabhängig vom Text des Vermerks.
+                return StepResult.Submitted(new SubmissionAuditDetails(stage.Kind, channelName, DryRun: false, result.ExternalReference));
 
             case SubmissionOutcome.Uncertain:
                 process.Block($"{Label}: Versandstatus unklar – bitte manuell prüfen", now);

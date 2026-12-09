@@ -1,3 +1,4 @@
+using PvAutopilot.Core.Notifications;
 using PvAutopilot.Core.Processes;
 using PvAutopilot.Core.Processes.Steps;
 using PvAutopilot.Core.Submission;
@@ -272,7 +273,8 @@ public class ProcessStepTests
         await step.ExecuteAsync(process, default);
 
         _h.Submission.Mode = SubmissionMode.Live;
-        Assert.Same(StepResult.Continue, await step.ExecuteAsync(process, default));
+        var submitted = Assert.IsType<StepResult.ContinueResult>(await step.ExecuteAsync(process, default));
+        Assert.Equal(new SubmissionAuditDetails(SubmissionKind.Netzanmeldung, _h.Adapter.FakeChannel.Name, DryRun: false, "NB-4711"), submitted.Submission);
 
         Assert.Equal(ProcessState.NetzanmeldungSubmitted, process.State);
         Assert.Single(_h.Adapter.FakeChannel.Sent);
@@ -313,7 +315,7 @@ public class ProcessStepTests
 
         var result = await _h.MastrStep().ExecuteAsync(process, default);
 
-        Assert.Same(StepResult.Continue, result);
+        Assert.Equal(SubmissionKind.Mastr, Assert.IsType<StepResult.ContinueResult>(result).Submission?.Kind);
         Assert.Equal(ProcessState.MastrRegistered, process.State);
         Assert.Equal(("SEE900000000001", "SSE900000000002"), (process.MastrNummerAnlage, process.MastrNummerSpeicher));
         Assert.Equal(1, _h.Registrar.Calls);
@@ -349,7 +351,7 @@ public class ProcessStepTests
 
         var result = await _h.MastrStep().ExecuteAsync(process, default);
 
-        Assert.Same(StepResult.Continue, result);
+        Assert.Equal(SubmissionKind.Mastr, Assert.IsType<StepResult.ContinueResult>(result).Submission?.Kind);
         Assert.Equal(ProcessState.MastrRegistered, process.State);
         Assert.Equal(("SEE900000000001", "SSE900000000002"), (process.MastrNummerAnlage, process.MastrNummerSpeicher));
         Assert.Equal(0, _h.Registrar.Calls);

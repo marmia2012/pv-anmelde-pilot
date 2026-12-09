@@ -27,23 +27,48 @@ public class ReinsolarNabConfigTests
     }
 
     [Fact]
-    public void Nab_properties_are_mapped_to_the_nab_prefixed_deal_properties()
+    public void Nab_and_order_properties_are_not_mapped_for_reinsolar()
     {
         var o = Load();
 
-        Assert.Equal("nab__datenkarte", o.PropertyName(K.NabDatenkarte));
-        Assert.Equal("nab__status", o.PropertyName(K.NabStatus));
-        Assert.Equal("nab__fehlende_daten", o.PropertyName(K.NabFehlendeDaten));
-        Assert.Equal("nab__zuletzt_aktualisiert", o.PropertyName(K.NabZuletztAktualisiert));
+        foreach (var key in new[]
+        {
+            K.NabDatenkarte, K.NabStatus, K.NabFehlendeDaten, K.NabZuletztAktualisiert,
+            K.AuftragUnterschriftsdatum, K.AuftragKwp, K.AuftragModule, K.AuftragWechselrichter, K.AuftragWrLeistungKw,
+            K.AuftragSpeicherVorhanden, K.AuftragSpeicher, K.AuftragSpeicherKwh,
+            K.AuftragWallboxVorhanden, K.AuftragWallbox, K.AuftragWallboxKw,
+        })
+            Assert.Null(o.PropertyName(key));
     }
 
     [Fact]
-    public void Nab_status_values_are_the_two_options_of_the_select_property()
+    public void Nab_status_values_are_removed_from_the_instance()
     {
         var o = Load();
 
-        Assert.Equal("Karte bereit", o.NabStatusValues.Complete);
-        Assert.Equal("Daten fehlen", o.NabStatusValues.Incomplete);
+        Assert.Equal(string.Empty, o.NabStatusValues.Complete);
+        Assert.Equal(string.Empty, o.NabStatusValues.Incomplete);
+    }
+
+    [Fact]
+    public void Project_structure_settings_start_empty_and_note_prefix_is_the_default()
+    {
+        var o = Load();
+
+        Assert.True(o.ObjectIsDeal);
+        Assert.Empty(o.ContactAssociationLabel);
+        Assert.Equal("PV-Pilot", o.NotePrefix);
+        Assert.All(o.DealProperties.Values, v => Assert.True(string.IsNullOrWhiteSpace(v)));
+    }
+
+    [Fact]
+    public void Status_properties_per_card_are_prepared_but_inactive_until_the_structure_is_read()
+    {
+        var o = Load();
+
+        Assert.Equal(3, o.StatusProperties.Count);
+        Assert.All(o.StatusProperties, p => Assert.True(string.IsNullOrWhiteSpace(p.PropertyName)));
+        Assert.All(o.StatusProperties, p => Assert.Empty(p.Values));
     }
 
     [Fact]

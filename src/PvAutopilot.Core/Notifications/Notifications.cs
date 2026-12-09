@@ -32,7 +32,17 @@ public interface ICrmStatusSink
 }
 
 /// <summary>Ein Eintrag im Audit-Log. <see cref="Level"/> entscheidet, ob ein Ziel ihn übernimmt (Serilog: immer).</summary>
-public sealed record AuditEvent(string Type, string Message, AuditLevel Level);
+/// <param name="Submission">
+/// Nur beim Zustandswechsel in einen „Eingereicht“-Zustand: strukturierte Angaben zum Versand (Kanal, DryRun, Nummer)
+/// für die Versand-Notiz im CRM. Nicht Teil von <paramref name="Message"/> und nicht für den technischen Log.
+/// </param>
+public sealed record AuditEvent(string Type, string Message, AuditLevel Level, SubmissionAuditDetails? Submission = null);
+
+/// <summary>
+/// Versand einer Einreichungsstufe, wie ihn der Schritt festgestellt hat: Stufe, technischer Kanalname
+/// (<see cref="ISubmissionChannel.Name"/>), ob nur simuliert (DryRun), und die Vorgangs-/Entwurfsnummer aus dem Versand, soweit geliefert.
+/// </summary>
+public sealed record SubmissionAuditDetails(SubmissionKind Kind, string Channel, bool DryRun, string? Reference);
 
 /// <summary>
 /// Stufe eines Audit-Ereignisses bzw. Filter eines Audit-Ziels: <see cref="Verbose"/> = alles,

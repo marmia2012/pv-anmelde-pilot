@@ -24,6 +24,8 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
             errors.Add("HubSpot:TimeZone muss eine gültige IANA-Zeitzone sein (Default Europe/Berlin).");
         if (!Enum.IsDefined(options.AuditLevel))
             errors.Add("HubSpot:AuditLevel muss Verbose, Info oder Error sein.");
+        if (string.IsNullOrWhiteSpace(options.NotePrefix))
+            errors.Add("HubSpot:NotePrefix darf nicht leer sein (Default PV-Pilot); das Präfix macht die Notizen des Autopiloten filterbar.");
         if (string.IsNullOrWhiteSpace(options.VollmachtFileNamePattern))
             errors.Add("HubSpot:VollmachtFileNamePattern darf nicht leer sein, sonst gälte jedes PDF als EVU-Vollmacht.");
         if (!options.TriggerRules.Any(r => r.Kind == ProcessTriggerKind.Start && !string.IsNullOrWhiteSpace(r.PropertyName)))
@@ -39,7 +41,7 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
         }
 
         // Schlüssel sind case-insensitiv; zwei Einträge, die sich nur in der Schreibweise unterscheiden, sind eine Doppelung.
-        foreach (var (name, map) in new[] { ("Properties", options.Properties), ("ContactProperties", options.ContactProperties) })
+        foreach (var (name, map) in new[] { ("Properties", options.Properties), ("ContactProperties", options.ContactProperties), ("DealProperties", options.DealProperties) })
         {
             foreach (var group in map.Keys.GroupBy(k => k, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
                 errors.Add($"HubSpot:{name}: Schlüssel doppelt (nur Groß-/Kleinschreibung verschieden): {string.Join(", ", group)}.");
@@ -55,13 +57,116 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
                     + "ein Schlüssel steht entweder am Deal oder am Kontakt.");
         }
 
+        // DealProperties: nur für ein Arbeitsobjekt, das kein Deal ist; ein Schlüssel steht in genau einer der drei Maps.
+        var configuredDealKeys = options.DealProperties.Where(e => !string.IsNullOrWhiteSpace(e.Value)).Select(e => e.Key).ToList();
+        if (options.ObjectIsDeal && configuredDealKeys.Count > 0)
+            errors.Add($"HubSpot:DealProperties ist gesetzt ({string.Join(", ", configuredDealKeys)}), aber HubSpot:ObjectTypeId ist der Deal ({options.ObjectTypeId}); "
+                + "die Werte gehören dann nach HubSpot:Properties. DealProperties nur für ein anderes Arbeitsobjekt (z. B. Projekt) verwenden.");
+        foreach (var (key, value) in options.DealProperties)
+        {
+            if (!HubSpotPropertyKeys.DealKeys.Contains(key, StringComparer.OrdinalIgnoreCase))
+                errors.Add($"HubSpot:DealProperties:{key}: Schlüssel unbekannt oder nicht am Deal erlaubt "
+                    + $"(erlaubt: {string.Join(", ", HubSpotPropertyKeys.DealKeys)}).");
+            else if (!string.IsNullOrWhiteSpace(value))
+            {
+                if (options.PropertyName(key) is not null)
+                    errors.Add($"HubSpot:DealProperties:{key} ist auch in HubSpot:Properties gesetzt; "
+                        + "ein Schlüssel steht nur an einer Stelle (Objekt, Kontakt oder Deal).");
+                if (options.ContactPropertyName(key) is not null)
+                    errors.Add($"HubSpot:DealProperties:{key} ist auch in HubSpot:ContactProperties gesetzt; "
+                        + "ein Schlüssel steht nur an einer Stelle (Objekt, Kontakt oder Deal).");
+            }
+        }
+
         if (options.PropertyName(HubSpotPropertyKeys.NabStatus) is not null
             && (string.IsNullOrWhiteSpace(options.NabStatusValues.Complete) || string.IsNullOrWhiteSpace(options.NabStatusValues.Incomplete)))
             errors.Add("HubSpot:Properties:NabStatus ist gesetzt; dann braucht HubSpot:NabStatusValues die Optionswerte Complete und Incomplete.");
         if (!string.IsNullOrWhiteSpace(options.NabStatusValues.Complete)
             && string.Equals(options.NabStatusValues.Complete.Trim(), options.NabStatusValues.Incomplete?.Trim(), StringComparison.OrdinalIgnoreCase))
             errors.Add("HubSpot:NabStatusValues: Complete und Incomplete dürfen nicht gleich sein, sonst ist der Status der NAB-Karte nicht unterscheidbar.");
+
+        errors.AddRange(StatusPropertyErrors(options));
+        errors.AddRange(EchoErrors(options));
         return errors;
+    }
+
+    /// <summary>Property-Namen sind in HubSpot klein geschrieben; verglichen wird getrimmt und ohne Groß-/Kleinschreibung.</summary>
+    private static bool SameProperty(string? a, string? b) =>
+        !string.IsNullOrWhiteSpace(a) && string.Equals(a.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Schlüssel aus <see cref="HubSpotOptions.Properties"/>, die der <see cref="HubSpotStatusSink"/> schreibt.</summary>
+    private static readonly string[] StatusSinkKeys =
+    [
+        HubSpotPropertyKeys.Status, HubSpotPropertyKeys.Fehlertext, HubSpotPropertyKeys.Netzbetreiber,
+        HubSpotPropertyKeys.MastrNummerAnlage, HubSpotPropertyKeys.MastrNummerSpeicher,
+    ];
+
+    private static IEnumerable<string> StatusPropertyErrors(HubSpotOptions options)
+    {
+        var stateNames = Enum.GetNames<ProcessState>();
+        for (var i = 0; i < options.StatusProperties.Count; i++)
+        {
+            var entry = options.StatusProperties[i];
+            var label = $"HubSpot:StatusProperties:{i}";
+
+            // Auch ein inaktiver Eintrag (leerer PropertyName) wird geprüft: ein Tippfehler im Zustand fiele sonst erst beim Aktivieren auf.
+            foreach (var key in entry.Values.Keys.Where(k => !stateNames.Contains(k.Trim(), StringComparer.OrdinalIgnoreCase)))
+                yield return $"{label}:Values: unbekannter Zustand „{key}“ (erlaubt: {string.Join(", ", stateNames)}).";
+            foreach (var group in entry.Values.Keys.GroupBy(k => k.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+                yield return $"{label}:Values: Zustand doppelt (nur Groß-/Kleinschreibung verschieden): {string.Join(", ", group)}.";
+
+            if (!entry.IsActive)
+                continue;
+
+            if (options.StatusProperties.Take(i).Any(earlier => SameProperty(earlier.PropertyName, entry.PropertyName)))
+                yield return $"{label}: Property {entry.PropertyName.Trim()} ist schon in einem früheren Eintrag von HubSpot:StatusProperties gesetzt; je Property ein Eintrag.";
+
+            foreach (var key in StatusSinkKeys.Where(k => SameProperty(options.PropertyName(k), entry.PropertyName)))
+                yield return $"{label}: Property {entry.PropertyName.Trim()} ist auch HubSpot:Properties:{key}; "
+                    + "der Status-Spiegel würde sie im selben PATCH zweimal setzen. Eine eigene Property verwenden.";
+        }
+    }
+
+    /// <summary>
+    /// Echo-Regel: Was der Autopilot selbst schreibt, darf keine Trigger-Regel auf derselben Property auslösen – sonst meldet HubSpot
+    /// die eigene Änderung per Webhook zurück und der Autopilot löst sich selbst aus. Geschrieben werden die Optionswerte aus
+    /// <see cref="HubSpotOptions.StatusProperties"/> und in <c>Properties:Status</c> jeder Zustandsname. Eine aktive Regel ohne Values
+    /// (auch eine Datumsregel) löst bei jedem Wert aus und kollidiert deshalb mit jeder geschriebenen Property.
+    /// Vergleich wie im Webhook (<see cref="HubSpotTriggerEvaluator.ValueMatches"/>: getrimmt, ohne Groß-/Kleinschreibung, Teilwerte bei „a;b“).
+    /// </summary>
+    private static IEnumerable<string> EchoErrors(HubSpotOptions options)
+    {
+        var written = new List<(string Source, string Property, List<string> Values)>();
+        if (options.PropertyName(HubSpotPropertyKeys.Status) is { } statusProperty)
+            written.Add(("HubSpot:Properties:Status", statusProperty, Enum.GetNames<ProcessState>().ToList()));
+        for (var i = 0; i < options.StatusProperties.Count; i++)
+        {
+            var entry = options.StatusProperties[i];
+            if (entry.IsActive)
+                written.Add(($"HubSpot:StatusProperties:{i}", entry.PropertyName.Trim(), entry.WrittenValues.ToList()));
+        }
+
+        for (var r = 0; r < options.TriggerRules.Count; r++)
+        {
+            var rule = options.TriggerRules[r];
+            if (!rule.IsActive)
+                continue;
+            var ruleValues = rule.Values.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
+
+            foreach (var (source, property, values) in written.Where(w => SameProperty(w.Property, rule.PropertyName) && w.Values.Count > 0))
+            {
+                if (ruleValues.Count == 0)
+                {
+                    yield return $"HubSpot:TriggerRules:{r} ({rule.Kind}) löst bei jedem Wert der Property {property} aus, "
+                        + $"in die der Autopilot schreibt ({source}); das wäre eine Echo-Schleife. Eigene Property für den Trigger verwenden.";
+                    continue;
+                }
+
+                foreach (var value in values.Where(v => HubSpotTriggerEvaluator.ValueMatches(ruleValues, v)))
+                    yield return $"HubSpot:TriggerRules:{r} ({rule.Kind}) löst bei Wert „{value}“ der Property {property} aus, "
+                        + $"den der Autopilot selbst schreibt ({source}); das wäre eine Echo-Schleife. Wert oder Property trennen.";
+            }
+        }
     }
 
     /// <summary>Regeln, die gültig, aber noch nicht vollständig konfiguriert sind und deshalb nichts auslösen.</summary>
@@ -78,6 +183,12 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
                 warnings.Add($"HubSpot:TriggerRules:{i} ({rule.Kind}) hat keinen PropertyName und ist inaktiv.");
             else if (!rule.IsActive)
                 warnings.Add($"HubSpot:TriggerRules:{i} ({rule.Kind}) hat keine Values und ist inaktiv (sonst löste jeder Wert aus).");
+        }
+        for (var i = 0; i < options.StatusProperties.Count; i++)
+        {
+            var entry = options.StatusProperties[i];
+            if (entry.IsActive && !entry.WrittenValues.Any())
+                warnings.Add($"HubSpot:StatusProperties:{i} ({entry.PropertyName.Trim()}) hat keine Zuordnung in Values und schreibt nichts.");
         }
         return warnings;
     }
@@ -96,6 +207,10 @@ public sealed class HubSpotTriggerRulesStartupCheck(IOptions<HubSpotOptions> opt
         logger.LogInformation("HubSpot: Objekttyp {ObjectTypeId}, WriteEnabled {WriteEnabled}, AuditLevel {AuditLevel}",
             o.ObjectTypeId, o.WriteEnabled, o.AuditLevel);
         logger.LogInformation("HubSpot: Zeitzone für Datum-Uhrzeit-Werte {TimeZone}", o.TimeZone);
+        logger.LogInformation("HubSpot: Kontaktauswahl über Verknüpfungslabel {UsesContactLabel}, Deal-Properties {DealPropertyCount}",
+            !string.IsNullOrWhiteSpace(o.ContactAssociationLabel), o.DealProperties.Count(p => !string.IsNullOrWhiteSpace(p.Value)));
+        logger.LogInformation("HubSpot: Status-Property (Zustandsname) {UsesStatusProperty}, Status-Properties je Karte aktiv {StatusPropertyCount}",
+            o.PropertyName(HubSpotPropertyKeys.Status) is not null, o.StatusProperties.Count(p => p.IsActive));
         foreach (var warning in HubSpotOptionsValidator.Warnings(options.Value))
             logger.LogWarning("{TriggerRuleWarning}", warning);
         return Task.CompletedTask;
