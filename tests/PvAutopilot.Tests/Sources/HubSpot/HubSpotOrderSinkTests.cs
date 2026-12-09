@@ -627,8 +627,9 @@ public class HubSpotOrderSinkTests
 
     [Theory]
     [InlineData(HttpStatusCode.BadRequest)]
-    [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.UnprocessableEntity)]
     public async Task Permanently_rejected_patch_alerts_once_and_the_rest_is_still_transferred(HttpStatusCode status)
     {
         _patchStatus = status;
@@ -669,7 +670,19 @@ public class HubSpotOrderSinkTests
         }
     }
 
+    [Fact]
+    public async Task Rejected_patch_alert_names_the_retry_path_with_project_and_explicit_signature()
+    {
+        _patchStatus = HttpStatusCode.UnprocessableEntity;
+
+        await Sink().PublishAsync(Order(), Pdf, default);
+
+        Assert.Contains($"POST /admin/reonic/projects/reonic-1/order-sync?signatureRequestId={Sig}", Assert.Single(_alert.Sent).Body);
+    }
+
     [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.TooManyRequests)]
     [InlineData(HttpStatusCode.InternalServerError)]
     [InlineData(HttpStatusCode.BadGateway)]

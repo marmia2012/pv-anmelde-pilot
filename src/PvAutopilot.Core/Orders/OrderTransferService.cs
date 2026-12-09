@@ -155,7 +155,7 @@ public sealed class OrderTransferService(
     /// </summary>
     private async Task<(bool Written, bool Complete)> PublishNabCardAsync(string planningProjectId, string dealId, string signature, CancellationToken ct)
     {
-        var data = await planning.GetPlanningDataAsync(planningProjectId, ct);
+        var data = await planning.GetPlanningDataAsync(planningProjectId, ct, signature);
         var card = NabCardRenderer.Render(data, time.GetUtcNow());
         var written = await sink.PublishNabCardAsync(dealId, signature, card, ct);
         if (written)

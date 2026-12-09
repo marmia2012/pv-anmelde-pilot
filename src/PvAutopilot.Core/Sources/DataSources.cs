@@ -11,7 +11,11 @@ public interface ICrmProjectSource
 /// <summary>Planungs-Datenquelle (Instanz reinsolar: Reonic). Liefert Komponenten, Zähler und Fotos.</summary>
 public interface IPlanningDataSource
 {
-    Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct);
+    /// <param name="signatureRequestId">
+    /// Signatur, deren Variante gilt (Auftragsübernahme: die übertragene). <c>null</c> = die jüngste unterschriebene (Netzanmeldung).
+    /// Ist sie gegeben, aber nicht sichtbar oder nicht unterschrieben, meldet die Quelle eine Lücke statt auf eine andere auszuweichen.
+    /// </param>
+    Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct, string? signatureRequestId = null);
 }
 
 /// <summary>Produktunterlagen je Komponente (Instanz reinsolar: SharePoint): Datenblatt, Einheiten- und NA-Schutz-Zertifikat.</summary>

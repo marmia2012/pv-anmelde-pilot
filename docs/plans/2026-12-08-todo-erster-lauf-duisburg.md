@@ -23,7 +23,9 @@ Offen:
 - [x] ~~Kontakt-Properties prüfen~~ (09.12.): Alle Standardnamen sind vorhanden. Telefon ist `phone`. Ältere Kontakte haben PLZ/Ort teils nur in `address`, neue meist getrennt.
 - [x] **MaStR-Login liegt am Kontakt** (`mstr__benutzername`, `mstr___passwort`): Der Autopilot liest ihn seit 09.12. vom Kontakt (Branch `feature/nab-card-transfer`), neuer Lauf über `checklist` „MStR registriert“. Stand 09.12. ist der Login bei keinem Kontakt gefüllt.
 - [ ] Properties, die Michael noch anlegen muss, stehen in Block 6. Bis dahin bleiben die Felder leer, und die zugehörigen Trigger sind inaktiv.
-- [ ] Zur Kenntnis: Die Start-Stage kann vor dem Eingang der Vollmacht liegen. Dann gibt es eine Aufgabe  Werte der Instanz (Martin)
+- [ ] Zur Kenntnis: Die Start-Stage kann vor dem Eingang der Vollmacht liegen. Dann gibt es eine Aufgabe, und der Vorgang wartet in `Created` bis zum nächsten Lauf (Watchdog oder `POST /admin/processes/{id}/run`).
+
+## 3. Werte der Instanz (Martin)
 
 `config/instances/reinsolar/instance.json`, Abschnitt `Errichter`:
 

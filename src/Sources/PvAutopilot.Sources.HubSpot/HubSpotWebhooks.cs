@@ -97,11 +97,13 @@ public sealed class HubSpotTriggerEvaluator(IOptions<HubSpotOptions> options, IL
         && (rule.Values.Count == 0 || ValueMatches(rule.Values, e.PropertyValue!));
 
     /// <summary>
-    /// Ganzer Wert (getrimmt) gleich einem der <paramref name="values"/>, sonst bei Mehrfachauswahl (HubSpot-Wert <c>a;b;c</c>)
-    /// ein Teilwert (getrimmt) – jeweils ohne Groß-/Kleinschreibung. Einfache Werte verhalten sich wie bisher.
+    /// Ganzer Wert (getrimmt) gleich einem der <paramref name="configured"/>, sonst bei Mehrfachauswahl (HubSpot-Wert <c>a;b;c</c>)
+    /// ein Teilwert (getrimmt) – jeweils ohne Groß-/Kleinschreibung, auch die konfigurierten Werte getrimmt. Auch Einzelwert-Properties
+    /// mit „;“ im Wert werden so aufgeteilt (Teilwert genügt).
     /// </summary>
-    public static bool ValueMatches(IReadOnlyCollection<string> values, string propertyValue)
+    public static bool ValueMatches(IReadOnlyCollection<string> configured, string propertyValue)
     {
+        var values = configured.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim()).ToList();
         var whole = propertyValue.Trim();
         if (values.Contains(whole, StringComparer.OrdinalIgnoreCase))
             return true;

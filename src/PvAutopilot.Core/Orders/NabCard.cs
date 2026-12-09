@@ -49,8 +49,8 @@ public static class NabCardRenderer
 
         Section("Anlage");
         Field("Neuerrichtung/Erweiterung", data.Installationsart?.ToString());
-        Field("Gesamtleistung kWp", data.Module.Count == 0 ? null : Number(data.Module.Sum(m => m.LeistungWp * m.Anzahl) / 1000m, "0.###"));
-        Field("Wechselrichterleistung kW", data.Wechselrichter.Count == 0 ? null : Number(data.Wechselrichter.Sum(w => w.LeistungW * w.Anzahl) / 1000m, "0.###"));
+        Field("Gesamtleistung kWp", Total(data.Module.Select(m => (m.LeistungWp, m.Anzahl))));
+        Field("Wechselrichterleistung kW", Total(data.Wechselrichter.Select(w => (w.LeistungW, w.Anzahl))));
 
         Section("Module");
         if (data.Module.Count == 0)
@@ -62,7 +62,7 @@ public static class NabCardRenderer
                 Line($"Modul {i + 1}:");
             Field("Hersteller", m.Hersteller);
             Field("Modell", m.Modell);
-            Field("Wp", Number(m.LeistungWp));
+            Field("Wp", Measure(m.LeistungWp));
             Field("Anzahl", Number(m.Anzahl));
         }
 
@@ -76,7 +76,7 @@ public static class NabCardRenderer
                 Line($"Wechselrichter {i + 1}:");
             Field("Hersteller", w.Hersteller);
             Field("Modell", w.Modell);
-            Field("kW", Number(w.LeistungW / 1000m, "0.###"));
+            Field("kW", Measure(w.LeistungW / 1000m, "0.###"));
             Field("Anzahl", Number(w.Anzahl));
         }
 
@@ -85,7 +85,7 @@ public static class NabCardRenderer
         {
             Field("Hersteller", s.Hersteller);
             Field("Modell", s.Modell);
-            Field("kWh", Number(s.KapazitaetKwh));
+            Field("kWh", Measure(s.KapazitaetKwh));
         }
         else
             Line(None);
@@ -95,7 +95,7 @@ public static class NabCardRenderer
         {
             Field("Hersteller", wb.Hersteller);
             Field("Modell", wb.Modell);
-            Field("kW", Number(wb.LeistungKw));
+            Field("kW", Measure(wb.LeistungKw));
             Field("Anzahl", Number(wb.Anzahl));
         }
         else
@@ -126,7 +126,8 @@ public static class NabCardRenderer
         Field("Messkonzept", data.Messkonzept);
         Field("Bemerkung", data.MesskonzeptBemerkung);
 
-        var problems = data.Problems.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToList();
+        // Doppelte Lücken (nach Trim) nur einmal, Reihenfolge bleibt.
+        var problems = data.Problems.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).Distinct(StringComparer.Ordinal).ToList();
         return new NabCard(
             text.ToString().TrimEnd('\n'),
             problems.Count == 0,
@@ -148,9 +149,28 @@ public static class NabCardRenderer
         _ => typ.ToString(),
     };
 
-    private static string Value(string? value) => string.IsNullOrWhiteSpace(value) ? Empty : value.Trim();
+    /// <summary>Leer → „–“; mehrzeilige Werte einzeilig mit „ / “, damit die Struktur „Feld: Wert“ erhalten bleibt.</summary>
+    private static string Value(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return Empty;
+        var lines = value.Split(['\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(" / ", lines);
+    }
 
     private static string Number(decimal value, string format = "0.##") => value.ToString(format, German);
+
+    /// <summary>Leistung bzw. Kapazität; 0 (oder kleiner) heißt im Katalog „unbekannt“ → <c>null</c> („–“).</summary>
+    private static string? Measure(decimal value, string format = "0.##") => value > 0 ? Number(value, format) : null;
+
+    /// <summary>Summe Leistung × Anzahl / 1000; „–“, wenn keine Position da ist oder ein beteiligter Wert 0/unbekannt ist.</summary>
+    private static string? Total(IEnumerable<(decimal Leistung, decimal Anzahl)> positions)
+    {
+        var list = positions.ToList();
+        if (list.Count == 0 || list.Any(p => p.Leistung <= 0 || p.Anzahl <= 0))
+            return null;
+        return Number(list.Sum(p => p.Leistung * p.Anzahl) / 1000m, "0.###");
+    }
 
     private static string? Join(params string?[] parts)
     {

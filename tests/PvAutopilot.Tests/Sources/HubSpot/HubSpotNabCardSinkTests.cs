@@ -236,10 +236,25 @@ public class HubSpotNabCardSinkTests
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]
-    [InlineData(HttpStatusCode.NotFound)]
-    public async Task Other_4xx_including_auth_errors_are_permanent_like_the_order_patch(HttpStatusCode status)
+    public async Task Auth_errors_are_technical_and_thrown_so_the_job_retries(HttpStatusCode status)
     {
-        // Dokumentiert das Verhalten laut Plan (4xx außer 429), identisch zum Auftrag-PATCH und HubSpotStatusSink.
+        // 401/403 = Token bzw. Scope, kein Konfigurationsfehler der Properties: Retry, danach Alarm des OrderTransferJob.
+        _patchStatus = status;
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => Sink().PublishNabCardAsync(Deal, Sig, Card(), default));
+
+        Assert.Equal(status, ex.StatusCode);
+        Assert.Empty(_alert.Sent);
+        Assert.DoesNotContain(NabKey(Deal, Sig), _ledger.Records.Keys);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.UnprocessableEntity)]
+    public async Task Validation_errors_are_permanent_and_alert_once(HttpStatusCode status)
+    {
         _patchStatus = status;
 
         var written = await Sink().PublishNabCardAsync(Deal, Sig, Card(), default);
@@ -247,6 +262,19 @@ public class HubSpotNabCardSinkTests
         Assert.False(written);
         Assert.Single(_alert.Sent);
         Assert.DoesNotContain(NabKey(Deal, Sig), _ledger.Records.Keys);
+    }
+
+    [Fact]
+    public async Task Alert_names_the_retry_path_with_the_explicit_signature_and_no_longer_claims_order_properties_are_fine()
+    {
+        _patchStatus = HttpStatusCode.BadRequest;
+
+        await Sink().PublishNabCardAsync(Deal, Sig, Card(), default);
+
+        var body = Assert.Single(_alert.Sent).Body;
+        Assert.Contains($"POST /admin/reonic/projects/<Reonic-Projekt>/order-sync?signatureRequestId={Sig}", body);
+        Assert.Contains("Artikel und PDF", body);
+        Assert.DoesNotContain("Auftrags-Properties", body);
     }
 
     [Theory]
@@ -303,5 +331,22 @@ public class HubSpotNabStatusValuesValidationTests
         options.NabStatusValues = new();
 
         Assert.Empty(HubSpotOptionsValidator.Errors(options));
+    }
+}
+
+/// <summary>Startprüfung: gleiche Optionswerte für vollständig und unvollständig.</summary>
+public class HubSpotNabStatusValuesDistinctTests
+{
+    [Theory]
+    [InlineData("Karte bereit", "Karte bereit")]
+    [InlineData("Karte bereit", " karte BEREIT ")]
+    public void Equal_complete_and_incomplete_values_are_a_startup_error(string complete, string incomplete)
+    {
+        var options = HubSpotRig.DefaultOptions();
+        options.NabStatusValues = new() { Complete = complete, Incomplete = incomplete };
+
+        var error = Assert.Single(HubSpotOptionsValidator.Errors(options));
+        Assert.Contains("NabStatusValues", error);
+        Assert.Contains("nicht gleich", error);
     }
 }

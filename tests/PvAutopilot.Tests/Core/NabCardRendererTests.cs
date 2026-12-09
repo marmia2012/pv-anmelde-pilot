@@ -173,4 +173,57 @@ public class NabCardRendererTests
     {
         Assert.Equal(NabCardRenderer.Render(Full(), At), NabCardRenderer.Render(Full(), At));
     }
+
+    [Fact]
+    public void Unknown_power_or_capacity_shows_a_dash_instead_of_zero()
+    {
+        var card = NabCardRenderer.Render(Full() with
+        {
+            Module = [new ModulPosition("Hersteller A", "Modul ?", 0m, 20m)],
+            Wechselrichter = [new WechselrichterPosition("Hersteller B", "WR ?", null, 0m, 1m, null)],
+            Speicher = new Batteriespeicher("Hersteller C", "Speicher ?", 0m, null),
+            Wallbox = new Wallbox("Hersteller D", "Box ?", 0m, 1m),
+        }, At);
+        var lines = Lines(card);
+
+        Assert.Contains("Wp: –", lines);
+        Assert.Contains("kW: –", lines);
+        Assert.Contains("kWh: –", lines);
+        Assert.Contains("Gesamtleistung kWp: –", lines);
+        Assert.Contains("Wechselrichterleistung kW: –", lines);
+        Assert.DoesNotContain(lines, l => l.EndsWith(": 0", StringComparison.Ordinal) && !l.StartsWith("Anzahl", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Total_is_a_dash_when_one_of_several_positions_is_unknown()
+    {
+        var card = NabCardRenderer.Render(Full() with
+        {
+            Module = [new ModulPosition("A", "M1", 450m, 20m), new ModulPosition("A", "M2", 0m, 4m)],
+            Wechselrichter = [new WechselrichterPosition("B", "W1", null, 8000m, 1m, 8m), new WechselrichterPosition("B", "W2", null, 5000m, 0m, 5m)],
+        }, At);
+        var lines = Lines(card);
+
+        Assert.Contains("Gesamtleistung kWp: –", lines);
+        Assert.Contains("Wechselrichterleistung kW: –", lines);
+        Assert.Contains("Wp: 450", lines);
+    }
+
+    [Fact]
+    public void Multiline_values_are_joined_with_a_slash_on_one_line()
+    {
+        var card = NabCardRenderer.Render(Full() with { MesskonzeptBemerkung = "Zeile eins\r\n  Zeile zwei \n\nZeile drei" }, At);
+
+        Assert.Contains("Bemerkung: Zeile eins / Zeile zwei / Zeile drei", Lines(card));
+        Assert.DoesNotContain("\r", card.Text);
+    }
+
+    [Fact]
+    public void Duplicate_problems_are_listed_once_in_their_first_order()
+    {
+        var card = NabCardRenderer.Render(Full() with { Problems = ["B fehlt", "A fehlt", " B fehlt ", "A fehlt"] }, At);
+
+        Assert.Equal(2, card.ProblemCount);
+        Assert.Equal("- B fehlt\n- A fehlt", card.MissingText);
+    }
 }

@@ -82,4 +82,21 @@ public class HubSpotTriggerValueMatchTests
         Assert.Single(Evaluate("x", options));
         Assert.Empty(Evaluate(null, options));
     }
+
+    [Theory]
+    [InlineData("a;MStR registriert;b")]
+    [InlineData("MStR registriert")]
+    public void Configured_values_are_compared_trimmed(string propertyValue)
+    {
+        Assert.True(HubSpotTriggerEvaluator.ValueMatches(["  MStR registriert "], propertyValue));
+        Assert.Equal([new ProcessTrigger(ProcessTriggerKind.MastrCredentialsProvided, "7")],
+            Evaluate(propertyValue, Options(" MStR registriert\t")));
+    }
+
+    [Fact]
+    public void Blank_configured_values_never_match()
+    {
+        Assert.False(HubSpotTriggerEvaluator.ValueMatches(["  "], "a;b"));
+        Assert.False(HubSpotTriggerEvaluator.ValueMatches([""], ";"));
+    }
 }

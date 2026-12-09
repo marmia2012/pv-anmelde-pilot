@@ -18,10 +18,12 @@ public class OrderTransferNabCardTests
         public Exception? Throw { get; set; }
         public Action? OnRead { get; set; }
         public List<string> Reads { get; } = [];
+        public List<string?> Signatures { get; } = [];
 
-        public Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct)
+        public Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct, string? signatureRequestId = null)
         {
             Reads.Add(planningProjectId);
+            Signatures.Add(signatureRequestId);
             OnRead?.Invoke();
             return Throw is null ? Task.FromResult(Data) : throw Throw;
         }
@@ -64,6 +66,17 @@ public class OrderTransferNabCardTests
         Assert.Equal([Project], _planning.Reads);
         Assert.True(result.NabCardWritten);
         Assert.True(result.NabCardComplete);
+    }
+
+    [Fact]
+    public async Task Planning_data_is_read_for_the_transferred_signature_also_without_a_reported_one()
+    {
+        _source.Order = Order(signature: "sig-jüngste");
+
+        await Service().TransferAsync(Project, null, default);
+
+        Assert.Equal(["sig-jüngste"], _planning.Signatures);
+        Assert.Equal("sig-jüngste", Assert.Single(_sink.NabCards).Signature);
     }
 
     [Fact]
