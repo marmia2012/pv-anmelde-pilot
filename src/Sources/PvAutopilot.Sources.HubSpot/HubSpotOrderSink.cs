@@ -21,7 +21,8 @@ namespace PvAutopilot.Sources.HubSpot;
 /// <c>order-pdf:&lt;signatur&gt;</c>. Vor dem ersten Write beansprucht die Signatur den Deal im Ledger (<see cref="OrderKey"/> =
 /// Signatur-ID, Anspruch statt Abschluss): eine andere Signatur bzw. ein anderes Projekt am selben Deal schreibt danach nichts,
 /// auch wenn die erste Übertragung abgebrochen ist, und legt nur eine Aufgabe an. Nichts wird gelöscht oder ersetzt.
-/// Ein dauerhaft abgelehnter PATCH der Auftrags-Properties (4xx außer 429) alarmiert einmal und blockiert den Rest nicht.
+/// Ein dauerhaft abgelehnter PATCH der Auftrags-Properties (400, 404, 409, 422; <see cref="IsPermanentValidation"/>) alarmiert einmal und blockiert den Rest nicht.
+/// Die lesbare NAB-Karte (<see cref="PublishNabCardAsync"/>) schreibt der Sink einmal je Deal und Signatur (<see cref="NabCardKey"/>).
 /// Logs enthalten nur Deal-ID, Signatur-ID, Anzahlen und Property-Namen – nie Namen, Preise, Texte, Dateinamen.
 /// </remarks>
 public sealed class HubSpotOrderSink(
@@ -38,6 +39,7 @@ public sealed class HubSpotOrderSink(
     public const string LineItemObjectType = "line_items";
     public const string WriteType = "Artikel";
     public const string PropertiesWriteType = "Auftrag-Properties";
+    public const string NabCardWriteType = "NAB-Karte";
 
     public const string SecondSignatureTaskTitle = "Zweite Unterschrift in Reonic – Auftrag nicht übernommen";
     public const string ForeignItemsTaskTitle = "Artikel am Deal prüfen (nicht vom PV Autopilot)";
@@ -49,6 +51,8 @@ public sealed class HubSpotOrderSink(
     public static string SecondSignatureTaskKey(string signatureRequestId) => $"order-second-signature:{signatureRequestId}";
     public static string ForeignItemsTaskKey(string signatureRequestId) => $"order-foreign-items:{signatureRequestId}";
     public static string PatchAlertKey(string signatureRequestId) => $"alert:order-patch:{signatureRequestId}";
+    public static string NabCardKey(string dealId, string signatureRequestId) => $"nabcard:{dealId}:{signatureRequestId}";
+    public static string NabCardPatchAlertKey(string signatureRequestId) => $"alert:nabcard-patch:{signatureRequestId}";
 
     /// <summary>Aufgabe zur Auftragsübernahme, immer am Deal <c>0-3</c>; vorher wird geprüft (lesend), ob der Deal existiert.</summary>
     public async Task<bool> CreateOrderTaskAsync(string dealId, string taskKey, string title, string body, CancellationToken ct)
@@ -144,10 +148,10 @@ public sealed class HubSpotOrderSink(
                 await api.UpdateObjectAsync(DealObjectTypeId, dealId, properties, ct);
                 logger.LogInformation("HubSpot-{WriteType} für Deal {DealId} geschrieben: {PropertyNames}", PropertiesWriteType, dealId, propertyNames);
             }
-            catch (HttpRequestException ex) when (HubSpotStatusSink.IsPermanent(ex.StatusCode))
+            catch (HttpRequestException ex) when (IsPermanentValidation(ex.StatusCode))
             {
                 propertiesRejected = true;
-                await PatchRejectedAsync(dealId, signature, (int)ex.StatusCode!.Value, propertyNames, ct);
+                await PatchRejectedAsync(dealId, order.PlanningProjectId, signature, (int)ex.StatusCode!.Value, propertyNames, ct);
             }
         }
         else
@@ -169,25 +173,116 @@ public sealed class HubSpotOrderSink(
     }
 
     /// <summary>
-    /// 4xx außer 429 (z. B. Property-Name falsch, Wert passt nicht zum Property-Typ): Wiederholen hilft nicht. Error-Log und einmal
+    /// Schreibt die NAB-Karte mit einem <c>PATCH</c> an den Deal: <c>NabDatenkarte</c> (Text), <c>NabStatus</c> (Optionswert aus
+    /// <see cref="HubSpotOptions.NabStatusValues"/>), <c>NabFehlendeDaten</c> (Liste, leer wenn vollständig) und
+    /// <c>NabZuletztAktualisiert</c> (Epoch-ms). Nicht zugeordnete Keys werden ausgelassen, ohne Zuordnung wird nichts geschrieben.
+    /// Höchstens einmal je Deal und Signatur (<see cref="NabCardKey"/> über <see cref="HubSpotWriteOnce"/>): eine wiederholte
+    /// Übernahme überschreibt keine Handkorrekturen. 400/404/409/422 (<see cref="IsPermanentValidation"/>): Error-Log und einmal Alarm (<see cref="NabCardPatchAlertKey"/>),
+    /// kein Ledger-Eintrag (ein späterer Lauf nach korrigierter Konfiguration schreibt). Kartentext und Werte nie im Log.
+    /// </summary>
+    public async Task<bool> PublishNabCardAsync(string dealId, string signatureRequestId, NabCard card, CancellationToken ct)
+    {
+        var o = options.Value;
+        var properties = NabCardProperties(card, o);
+        var propertyNames = properties.Keys.Order(StringComparer.Ordinal).ToList();
+        if (properties.Count == 0)
+        {
+            logger.LogDebug("HubSpot-{WriteType} für Deal {DealId} übersprungen: keine Nab*-Property konfiguriert", NabCardWriteType, dealId);
+            return false;
+        }
+        if (!o.WriteEnabled)
+        {
+            logger.LogDebug("HubSpot-{WriteType} für Deal {DealId} übersprungen (WriteEnabled=false): Signatur {SignatureRequestId}, "
+                + "Properties {PropertyNames}, vollständig {Complete}, {ProblemCount} Lücken",
+                NabCardWriteType, dealId, signatureRequestId, propertyNames, card.Complete, card.ProblemCount);
+            return false;
+        }
+
+        try
+        {
+            await once.RunAsync(NabCardWriteType, dealId, NabCardKey(dealId, signatureRequestId), async token =>
+            {
+                await api.UpdateObjectAsync(DealObjectTypeId, dealId, properties, token);
+                return dealId;
+            }, ct);
+            return true;
+        }
+        catch (HttpRequestException ex) when (IsPermanentValidation(ex.StatusCode))
+        {
+            var statusCode = (int)ex.StatusCode!.Value;
+            logger.LogError("HubSpot-{WriteType} für Deal {DealId} (Signatur {SignatureRequestId}) dauerhaft abgelehnt: HTTP {StatusCode}",
+                NabCardWriteType, dealId, signatureRequestId, statusCode);
+            await AlertOnceAsync(NabCardPatchAlertKey(signatureRequestId),
+                $"HubSpot: NAB-Karte für Deal {dealId} abgelehnt",
+                $"PATCH der NAB-Karte am Deal {dealId} (Signatur {signatureRequestId}): HTTP {statusCode}. Artikel und PDF "
+                + "sind davon nicht betroffen. Bitte HubSpot:Properties (Nab*), HubSpot:NabStatusValues und die Property-Typen prüfen: "
+                + $"{string.Join(", ", propertyNames)}. " + RetryHint(null, signatureRequestId),
+                ct);
+            return false;
+        }
+    }
+
+    /// <summary>Properties der NAB-Karte; nur zugeordnete Keys.</summary>
+    public static Dictionary<string, string> NabCardProperties(NabCard card, HubSpotOptions o)
+    {
+        var properties = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Set(string key, string value)
+        {
+            if (o.PropertyName(key) is { } name)
+                properties[name] = value;
+        }
+
+        Set(HubSpotPropertyKeys.NabDatenkarte, card.Text);
+        Set(HubSpotPropertyKeys.NabStatus, (card.Complete ? o.NabStatusValues.Complete : o.NabStatusValues.Incomplete).Trim());
+        Set(HubSpotPropertyKeys.NabFehlendeDaten, card.Complete ? string.Empty : card.MissingText);
+        Set(HubSpotPropertyKeys.NabZuletztAktualisiert, card.CreatedAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture));
+        return properties;
+    }
+
+    /// <summary>
+    /// 400/404/409/422 (z. B. Property-Name falsch, Wert passt nicht zum Property-Typ): Wiederholen hilft nicht. Error-Log und einmal
     /// je Signatur ein Alarm (<see cref="PatchAlertKey"/>), danach geht die Übertragung weiter.
     /// </summary>
-    private async Task PatchRejectedAsync(string dealId, string signature, int statusCode, IReadOnlyList<string> propertyNames, CancellationToken ct)
+    private async Task PatchRejectedAsync(string dealId, string? planningProjectId, string signature, int statusCode, IReadOnlyList<string> propertyNames, CancellationToken ct)
     {
         logger.LogError("HubSpot-{WriteType} für Deal {DealId} (Signatur {SignatureRequestId}) dauerhaft abgelehnt: HTTP {StatusCode}",
             PropertiesWriteType, dealId, signature, statusCode);
 
-        var key = PatchAlertKey(signature);
+        // Nur IDs, Statuscode und Property-Namen, keine Werte.
+        await AlertOnceAsync(PatchAlertKey(signature),
+            $"HubSpot: Auftrags-Properties für Deal {dealId} abgelehnt",
+            $"PATCH der Auftrags-Properties am Deal {dealId} (Signatur {signature}): HTTP {statusCode}. Artikel und PDF wurden übertragen. "
+            + $"Bitte HubSpot:Properties (Auftrag*) und die Property-Typen (Datum, Zahl, Text, Checkbox) prüfen: {string.Join(", ", propertyNames)}. "
+            + RetryHint(planningProjectId, signature),
+            ct);
+    }
+
+    /// <summary>
+    /// Dauerhaft abgelehnter Write wegen Konfiguration bzw. Daten: 400, 404, 409, 422. Alles andere (401/403 = Token/Scope,
+    /// 429, 5xx) ist technisch und wirft weiter (Hangfire-Retry, danach Alarm des Jobs). Absichtlich enger als
+    /// <see cref="HubSpotStatusSink.IsPermanent"/>.
+    /// </summary>
+    public static bool IsPermanentValidation(System.Net.HttpStatusCode? status) =>
+        status is { } code && (int)code is 400 or 404 or 409 or 422;
+
+    /// <summary>
+    /// Nachhol-Weg mit ausdrücklicher Signatur (Admin-Endpunkt <c>POST /admin/reonic/projects/{projectId}/order-sync</c>); ohne
+    /// bekannte Reonic-Projekt-ID ein Platzhalter.
+    /// </summary>
+    public static string RetryHint(string? planningProjectId, string signatureRequestId) =>
+        "Nach der Korrektur nachholen über POST /admin/reonic/projects/"
+        + (string.IsNullOrWhiteSpace(planningProjectId) ? "<Reonic-Projekt>" : planningProjectId.Trim())
+        + $"/order-sync?signatureRequestId={signatureRequestId} (Header X-Admin-Key).";
+
+    /// <summary>Alarm höchstens einmal je Schlüssel: Ledger prüfen → senden → festhalten. Betreff und Text nur mit IDs und Namen.</summary>
+    private async Task AlertOnceAsync(string key, string subject, string body, CancellationToken ct)
+    {
         if (await ledger.FindAsync(key, ct) is not null)
         {
             logger.LogDebug("Alarm {WriteKey} schon gesendet", key);
             return;
         }
-        // Nur IDs, Statuscode und Property-Namen, keine Werte.
-        await alert.SendAsync($"HubSpot: Auftrags-Properties für Deal {dealId} abgelehnt",
-            $"PATCH der Auftrags-Properties am Deal {dealId} (Signatur {signature}): HTTP {statusCode}. Artikel und PDF wurden übertragen. "
-            + $"Bitte HubSpot:Properties (Auftrag*) und die Property-Typen (Datum, Zahl, Text, Checkbox) prüfen: {string.Join(", ", propertyNames)}.",
-            null, ct);
+        await alert.SendAsync(subject, body, null, ct);
         await ledger.RecordAsync(key, "alert", CancellationToken.None);
     }
 

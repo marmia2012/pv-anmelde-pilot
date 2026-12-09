@@ -80,13 +80,13 @@
         "IsDate": true
       },
       {
-        "_comment": "MaStR-Login aus dem Webformular liegt vor: z. B. die Benutzername-Property; jeder nicht-leere Wert löst einen Lauf aus.",
+        "_comment": "MaStR-Login liegt am Kontakt vor: eine Änderung am Kontakt löst keinen Deal-Webhook aus, deshalb die Mehrfach-Checkbox checklist am Deal, Option „MStR registriert“ (Label „MStR Zugangsdaten erhalten“). Mehrfachauswahl a;b;c: die Regel löst aus, wenn ein Teilwert passt.",
         "Kind": "MastrCredentialsProvided",
-        "PropertyName": "",
-        "Values": []
+        "PropertyName": "checklist",
+        "Values": [ "MStR registriert" ]
       }
     ],
-    "_commentContactProperties": "Kundendaten stehen beim reinsolar am verknüpften Kontakt, nicht am Deal (Kunde*-Schlüssel gehören entweder hierher oder nach Properties). HubSpot-Standardnamen, am 09.12. geprüft: alle vorhanden; Telefon = phone (1152 Kontakte, mobilephone nur 40). Ältere Kontakte haben PLZ/Ort teils nur im Feld address, neue (seit Okt. 2026) meist getrennt in zip/city; fehlen sie, entsteht eine Aufgabe. Kein _comment im Objekt selbst (würde als Schlüssel validiert).",
+    "_commentContactProperties": "Kundendaten stehen beim reinsolar am verknüpften Kontakt, nicht am Deal (Kunde*-Schlüssel gehören entweder hierher oder nach Properties). HubSpot-Standardnamen, am 09.12. geprüft: alle vorhanden; Telefon = phone (1152 Kontakte, mobilephone nur 40). Ältere Kontakte haben PLZ/Ort teils nur im Feld address, neue (seit Okt. 2026) meist getrennt in zip/city; fehlen sie, entsteht eine Aufgabe. Auch der MaStR-Login steht am Kontakt (mstr__benutzername, mstr___passwort, Plan 09.12.). Kein _comment im Objekt selbst (würde als Schlüssel validiert).",
     "ContactProperties": {
       "KundeAnrede": "salutation",
       "KundeVorname": "firstname",
@@ -97,7 +97,14 @@
       "KundeStrasse": "address",
       "KundeHausnummer": "",
       "KundePlz": "zip",
-      "KundeOrt": "city"
+      "KundeOrt": "city",
+      "MastrBenutzername": "mstr__benutzername",
+      "MastrPasswort": "mstr___passwort"
+    },
+    "_commentNabStatusValues": "Optionswerte der Auswahl-Property nab__status (NabStatus): Complete = Karte ohne Lücken, Incomplete = Lücken in nab__fehlende_daten. Pflicht, solange NabStatus zugeordnet ist.",
+    "NabStatusValues": {
+      "Complete": "Karte bereit",
+      "Incomplete": "Daten fehlen"
     },
     "Properties": {
       "BetreiberVorname": "",
@@ -118,8 +125,6 @@
       "ErrichterEintragungsnummer": "",
       "ErrichterNetzbetreiber": "",
       "EvuVollmacht": "",
-      "MastrBenutzername": "",
-      "MastrPasswort": "",
       "Status": "",
       "Netzbetreiber": "",
       "Fehlertext": "",
@@ -135,7 +140,11 @@
       "AuftragSpeicherKwh": "",
       "AuftragWallboxVorhanden": "",
       "AuftragWallbox": "",
-      "AuftragWallboxKw": ""
+      "AuftragWallboxKw": "",
+      "NabDatenkarte": "nab__datenkarte",
+      "NabStatus": "nab__status",
+      "NabFehlendeDaten": "nab__fehlende_daten",
+      "NabZuletztAktualisiert": "nab__zuletzt_aktualisiert"
     }
   },
 

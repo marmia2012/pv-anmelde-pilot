@@ -148,7 +148,7 @@ public class NabDataCardAggregatorErrichterContactTests
 
     private sealed class Planning : IPlanningDataSource
     {
-        public Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct) => Task.FromResult(new PlanningData
+        public Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct, string? signatureRequestId = null) => Task.FromResult(new PlanningData
         {
             Installationsart = Installationsart.Neuerrichtung,
             Hauptzaehlernummer = "1ESY0000000001",

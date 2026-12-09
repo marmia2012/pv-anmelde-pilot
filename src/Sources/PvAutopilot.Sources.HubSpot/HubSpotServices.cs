@@ -328,7 +328,10 @@ public sealed class HubSpotStatusSink(
 }
 
 /// <summary>
-/// MaStR-Login aus den Deal-Properties <c>MastrBenutzername</c>/<c>MastrPasswort</c> (nur lesend).
+/// MaStR-Login aus <c>MastrBenutzername</c>/<c>MastrPasswort</c> (nur lesend): am Deal (<see cref="HubSpotOptions.Properties"/>)
+/// oder am verknüpften Kontakt (<see cref="HubSpotOptions.ContactProperties"/>, Instanz reinsolar), je Schlüssel dort, wo er
+/// zugeordnet ist. Der Kontakt wird nach derselben Regel wie für die Datenkarte gelesen (<see cref="HubSpotContactReader"/>,
+/// genau einer); kein, mehrere oder ein nicht gefundener Kontakt → <c>null</c> mit Warnung (Anzahl), 401/403/5xx werfen.
 /// <see cref="DeleteAsync"/> löscht bewusst nicht: Abweichung vom Beschluss Termin 3 (26.10.) auf Martins Wunsch,
 /// Bestätigung durch Michael am 09.11. offen (docs/konzept/hubspot-adapter.md).
 /// </summary>
@@ -340,24 +343,48 @@ public sealed class HubSpotMastrCredentialStore(
     public async Task<MastrCredentials?> GetAsync(string crmProjectId, CancellationToken ct)
     {
         var o = options.Value;
-        var userProperty = o.PropertyName(HubSpotPropertyKeys.MastrBenutzername);
-        var passwordProperty = o.PropertyName(HubSpotPropertyKeys.MastrPasswort);
-        if (userProperty is null || passwordProperty is null)
+        var user = Source(o, HubSpotPropertyKeys.MastrBenutzername);
+        var password = Source(o, HubSpotPropertyKeys.MastrPasswort);
+        if (user.Property is null || password.Property is null)
         {
-            logger.LogWarning("MaStR-Login für Deal {DealId} nicht lesbar: HubSpot:Properties {MissingKeys} nicht konfiguriert", crmProjectId,
-                new[] { (HubSpotPropertyKeys.MastrBenutzername, userProperty), (HubSpotPropertyKeys.MastrPasswort, passwordProperty) }
+            logger.LogWarning("MaStR-Login für Deal {DealId} nicht lesbar: {MissingKeys} weder in HubSpot:Properties noch in HubSpot:ContactProperties konfiguriert", crmProjectId,
+                new[] { (HubSpotPropertyKeys.MastrBenutzername, user.Property), (HubSpotPropertyKeys.MastrPasswort, password.Property) }
                     .Where(p => p.Item2 is null).Select(p => p.Item1).ToList());
             return null;
         }
 
-        var deal = await api.GetObjectAsync(o.ObjectTypeId, crmProjectId, [userProperty, passwordProperty], ct);
-        var user = deal?.Value(userProperty);
-        var password = deal?.Value(passwordProperty);
-        var found = user is not null && password is not null;
+        var dealProperties = new[] { user, password }.Where(s => !s.FromContact).Select(s => s.Property!).Distinct(StringComparer.Ordinal).ToList();
+        var contactProperties = new[] { user, password }.Where(s => s.FromContact).Select(s => s.Property!).Distinct(StringComparer.Ordinal).ToList();
+
+        HubSpotObject? deal = null;
+        if (dealProperties.Count > 0)
+            deal = await api.GetObjectAsync(o.ObjectTypeId, crmProjectId, dealProperties, ct);
+
+        HubSpotObject? contact = null;
+        if (contactProperties.Count > 0)
+        {
+            var read = await new HubSpotContactReader(api, logger).ReadAsync(o.ObjectTypeId, crmProjectId, contactProperties, ct);
+            if (read.Contact is null)
+            {
+                logger.LogWarning("MaStR-Login für Deal {DealId} nicht lesbar: Kontakt fehlt oder ist nicht eindeutig ({ContactCount} verknüpft)",
+                    crmProjectId, read.ContactCount);
+                return null;
+            }
+            contact = read.Contact;
+        }
+
+        string? Value((string? Property, bool FromContact) s) => (s.FromContact ? contact : deal)?.Value(s.Property);
+        var userValue = Value(user);
+        var passwordValue = Value(password);
+        var found = userValue is not null && passwordValue is not null;
         // Nie Benutzername oder Passwort loggen.
         logger.LogInformation("MaStR-Login für Deal {DealId} gelesen, vollständig: {Found}", crmProjectId, found);
-        return found ? new MastrCredentials(user!, password!) : null;
+        return found ? new MastrCredentials(userValue!, passwordValue!) : null;
     }
+
+    /// <summary>Property-Name und Quelle eines Login-Schlüssels: Kontakt, wenn in <c>ContactProperties</c> zugeordnet, sonst Deal.</summary>
+    private static (string? Property, bool FromContact) Source(HubSpotOptions o, string key) =>
+        o.ContactPropertyName(key) is { } contactName ? (contactName, true) : (o.PropertyName(key), false);
 
     public Task DeleteAsync(string crmProjectId, CancellationToken ct)
     {

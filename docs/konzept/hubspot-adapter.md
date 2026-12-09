@@ -14,10 +14,10 @@ Stand: 08.12.2026 · intern. Code: `src/Sources/PvAutopilot.Sources.HubSpot/`. P
 | Was | Klasse | Requests |
 |---|---|---|
 | CRM-Daten der NAB-Datenkarte | `HubSpotCrmProjectSource` + `Mapping/DealMapper` | `GET crm/v3/objects/{type}/{id}?properties=…` (alle konfigurierten Namen) |
-| Kundendaten vom Kontakt (nur wenn `HubSpot:ContactProperties` gesetzt) | `HubSpotCrmProjectSource` | `GET crm/v4/objects/{type}/{id}/associations/contacts` → bei genau einem Kontakt `GET crm/v3/objects/contacts/{id}?properties=…`; Scope `crm.objects.contacts.read` |
+| Kundendaten vom Kontakt (nur wenn Kunde*-Schlüssel in `HubSpot:ContactProperties` stehen) | `HubSpotCrmProjectSource` über `HubSpotContactReader` | `GET crm/v4/objects/{type}/{id}/associations/contacts` → bei genau einem Kontakt `GET crm/v3/objects/contacts/{id}?properties=…` (nur Kunde*-Properties, nie der MaStR-Login); Scope `crm.objects.contacts.read` |
 | EVU-Vollmacht | `Documents/VollmachtFinder` | `GET crm/v4/objects/{type}/{id}/associations/notes` bzw. `/emails` → `POST crm/v3/objects/{notes,emails}/batch/read` (`hs_attachment_ids`, `hs_timestamp`) → `GET files/v3/files/{id}` |
 | Struktur (Admin) | `HubSpotStructureReader` | `GET crm/v3/pipelines/{type}`, `GET crm/v3/properties/{type}`, `GET crm/v3/properties/contacts` – nur Metadaten; bei 403 auf die Kontakt-Properties ein Hinweis statt eines Fehlers |
-| MaStR-Login | `HubSpotMastrCredentialStore.GetAsync` | `GET crm/v3/objects/{type}/{id}?properties=<MastrBenutzername>,<MastrPasswort>` |
+| MaStR-Login | `HubSpotMastrCredentialStore.GetAsync` | am Deal: `GET crm/v3/objects/{type}/{id}?properties=<MastrBenutzername>,<MastrPasswort>`; am Kontakt (Schlüssel in `HubSpot:ContactProperties`, reinsolar): über `HubSpotContactReader` wie die Kundendaten, nur die beiden Login-Properties |
 
 ### Kundendaten vom Kontakt
 
@@ -29,7 +29,13 @@ reinsolar führt die Kundendaten nicht am Deal, sondern am verknüpften Kontakt.
 | genau einer | Kontakt wird gelesen; fehlt er (404): Problem „HubSpot: verknüpfter Kontakt nicht gefunden“ |
 | mehrere | Problem „HubSpot: mehrere Kontakte am Deal ({n}), Kunde unklar – genau einen Kontakt verknüpfen“; kein Kontaktabruf |
 
-In allen Problemfällen fehlen die Kunde*-Werte, der `DealMapper` meldet zusätzlich seine Lücken. 401/403/5xx (typisch: Scope `crm.objects.contacts.read` fehlt) sind technische Fehler (`HttpRequestException`, Retry, dann „blockiert“). Ohne `ContactProperties` entfällt der Kontaktabruf komplett. Log: nur Deal-/Kontakt-ID und Anzahlen, nie Werte.
+In allen Problemfällen fehlen die Kunde*-Werte, der `DealMapper` meldet zusätzlich seine Lücken. 401/403/5xx (typisch: Scope `crm.objects.contacts.read` fehlt) sind technische Fehler (`HttpRequestException`, Retry, dann „blockiert“). Ohne Kunde*-Schlüssel in `ContactProperties` entfällt der Kontaktabruf der Datenkarte komplett. Log: nur Deal-/Kontakt-ID und Anzahlen, nie Werte.
+
+Die Regel „genau ein Kontakt“ steht nur in `HubSpotContactReader` (Assoziationen lesen, bei genau einem Kontakt die angefragten Properties; Ergebnis Kontakt oder fachliches Problem mit Anzahl). Datenkarte und MaStR-Login nutzen sie beide; die Klasse loggt mit dem Logger des Aufrufers, die Texte sind unverändert.
+
+### MaStR-Login vom Kontakt
+
+reinsolar führt den MaStR-Login am Kontakt (`mstr__benutzername`, `mstr___passwort`). Stehen `MastrBenutzername`/`MastrPasswort` in `HubSpot:ContactProperties`, liest `HubSpotMastrCredentialStore` sie vom verknüpften Kontakt (je Schlüssel dort, wo er zugeordnet ist; „entweder Deal oder Kontakt“ prüft der Start). Kein, mehrere oder ein nicht gefundener Kontakt → `null` mit Warnung (Anzahl), der Vorgang wartet wie bisher mit der Aufgabe „MaStR-Login fehlt“. 401/403/5xx → technischer Fehler. Benutzername und Passwort erscheinen nie im Log. Eine Änderung am Kontakt löst keinen Deal-Webhook aus; weiter geht es über die Mehrfach-Checkbox `checklist` am Deal (Option „MStR registriert“, Regel `MastrCredentialsProvided`, [konfiguration.md](../konfiguration.md#4-hubspot-trigger-regeln-hubspottriggerrules)).
 
 ## Schreiben
 
@@ -41,7 +47,7 @@ Alle Sinks in `HubSpotServices.cs`; Verknüpfung mit dem Deal über den vordefin
 | `IAuditSink` → `HubSpotAuditSink` | jedes Audit-Ereignis mit Stufe ≥ `HubSpot:AuditLevel` | `POST crm/v3/objects/notes` | „PV Autopilot · {Typ}: {Nachricht}“ (ohne personenbezogene Daten) |
 | `IDocumentArchive` → `HubSpotDocumentArchive` | Antragsunterlagen (je Stufe), NAB-Datenkarte nach der Aggregation | je Dokument `POST files/v3/files` (multipart, `access: PRIVATE`, Ordner `/pv-autopilot/<dealId>`), dann `POST crm/v3/objects/notes` mit `hs_attachment_ids` | Notiz listet die Dateinamen (nur in HubSpot, nie im Log) |
 | `ICrmStatusSink` → `HubSpotStatusSink` | nach jedem Zustandswechsel, am Ende jedes Laufs (falls der aktuelle Stand im Lauf noch nicht erfolgreich geschrieben wurde), beim Blockieren, nach Resume | `PATCH crm/v3/objects/{type}/{id}` | siehe „Status-Properties“ |
-| `ICrmOrderSink` → `HubSpotOrderSink` | Auftragsübernahme nach der Unterschrift in Reonic ([reonic-hubspot-auftrag.md](reonic-hubspot-auftrag.md)) | `GET` Deal, `GET crm/v4/objects/0-3/{id}/associations/line_items`, je Position `POST crm/v3/objects/line_items` (Verknüpfung Artikel → Deal 20), `PATCH` Deal (`Auftrag*`), Datei + Notiz über `HubSpotDocumentArchive` | Artikel mit Name, Menge, Bruttopreis, SKU, Langtext; immer am Deal `0-3` (ID aus `integrations.hubspotDealId`), unabhängig von `ObjectTypeId`. Aufgaben und PDF dafür über die Überladungen `HubSpotTaskSink.CreateTaskAsync(objectTypeId, …)` bzw. `HubSpotDocumentArchive.StoreAsync(objectTypeId, …)`; Aufgaben des Ablaufs über `CreateOrderTaskAsync` (prüft den Deal per GET, `false` = Deal fehlt). `PATCH` mit 4xx außer 429 → Error-Log + einmal Alarm, Rest läuft weiter |
+| `ICrmOrderSink` → `HubSpotOrderSink` | Auftragsübernahme nach der Unterschrift in Reonic ([reonic-hubspot-auftrag.md](reonic-hubspot-auftrag.md)) | `GET` Deal, `GET crm/v4/objects/0-3/{id}/associations/line_items`, je Position `POST crm/v3/objects/line_items` (Verknüpfung Artikel → Deal 20), `PATCH` Deal (`Auftrag*`), Datei + Notiz über `HubSpotDocumentArchive` | Artikel mit Name, Menge, Bruttopreis, SKU, Langtext; immer am Deal `0-3` (ID aus `integrations.hubspotDealId`), unabhängig von `ObjectTypeId`. Aufgaben und PDF dafür über die Überladungen `HubSpotTaskSink.CreateTaskAsync(objectTypeId, …)` bzw. `HubSpotDocumentArchive.StoreAsync(objectTypeId, …)`; Aufgaben des Ablaufs über `CreateOrderTaskAsync` (prüft den Deal per GET, `false` = Deal fehlt). `PATCH` (`Auftrag*`, nicht write-once: jeder Lauf patcht erneut) mit 400/404/409/422 (`IsPermanentValidation`) → Error-Log + einmal Alarm mit Nachhol-Weg (Admin `order-sync` mit `signatureRequestId`), Rest läuft weiter; 401/403/429/5xx werfen (Retry, Job-Alarm). Danach `PublishNabCardAsync`: ein `PATCH` Deal (`NabDatenkarte`, `NabStatus`, `NabFehlendeDaten`, `NabZuletztAktualisiert`), einmal je Deal und Signatur (`nabcard:<dealId>:<signatur>` über `HubSpotWriteOnce`), 400/404/409/422 → einmal Alarm `alert:nabcard-patch:<signatur>`, 401/403/429/5xx werfen |
 | `IMastrCredentialStore.DeleteAsync` | nach der MaStR-Registrierung | – | **löscht nicht**, nur Info-Log (siehe „MaStR-Passwort“) |
 
 Die NAB-Datenkarte legt `AggregateDataCardStep` nach erfolgreicher Aggregation als `nab-datenkarte-r<Revision>.json` (JSON, Enums als Text) über `IDocumentArchive` ab, mit stabilem Ablage-Schlüssel `datacard:<prozess>:r<Revision>` (`GeneratedDocument.ArchiveKey`): je Vorgang und Revision genau eine Datei, auch wenn ein Wiederholungslauf eine inhaltlich geänderte Karte erzeugt. `DocumentRef.Reference` (signierte URLs, Datei-IDs) steht **nicht** in der abgelegten Datei, nur Art, Quelle und Dateiname; die Prozess-DB speichert die Karte vollständig. Konzept: Datenkarte in der Prozess-DB und in HubSpot.
@@ -83,7 +89,9 @@ Aufgaben, Notizen und Dateien laufen über `HubSpotWriteOnce` und die Tabelle `c
 | Ablage-Notiz | `file-note:<dealId>:<hash der datei-schlüssel>` – dieselben Dateien = keine zweite Notiz |
 | Artikel (Auftrag) | `lineitem:<dealId>:<signatur>:<index>` – je Position der unterschriebenen Variante genau ein Artikel |
 | Anspruch Auftrag | `order:<dealId>` → Signatur-ID, **vor** dem ersten Write gesetzt (Anspruch, kein Abschluss); eine andere Signatur bzw. ein anderes Projekt am selben Deal schreibt nichts (nur Aufgabe), auch nach abgebrochener erster Übertragung. Ohne `WriteEnabled` nur gelesen |
-| Alarm Auftrags-Properties abgelehnt | `alert:order-patch:<signatur>` – `PATCH` mit 4xx außer 429, einmal je Signatur |
+| Alarm Auftrags-Properties abgelehnt | `alert:order-patch:<signatur>` – `PATCH` mit 400/404/409/422, einmal je Signatur |
+| NAB-Karte (Auftrag) | `nabcard:<dealId>:<signatur>` – `PATCH` der `Nab*`-Properties einmal je Deal und Signatur (ExternalId = Deal-ID); eine wiederholte Übernahme überschreibt keine Handkorrekturen |
+| Alarm NAB-Karte abgelehnt | `alert:nabcard-patch:<signatur>` – `PATCH` mit 400/404/409/422, einmal je Signatur |
 | Auftrags-PDF | Ablage-Schlüssel `order-pdf:<signatur>` → `file:<dealId>:order-pdf:<signatur>` |
 | Alarme Auftrag | `alert:order:<projekt>:not-found`, `alert:order:<projekt>:<signatur|none>:no-deal`, `alert:order:<projekt>:<signatur|none>:deal-not-found` |
 
@@ -102,8 +110,8 @@ Der Status-PATCH braucht kein Ledger (schreibt immer den aktuellen Stand).
 ## Fehlerbehandlung
 
 - **Fachlich** (Deal nicht gefunden, Felder fehlen/ungültig, keine Vollmacht): `CrmProjectData.Problems` → Aggregator → HubSpot-Aufgabe. Kein Retry.
-- **Technisch** (401/403/5xx nach Backoff, Netzwerk, beim Schreiben auch 4xx): `HttpRequestException` mit Pfad und Status, nie Body → Hangfire-Retry → danach „blockiert“ + Alarm. Lesen: 404 auf den Deal ist fachlich; beim Schreiben ist jeder Fehlerstatus technisch – Ausnahme Status-PATCH mit 4xx außer 429 (dauerhaft, Error-Log + einmaliger Alarm, siehe „Status-Properties“).
-- MaStR-Login: fehlt eine der beiden Properties (am Deal oder in der Konfiguration) → `null` → Aufgabe „MaStR-Login fehlt“ (Kern).
+- **Technisch** (401/403/5xx nach Backoff, Netzwerk, beim Schreiben auch 4xx): `HttpRequestException` mit Pfad und Status, nie Body → Hangfire-Retry → danach „blockiert“ + Alarm. Lesen: 404 auf den Deal ist fachlich; beim Schreiben ist jeder Fehlerstatus technisch – Ausnahmen: Status-PATCH mit 4xx außer 429 (dauerhaft, Error-Log + einmaliger Alarm, siehe „Status-Properties“) und die PATCHes der Auftragsübernahme (`Auftrag*`, NAB-Karte) mit 400/404/409/422 (Alarm, weiter); 401/403 bleiben dort technisch.
+- MaStR-Login: fehlt eine der beiden Properties (am Deal bzw. Kontakt oder in der Konfiguration) oder ist am Deal nicht genau ein Kontakt verknüpft (Login am Kontakt) → `null` → Aufgabe „MaStR-Login fehlt“ (Kern).
 
 **Alarm zuerst, HubSpot best effort** (Entscheidung Martin, 06.11.):
 - **Blockieren** (`ProcessFailureHandler.BlockAsync`): Vorgang speichern → Alarm-Mail an Martin → Audit-Notiz → Status → Aufgabe. Jeder dieser Schritte ist einzeln abgefangen und wird nur geloggt (Write-Typ, Prozess-ID, Exception-Typ; Alarm auf Error, HubSpot-Writes auf Warning). Der Vorgang bleibt blockiert, die übrigen Schritte laufen weiter. Ist HubSpot die Ursache der Blockade, geht die Mail trotzdem raus.
@@ -118,6 +126,8 @@ Strukturierte Templates. Information: jeder Write (Typ, Deal-ID, Schlüssel), Le
 ## Webhook
 
 `POST /webhooks/hubspot` (Signatur v3). Angenommen werden Property-Änderungen am konfigurierten Objekttyp: `deal.propertyChange` (klassisches Deal-Abo, Objekttyp `0-3`), `object.propertyChange` mit passendem `objectTypeId` und Ereignisse ohne `subscriptionType`. Andere Abos (z. B. `contact.propertyChange`, `deal.creation`) werden ignoriert. Start und Storno hängen an `dealstage` mit den Stage-IDs der Deal-Pipeline.
+
+Jede in `TriggerRules` genutzte Property braucht ein eigenes Abo in der HubSpot-App. reinsolar: zusätzlich `deal.propertyChange` für `checklist`, sonst löst `MastrCredentialsProvided` nie aus. Die `Values` sind interne Optionswerte, nicht Labels (vor Go-live über `GET /admin/hubspot/structure` prüfen). Vergleich (`HubSpotTriggerEvaluator.ValueMatches`): beide Seiten getrimmt, ohne Groß-/Kleinschreibung; erst der ganze Wert, dann jeder durch „;“ getrennte Teilwert – auch bei Einzelwert-Properties mit „;“ im Text.
 
 ## Mapping-Regeln
 

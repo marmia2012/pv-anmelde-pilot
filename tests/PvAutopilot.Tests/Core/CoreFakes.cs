@@ -266,7 +266,7 @@ internal sealed class FakePlanningSource : IPlanningDataSource
     public int Calls { get; private set; }
     public List<string> Problems { get; } = [];
 
-    public Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct)
+    public Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct, string? signatureRequestId = null)
     {
         Calls++;
         var card = TestData.Card();

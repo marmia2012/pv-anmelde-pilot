@@ -21,9 +21,11 @@ Offen:
 
 - [x] ~~Scope `crm.objects.contacts.read` am Token ergänzen~~ (09.12.). Offen ist nur noch optional `crm.objects.owners.read`.
 - [x] ~~Kontakt-Properties prüfen~~ (09.12.): Alle Standardnamen sind vorhanden. Telefon ist `phone`. Ältere Kontakte haben PLZ/Ort teils nur in `address`, neue meist getrennt.
-- [ ] **MaStR-Login liegt am Kontakt** (`mstr__benutzername`, `mstr___passwort`, Stand 09.12. bei keinem Kontakt gefüllt). Der Autopilot liest ihn heute nur vom Deal, das ist ein eigener Schritt (Entscheidung offen).
+- [x] **MaStR-Login liegt am Kontakt** (`mstr__benutzername`, `mstr___passwort`): Der Autopilot liest ihn seit 09.12. vom Kontakt (Branch `feature/nab-card-transfer`), neuer Lauf über `checklist` „MStR registriert“. Stand 09.12. ist der Login bei keinem Kontakt gefüllt.
 - [ ] Properties, die Michael noch anlegen muss, stehen in Block 6. Bis dahin bleiben die Felder leer, und die zugehörigen Trigger sind inaktiv.
-- [ ] Zur Kenntnis: Die Start-Stage kann vor dem Eingang der Vollmacht liegen. Dann gibt es eine Aufgabe  Werte der Instanz (Martin)
+- [ ] Zur Kenntnis: Die Start-Stage kann vor dem Eingang der Vollmacht liegen. Dann gibt es eine Aufgabe, und der Vorgang wartet in `Created` bis zum nächsten Lauf (Watchdog oder `POST /admin/processes/{id}/run`).
+
+## 3. Werte der Instanz (Martin)
 
 `config/instances/reinsolar/instance.json`, Abschnitt `Errichter`:
 
@@ -77,7 +79,7 @@ Den Stand erst deployen, wenn die Variablen gesetzt sind. Sonst bricht der Start
   - Status, Netzbetreiber, Fehlertext
   - `Auftrag*` außer kWp (Unterschriftsdatum, Module, Wechselrichter, WR-Leistung, Speicher, Wallbox)
   - IBAN (am Kontakt oder am Deal)
-- [ ] `nab__*`-Properties (Datenkarte, Status, fehlende Daten): laut Martin (09.12.) vermutlich die Felder, in denen Michael seine NAB-Datenkarte bisher von Hand pflegt. Der Autopilot nutzt sie nicht. Mit Michael klären, ob sie nach dem Go-live wegfallen oder ob der Autopilot seine Datenkarte dort ablegen soll.
+- [x] `nab__*`-Properties: Der Autopilot schreibt die NAB-Karte bei der Auftragsübernahme (unterschriebenes Angebot) einmal je Deal und Signatur in `nab__datenkarte`, `nab__status` („Karte bereit“ / „Daten fehlen“), `nab__fehlende_daten` und `nab__zuletzt_aktualisiert` (Branch `feature/nab-card-transfer`, Schreiben nur mit `WriteEnabled`). Vor der Freigabe: Typ von `nab__zuletzt_aktualisiert` (Datum oder Datum+Uhrzeit) und die Optionswerte von `nab__status` über `/admin/hubspot/structure` prüfen.
 - [ ] HubSpot-Formular für den MaStR-Login
 - [ ] **Graph-App-Registrierung** mit Leserecht auf die SharePoint-Site (`Graph__TenantId/ClientId/ClientSecret`) und `SharePoint:DriveId`
 - [ ] SharePoint-Ordnerstruktur zeigen. Die Dateimuster für Einheitenzertifikat, NA-Schutz-Zertifikat und Prüfbericht sind geraten und müssen in `SharePoint:DocumentPatterns` abgeglichen werden.

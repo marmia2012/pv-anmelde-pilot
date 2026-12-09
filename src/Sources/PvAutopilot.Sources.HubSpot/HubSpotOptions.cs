@@ -98,8 +98,27 @@ public sealed class HubSpotOptions
     /// <summary>Objekttyp der Kontakte (Verknüpfung Deal → Kontakt, Lesen der Kundendaten).</summary>
     public const string ContactObjectType = "contacts";
 
-    /// <summary>Mindestens ein Kunde*-Wert wird vom Kontakt gelesen.</summary>
-    public bool UsesContact => ContactProperties.Keys.Any(k => ContactPropertyName(k) is not null);
+    /// <summary>
+    /// Mindestens ein Wert der Datenkarte (<see cref="HubSpotPropertyKeys.DataCardKeys"/>, die Kunde*-Schlüssel) wird vom
+    /// Kontakt gelesen. Der MaStR-Login am Kontakt zählt nicht: er wird nur vom <see cref="HubSpotMastrCredentialStore"/> gelesen.
+    /// </summary>
+    public bool UsesContact => HubSpotPropertyKeys.DataCardKeys.Any(k => ContactPropertyName(k) is not null);
+
+    /// <summary>
+    /// Optionswerte der Auswahl-Property <see cref="HubSpotPropertyKeys.NabStatus"/>. Pflicht, sobald <c>NabStatus</c>
+    /// zugeordnet ist (Startprüfung).
+    /// </summary>
+    public HubSpotNabStatusValues NabStatusValues { get; set; } = new();
+}
+
+/// <summary>Interne Optionswerte der Property <c>NabStatus</c> (Instanz reinsolar: <c>nab__status</c>).</summary>
+public sealed class HubSpotNabStatusValues
+{
+    /// <summary>Karte vollständig (Planungsdaten ohne Lücken).</summary>
+    public string Complete { get; set; } = string.Empty;
+
+    /// <summary>Karte mit Lücken (Liste in <c>NabFehlendeDaten</c>).</summary>
+    public string Incomplete { get; set; } = string.Empty;
 }
 
 /// <summary>Eine Property-Änderung am Projekt, die ein Ereignis auslöst.</summary>
@@ -113,6 +132,7 @@ public sealed class HubSpotTriggerRule
     /// <summary>
     /// Werte, die auslösen (z. B. Stage-IDs, <c>true</c>). Leer = jeder nicht-leere Wert;
     /// für <see cref="ProcessTriggerKind.Start"/> und <see cref="ProcessTriggerKind.Cancelled"/> Pflicht.
+    /// Bei Mehrfachauswahl (Wert <c>a;b;c</c>) löst die Regel aus, wenn einer der Teilwerte enthalten ist.
     /// </summary>
     public List<string> Values { get; set; } = [];
 

@@ -74,7 +74,7 @@ Jede externe Einreichung durchläuft dieselben vier Zustände. Das beschreibt `S
 | RueckfrageResolved | HubSpot-Property: „direkt beantwortet“ oder „neu einreichen“ | | Erledigungsart |
 | InbetriebnahmeReported | HubSpot-Property Inbetriebnahmedatum | | Inbetriebnahmedatum |
 | ZaehlerwechselCompleted | HubSpot-Property (Datum) oder Admin | Postfach | Zählerwechseldatum |
-| MastrCredentialsProvided | HubSpot-Property (Webformular) | | keiner; nur ein neuer Lauf |
+| MastrCredentialsProvided | HubSpot-Property am Deal (reinsolar: Mehrfach-Checkbox `checklist` enthält „MStR registriert“; Login selbst am Kontakt) | | keiner; nur ein neuer Lauf |
 | Cancelled | Deal-Stage „storniert“ (`dealstage`); **reinsolar: keine Storno-Stage, Regel entfernt** (08.12.), Storno nur per Admin-Endpunkt | | Storno angefordert |
 
 Welche Property welches Ereignis auslöst, ist pro Instanz konfiguriert (`HubSpot:TriggerRules`). Der Webhook nimmt Property-Änderungen am Deal an (`deal.propertyChange` bzw. `object.propertyChange` mit `objectTypeId` `0-3`); Ereignisse anderer Objekte werden ignoriert.

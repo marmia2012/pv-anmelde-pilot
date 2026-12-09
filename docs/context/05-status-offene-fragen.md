@@ -1,4 +1,4 @@
-# 05 – Status, To-dos, offene Fragen (Stand 08.12.2026)
+# 05 – Status, To-dos, offene Fragen (Stand 09.12.2026)
 
 ## Erledigt
 - Kickoff (07.10.), Termin 2 (20.10.), Konzept-Review (26.10.), Review-Termin 4 (09.11.) – Architektur abgestimmt, Beschlüsse siehe `meetings/2026-11-09-termin-4-review.md`
@@ -17,7 +17,7 @@
 - HubSpot-Adapter auf Deal-Basis (`docs/konzept/hubspot-adapter.md`): lesen, Struktur-Endpunkt `GET /admin/hubspot/structure`; Schreiben gebaut, aber hinter `HubSpot__WriteEnabled` (Default `false`)
 - Reonic-Adapter: **unterschriebene Variante** (jüngste Signaturanfrage `signed`; ohne Unterschrift fachlicher Fehler), Katalog, Zählernummer, Checkliste, Backoff 2/4/8/16 s
 - Netzbetreiber-Ermittlung per PLZ-Tabelle
-- Auftragsübernahme Reonic → HubSpot (`docs/konzept/reonic-hubspot-auftrag.md`), schreibt nur mit `HubSpot__WriteEnabled`
+- Auftragsübernahme Reonic → HubSpot (`docs/konzept/reonic-hubspot-auftrag.md`), schreibt nur mit `HubSpot__WriteEnabled`; **seit 09.12. inkl. NAB-Karte** (`nab__datenkarte`, `nab__status`, `nab__fehlende_daten`, `nab__zuletzt_aktualisiert`) einmal je Deal und Signatur; MaStR-Login wird vom Kontakt gelesen (`mstr__benutzername`, `mstr___passwort`)
 - Netze-Duisburg-Adapter (`docs/konzept/netze-duisburg-adapter.md`): Formulare E.1, E.2, E.3, E.8 und Zählerantrag; 25-kW-Grenze auf **kWp**; Kundenadresse bei Anschlussnehmer/Anlagenbetreiber (E.1); Errichter-Kontakt aus der Instanz; **Kanal Portal** (Default) mit Klickstrecke aus der codegen-Aufzeichnung: Probelauf bis „Speichern & beenden“, Absenden gesperrt bis zur Nachaufnahme, doppelte Absenden-Sperre
 - Datenblätter (`docs/konzept/datenblatt-werte.md`): Dokumentabruf je Quelle, SharePoint-Adapter (Graph, Dateinamen-Muster), KI-Auslesen des Reonic-Datenblatts (OpenAI, Structured Outputs), Cache je Produkt + Hash mit Admin-Korrektur; Werte in E.2/E.3/E.8
 
@@ -34,7 +34,7 @@
 | Errichter Straße/PLZ-Ort/Telefon/E-Mail/Ansprechperson (Portal: Pflicht) | Werte in `instance.json` (Martin) |
 | E.8 ab Abschnitt „Symmetrie“ | Klärung, Vorgaben aus der Einspeisezusage |
 | Lageplan-Adapter | TIM-online/WMS ALKIS |
-| MaStR-Klickstrecke (Playwright) | HubSpot-Formular für den MaStR-Login (Michael) |
+| MaStR-Klickstrecke (Playwright) | Login am Kontakt pflegen (Michael; Formular optional) |
 | Alarm-Mail an Martin (Graph) | Graph-Zugang |
 | Bestätigung „Änderungen an der Anlage“ vor der Fertigmeldung | Konzept vor Go-live (Termin 4) |
 | Wallbox > 4,2 kW → Mantelbogen Netze Duisburg | Klärung mit Michael |

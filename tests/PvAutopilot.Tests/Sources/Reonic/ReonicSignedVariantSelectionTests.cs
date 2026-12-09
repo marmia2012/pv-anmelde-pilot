@@ -37,10 +37,10 @@ public class ReonicSignedVariantSelectionTests
     private void Signatures(params string[] items) =>
         _routes.Json[$"residentialProjects/{ProjectId}/signatureRequests"] = $$"""{ "data": [ {{string.Join(",", items)}} ] }""";
 
-    private Task<PvAutopilot.Core.Sources.PlanningData> Read() =>
+    private Task<PvAutopilot.Core.Sources.PlanningData> Read(string? signatureRequestId = null) =>
         new ReonicPlanningDataSource(new ReonicApiClient(new HttpClient(_routes) { BaseAddress = new Uri("https://api.reonic.test/rest/v3/") }),
             Options.Create(new ReonicOptions { ChecklistStage = "offer" }), NullLogger<ReonicPlanningDataSource>.Instance)
-            .GetPlanningDataAsync(ProjectId, default);
+            .GetPlanningDataAsync(ProjectId, default, signatureRequestId);
 
     [Fact]
     public async Task Newest_signed_request_wins_over_older_signed_and_newer_unsigned()
@@ -111,5 +111,39 @@ public class ReonicSignedVariantSelectionTests
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") }
                 : new HttpResponseMessage(HttpStatusCode.NotFound));
         }
+    }
+
+    [Fact]
+    public async Task Given_signature_selects_its_variant_even_if_a_newer_one_is_signed()
+    {
+        _routes.Json[$"residentialProjects/{ProjectId}/variants/{OldVariantId}"] = WithModuleCount(5);
+        _routes.Json[$"residentialProjects/{ProjectId}/variants/{NewVariantId}"] = WithModuleCount(7);
+        Signatures(
+            Sig("s-new", "signed", NewVariantId, "2026-11-20T10:00:00Z"),
+            Sig("s-old", "signed", OldVariantId, "2026-11-01T10:00:00Z"));
+
+        var data = await Read(" s-old ");
+
+        Assert.Empty(data.Problems);
+        Assert.Equal(5m, Assert.Single(data.Module).Anzahl);
+        Assert.DoesNotContain($"residentialProjects/{ProjectId}/variants/{NewVariantId}", _routes.Calls);
+    }
+
+    [Theory]
+    [InlineData("s-pending")]
+    [InlineData("s-unknown")]
+    public async Task Given_signature_that_is_unknown_or_unsigned_is_a_problem_without_fallback(string signature)
+    {
+        _routes.Json[$"residentialProjects/{ProjectId}/variants/{NewVariantId}"] = WithModuleCount(7);
+        _routes.Json[$"residentialProjects/{ProjectId}/variants/{PendingVariantId}"] = WithModuleCount(9);
+        Signatures(
+            Sig("s-new", "signed", NewVariantId, "2026-11-20T10:00:00Z"),
+            Sig("s-pending", "awaitingSignature", PendingVariantId, "2026-12-01T10:00:00Z"));
+
+        var data = await Read(signature);
+
+        Assert.Contains("Reonic: übertragene Signatur nicht gefunden oder nicht unterschrieben", data.Problems);
+        Assert.Empty(data.Module);
+        Assert.DoesNotContain(_routes.Calls, c => c.Contains("/variants/"));
     }
 }

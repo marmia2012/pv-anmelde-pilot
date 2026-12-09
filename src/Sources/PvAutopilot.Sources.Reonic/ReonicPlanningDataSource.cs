@@ -10,7 +10,7 @@ namespace PvAutopilot.Sources.Reonic;
 /// <summary>
 /// Liest die Planungsdaten eines Projekts aus Reonic (Konzept: docs/konzept/reonic-checkliste.md, Abschnitt 6):
 /// <list type="number">
-/// <item>Projekt → Hauptzählernummer (<c>meterNumber</c>); Signaturanfragen → jüngste mit Status <c>signed</c> (<c>signedVariantId</c>)</item>
+/// <item>Projekt → Hauptzählernummer (<c>meterNumber</c>); Signaturanfragen → die gegebene (Auftragsübernahme), sonst die jüngste mit Status <c>signed</c> (<c>signedVariantId</c>)</item>
 /// <item>unterschriebene Variante → Positionen; je Position die angebotene Komponentenversion aus dem Katalog</item>
 /// <item>Checkliste „Netzanmeldung“ → Vor-Ort-Angaben, Fotos, Schaltplan</item>
 /// </list>
@@ -21,7 +21,7 @@ public sealed class ReonicPlanningDataSource(
     IOptions<ReonicOptions> options,
     ILogger<ReonicPlanningDataSource> logger) : IPlanningDataSource
 {
-    public async Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct)
+    public async Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct, string? signatureRequestId = null)
     {
         var project = await api.GetProjectAsync(planningProjectId, ct);
         if (project is null)
@@ -29,7 +29,7 @@ public sealed class ReonicPlanningDataSource(
 
         var problems = new List<string>();
 
-        var components = await LoadSignedVariantAsync(project, problems, ct);
+        var components = await LoadSignedVariantAsync(project, signatureRequestId, problems, ct);
         var componentData = ComponentMapper.Map(components);
         problems.AddRange(componentData.Problems);
 
@@ -66,10 +66,17 @@ public sealed class ReonicPlanningDataSource(
     }
 
     private async Task<List<PlannedComponent>> LoadSignedVariantAsync(
-        ReonicProject project, List<string> problems, CancellationToken ct)
+        ReonicProject project, string? signatureRequestId, List<string> problems, CancellationToken ct)
     {
         var requests = await api.GetSignatureRequestsAsync(project.Id, ct);
-        var signature = SignatureSelector.Select(requests, requestedId: null);
+        var requested = string.IsNullOrWhiteSpace(signatureRequestId) ? null : signatureRequestId.Trim();
+        var signature = SignatureSelector.Select(requests, requested);
+        if (requested is not null && signature is not { IsSigned: true })
+        {
+            // Gegebene Signatur (noch) nicht sichtbar oder nicht unterschrieben: fachliche Lücke, kein Rückfall auf eine andere.
+            problems.Add("Reonic: übertragene Signatur nicht gefunden oder nicht unterschrieben");
+            return [];
+        }
         if (signature is null)
         {
             problems.Add("Reonic: kein unterschriebenes Angebot");

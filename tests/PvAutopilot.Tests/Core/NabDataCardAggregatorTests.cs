@@ -111,7 +111,7 @@ public class NabDataCardAggregatorTests
 
     private sealed class Planning(PlanningData data) : IPlanningDataSource
     {
-        public Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct) => Task.FromResult(data);
+        public Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct, string? signatureRequestId = null) => Task.FromResult(data);
     }
 
     private sealed class NoDocuments : IProductDocumentSource
