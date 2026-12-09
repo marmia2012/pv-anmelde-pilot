@@ -7,6 +7,7 @@ using PvAutopilot.Core.Orders;
 using PvAutopilot.Core.Sources;
 using PvAutopilot.Sources.Reonic.Api;
 using PvAutopilot.Sources.Reonic.Mapping;
+using PvAutopilot.Sources.Reonic.Schaltplan;
 using PvAutopilot.Sources.Reonic.Webhooks;
 
 namespace PvAutopilot.Sources.Reonic;
@@ -23,6 +24,7 @@ public static class DependencyInjection
             .Validate(o => ZerezIdExtractor.IsValidPattern(o.ZerezId.Pattern), "Reonic:ZerezId:Pattern ist kein gültiger regulärer Ausdruck.")
             .Validate(o => Enum.IsDefined(o.ZerezId.Field), "Reonic:ZerezId:Field muss articleNumber, gtin, description oder technicalInfo sein.")
             .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<ReonicOptions>, SchaltplanExportOptionsValidator>();
 
         services.AddTransient<ExponentialBackoffHandler>(_ => new ExponentialBackoffHandler());
         services.AddTransient<CacheBypassHandler>();
@@ -48,6 +50,10 @@ public static class DependencyInjection
         services.AddScoped<ISignedOrderSource, ReonicSignedOrderSource>();
         services.AddScoped<IDocumentContentSource, ReonicDocumentContentSource>();
 
+        // Schaltplan aus dem Export der Baustellendokumentation (POST nur mit Reonic:WriteEnabled; Ledger: ICrmWriteLedger aus Infrastructure).
+        services.AddScoped<SchaltplanExporter>();
+        services.AddScoped<IDocumentContentSource, ReonicSchaltplanContentSource>();
+
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ReonicWebhookValidator>();
         return services;
@@ -64,7 +70,10 @@ public sealed class CacheBypassHandler(IOptions<ReonicOptions> options) : Delega
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var path = request.RequestUri?.AbsolutePath ?? string.Empty;
-        if (options.Value.BypassCache && !path.Contains("/components/", StringComparison.Ordinal))
+        // /files/ immer frisch: GET /files/{id} antwortet 404, bis ein Export fertig ist; eine gecachte 404 (1 h) würde die
+        // Retries ins Leere laufen lassen.
+        if ((options.Value.BypassCache || path.Contains("/files/", StringComparison.Ordinal))
+            && !path.Contains("/components/", StringComparison.Ordinal))
             request.Headers.TryAddWithoutValidation("Reonic-Cache-Control", "no-cache");
         return base.SendAsync(request, ct);
     }

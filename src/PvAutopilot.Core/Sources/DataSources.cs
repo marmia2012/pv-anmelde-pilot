@@ -83,4 +83,10 @@ public sealed record PlanningData
     /// Ohne personenbezogene Daten – sie landen in HubSpot-Tasks und Logs.
     /// </summary>
     public IReadOnlyList<string> Problems { get; init; } = [];
+
+    /// <summary>
+    /// Hinweise, die den Vorgang nicht aufhalten (z. B. Schaltplan-Export im DryRun nicht angestoßen, Schaltplan aus dem Fallback).
+    /// Ohne personenbezogene Daten; der Aggregator übernimmt sie in <see cref="DataCard.DataCardAggregation.Warnings"/>.
+    /// </summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
 }

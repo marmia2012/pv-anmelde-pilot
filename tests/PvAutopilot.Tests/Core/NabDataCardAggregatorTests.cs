@@ -50,6 +50,17 @@ public class NabDataCardAggregatorTests
         Assert.NotNull(result.Card);
     }
 
+    [Fact]
+    public async Task Planning_warnings_are_passed_through_once_without_blocking()
+    {
+        _plan = _plan with { Warnings = ["Reonic: Schaltplan-Export nicht angestoßen", "Reonic: Schaltplan-Export nicht angestoßen"] };
+
+        var result = await Aggregate();
+
+        Assert.True(result.IsComplete);
+        Assert.Equal(["Reonic: Schaltplan-Export nicht angestoßen"], result.Warnings);
+    }
+
     [Theory]
     [InlineData(true, Installationsart.Neuerrichtung, true)]
     [InlineData(false, Installationsart.Erweiterung, true)]

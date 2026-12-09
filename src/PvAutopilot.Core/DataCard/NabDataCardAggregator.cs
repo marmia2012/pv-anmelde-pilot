@@ -73,7 +73,8 @@ public sealed class NabDataCardAggregator(
         foreach (var (hersteller, modell) in products)
             documents.AddRange(await productDocuments.GetProductDocumentsAsync(hersteller, modell, ct));
 
-        var warnings = new List<string>();
+        // Hinweise der Planungsquelle (z. B. Schaltplan-Export im DryRun nicht angestoßen) zuerst; jeder höchstens einmal.
+        var warnings = plan.Warnings.Distinct().ToList();
         var (wechselrichter, speicher) = await ApplyProductValuesAsync(plan.Wechselrichter, plan.Speicher, missing, warnings, ct);
 
         var card = new NabDataCard

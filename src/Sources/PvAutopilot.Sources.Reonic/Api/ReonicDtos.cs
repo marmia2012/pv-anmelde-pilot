@@ -1,3 +1,4 @@
+using System.Text.Json;
 using PvAutopilot.Core.Logging;
 
 namespace PvAutopilot.Sources.Reonic.Api;
@@ -141,3 +142,44 @@ public sealed record ReonicChecklistSlot(
     IReadOnlyList<ReonicAttachment>? Attachments);
 
 public sealed record ReonicAttachment(string? AttachmentType, string? Url);
+
+public enum ChecklistExportStatus
+{
+    /// <summary>Export angestoßen; das PDF liegt nach einer Weile unter <see cref="ChecklistExportResult.FileId"/>.</summary>
+    Started,
+
+    /// <summary>Reonic lehnt den Export ab (400, z. B. Checkliste leer; 404, Checkliste nicht im Projekt). Fachlich, kein Retry.</summary>
+    Rejected,
+}
+
+/// <summary>Antwort auf <c>POST /checklists/{projectId}/{checklistTemplateId}/export</c>.</summary>
+public sealed record ChecklistExportResult(ChecklistExportStatus Status, string? FileId, int HttpStatus);
+
+/// <summary><c>GET /files/{fileId}</c>; <see cref="Url"/> ist eine signierte Download-URL (24 h gültig), nie loggen oder speichern.</summary>
+public sealed record ReonicFile(string Id, [property: PersonalData] string? Url);
+
+/// <summary>
+/// Tolerantes Lesen einzelner Felder, deren genaue Lage in der Antwort (oben oder unter <c>data</c>) die Spezifikation offenlässt.
+/// </summary>
+internal static class ReonicJson
+{
+    /// <returns>Der erste nicht leere String unter einem der Namen, zuerst direkt, dann unter <c>data</c>.</returns>
+    public static string? FindString(JsonElement root, params string[] names)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+            return null;
+        foreach (var scope in Scopes(root))
+            foreach (var name in names)
+                if (scope.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                    && value.GetString() is { Length: > 0 } text && !string.IsNullOrWhiteSpace(text))
+                    return text.Trim();
+        return null;
+    }
+
+    private static IEnumerable<JsonElement> Scopes(JsonElement root)
+    {
+        if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object)
+            yield return data;
+        yield return root;
+    }
+}

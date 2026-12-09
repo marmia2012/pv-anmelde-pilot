@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using PvAutopilot.Core.DataCard;
 using PvAutopilot.Core.Sources;
 using PvAutopilot.Sources.Reonic.Api;
 using PvAutopilot.Sources.Reonic.Checklist;
 using PvAutopilot.Sources.Reonic.Mapping;
+using PvAutopilot.Sources.Reonic.Schaltplan;
 
 namespace PvAutopilot.Sources.Reonic;
 
@@ -13,6 +15,8 @@ namespace PvAutopilot.Sources.Reonic;
 /// <item>Projekt → Hauptzählernummer (<c>meterNumber</c>); Signaturanfragen → die gegebene (Auftragsübernahme), sonst die jüngste mit Status <c>signed</c> (<c>signedVariantId</c>)</item>
 /// <item>unterschriebene Variante → Positionen; je Position die angebotene Komponentenversion aus dem Katalog</item>
 /// <item>Checkliste „Beratung“ (<see cref="ReonicOptions.ChecklistTemplateId"/>) → Vor-Ort-Angaben, Fotos, Schaltplan-Fallback</item>
+/// <item>Schaltplan aus dem PDF-Export der Baustellendokumentation (<see cref="SchaltplanExporter"/>), nur für die Netzanmeldung
+/// (ohne <c>signatureRequestId</c>; die Auftragsübernahme braucht keinen Schaltplan und stößt keinen Export an)</item>
 /// <item>ZEREZ-ID je Wechselrichter/Speicher aus dem konfigurierten Feld der Komponente (<see cref="ReonicOptions.ZerezId"/>)</item>
 /// </list>
 /// Fehlende Daten werden als <see cref="PlanningData.Problems"/> gemeldet (fachlich, kein Retry).
@@ -20,7 +24,8 @@ namespace PvAutopilot.Sources.Reonic;
 public sealed class ReonicPlanningDataSource(
     ReonicApiClient api,
     IOptions<ReonicOptions> options,
-    ILogger<ReonicPlanningDataSource> logger) : IPlanningDataSource
+    ILogger<ReonicPlanningDataSource> logger,
+    SchaltplanExporter? schaltplan = null) : IPlanningDataSource
 {
     public async Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct, string? signatureRequestId = null)
     {
@@ -44,9 +49,14 @@ public sealed class ReonicPlanningDataSource(
             problems.AddRange(checklistData.Problems);
         }
 
+        IReadOnlyList<DocumentRef> checklistDocuments = checklistData?.Dokumente ?? [];
+        var warnings = new List<string>();
+        if (schaltplan is { IsEnabled: true } && signatureRequestId is null)
+            checklistDocuments = await ApplySchaltplanExportAsync(project.Id, checklistDocuments, problems, warnings, ct);
+
         logger.LogInformation(
-            "Reonic-Projekt {ReonicProjectId} gelesen: {ComponentCount} Positionen, {ProblemCount} Lücken",
-            project.Id, components.Count, problems.Count);
+            "Reonic-Projekt {ReonicProjectId} gelesen: {ComponentCount} Positionen, {ProblemCount} Lücken, {WarningCount} Hinweise",
+            project.Id, components.Count, problems.Count, warnings.Count);
 
         return new PlanningData
         {
@@ -62,9 +72,41 @@ public sealed class ReonicPlanningDataSource(
             MesskonzeptBemerkung = checklistData?.MesskonzeptBemerkung,
             Einspeiseart = checklistData?.Einspeiseart,
             WaermepumpeZaehlernummer = checklistData?.WaermepumpeZaehlernummer,
-            Dokumente = [.. checklistData?.Dokumente ?? [], .. componentData.Datenblaetter],
+            Dokumente = [.. checklistDocuments, .. componentData.Datenblaetter],
             Problems = problems,
+            Warnings = warnings,
         };
+    }
+
+    /// <summary>
+    /// Schaltplan aus dem Export der Baustellendokumentation; der Platz in der Checkliste „Beratung“ ist der Fallback:
+    /// <list type="bullet">
+    /// <item>Export gefunden → er ersetzt den Platz (dessen Dateien und Lücken entfallen).</item>
+    /// <item>Export mit Problem, Platz gefüllt → Platz gilt, das Problem wird zum Hinweis.</item>
+    /// <item>Export mit Problem, Platz leer → fachliches Problem; fehlende Schreibfreigabe im DryRun nur Hinweis.</item>
+    /// </list>
+    /// </summary>
+    private async Task<IReadOnlyList<DocumentRef>> ApplySchaltplanExportAsync(
+        string projectId, IReadOnlyList<DocumentRef> checklistDocuments, List<string> problems, List<string> warnings, CancellationToken ct)
+    {
+        var outcome = await schaltplan!.GetAsync(projectId, ct);
+        if (outcome.Document is { } exported)
+        {
+            problems.RemoveAll(p => p.StartsWith(ChecklistMapper.SchaltplanProblemPrefix, StringComparison.Ordinal));
+            return [.. checklistDocuments.Where(d => d.Kind != DocumentKind.Schaltplan), exported];
+        }
+
+        var problem = outcome.Problem!;
+        if (checklistDocuments.Any(d => d.Kind == DocumentKind.Schaltplan))
+        {
+            logger.LogInformation("Reonic-Projekt {ReonicProjectId}: Schaltplan aus dem Checklisten-Platz (Fallback)", projectId);
+            warnings.Add($"{problem} – Schaltplan aus der Checkliste „Beratung“ verwendet");
+        }
+        else if (outcome.WarningOnly)
+            warnings.Add(problem);
+        else
+            problems.Add(problem);
+        return checklistDocuments;
     }
 
     private async Task<List<PlannedComponent>> LoadSignedVariantAsync(

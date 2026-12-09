@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+
 namespace PvAutopilot.Sources.Reonic;
 
 /// <summary>Feld der Reonic-Komponente, aus dem die ZEREZ-ID gelesen wird.</summary>
@@ -48,4 +50,46 @@ public sealed class ReonicOptions
     /// <c>Reonic__WebhookSecret</c>. Leer = Webhook aus: <c>POST /webhooks/reonic</c> lehnt alles mit 401 ab.
     /// </summary>
     public string WebhookSecret { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Schreibende Aufrufe an Reonic erlaubt (heute nur der PDF-Export der Checkliste für den Schaltplan, Scope
+    /// <c>checklists:write</c>). Default <c>false</c>: kein Export; ein früher angestoßener Export (Ledger) wird weiter gelesen.
+    /// </summary>
+    public bool WriteEnabled { get; set; }
+
+    /// <summary>Schaltplan aus dem PDF-Export der Checkliste „Baustellendokumentation“.</summary>
+    public SchaltplanExportOptions Schaltplan { get; set; } = new();
+}
+
+/// <summary>
+/// Schaltplan aus dem PDF-Export einer Checkliste (Instanz reinsolar: „Baustellendokumentation“). Aus dem Export werden die Seiten
+/// geschnitten, deren Text <see cref="PageMarker"/> enthält. Leere <see cref="ChecklistTemplateId"/> = Export aus; dann gilt nur der
+/// Schaltplan-Platz der Checkliste „Beratung“.
+/// </summary>
+public sealed class SchaltplanExportOptions
+{
+    public const string DefaultPageMarker = "Schaltplan";
+
+    /// <summary>ID der Checklisten-Vorlage, deren PDF-Export den Schaltplan enthält. Leer = Export aus.</summary>
+    public string ChecklistTemplateId { get; set; } = string.Empty;
+
+    /// <summary>Text, an dem eine Schaltplan-Seite im Export erkannt wird (Groß-/Kleinschreibung egal). Default „Schaltplan“.</summary>
+    public string PageMarker { get; set; } = DefaultPageMarker;
+
+    public bool IsEnabled => !string.IsNullOrWhiteSpace(ChecklistTemplateId);
+}
+
+/// <summary>Startprüfung der Schaltplan-Optionen (<see cref="ReonicOptions.Schaltplan"/>).</summary>
+public sealed class SchaltplanExportOptionsValidator : IValidateOptions<ReonicOptions>
+{
+    public ValidateOptionsResult Validate(string? name, ReonicOptions options)
+    {
+        var errors = new List<string>();
+        var schaltplan = options.Schaltplan;
+        if (string.IsNullOrWhiteSpace(schaltplan.PageMarker))
+            errors.Add("Reonic:Schaltplan:PageMarker darf nicht leer sein (Default „Schaltplan“).");
+        if (schaltplan.IsEnabled && (schaltplan.ChecklistTemplateId.Trim().Contains('/') || schaltplan.ChecklistTemplateId.Trim().Contains('?')))
+            errors.Add("Reonic:Schaltplan:ChecklistTemplateId ist keine gültige Vorlagen-ID.");
+        return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
 }

@@ -29,6 +29,12 @@ public static class ChecklistMapper
 {
     public const string DocumentSource = "reonic-checklist";
 
+    /// <summary>Bezeichnung des Schaltplan-Platzes in Problemtexten („Checkliste: Übersichtsschaltplan …“).</summary>
+    public const string SchaltplanLabel = "Übersichtsschaltplan";
+
+    /// <summary>Präfix aller Problemtexte zum Schaltplan-Platz; entfällt, wenn der Schaltplan aus dem Export kommt.</summary>
+    public const string SchaltplanProblemPrefix = "Checkliste: " + SchaltplanLabel + " ";
+
     /// <summary>Antwort „mehr als 4“ der (entfallenden) Frage nach der Zähleranzahl.</summary>
     private const string MehrAlsVier = "mehr als 4";
 
@@ -41,7 +47,7 @@ public static class ChecklistMapper
         AddAttachments(values, Keys.FotoHauptzaehler, DocumentKind.FotoHauptzaehler, "Foto Hauptstromzähler", problems, documents);
         AddAttachments(values, Keys.FotoZaehlerschrank, DocumentKind.FotoZaehlerschrank, "Foto Zählerschrank", problems, documents);
         AddAttachments(values, Keys.FotoHak, DocumentKind.FotoHausanschlusskasten, "Foto Hausanschlusskasten", problems, documents);
-        AddAttachments(values, Keys.Schaltplan, DocumentKind.Schaltplan, "Übersichtsschaltplan", problems, documents);
+        AddAttachments(values, Keys.Schaltplan, DocumentKind.Schaltplan, SchaltplanLabel, problems, documents);
 
         var kaskade = Required(values, Keys.Kaskade, NetzanmeldungChecklist.JaNein, "Kaskadenschaltung", problems);
         var art = Required(values, Keys.AnlageArt, NetzanmeldungChecklist.AnlagenArten, "Neuerrichtung oder Erweiterung", problems);

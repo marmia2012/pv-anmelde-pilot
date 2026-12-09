@@ -154,6 +154,13 @@
     "ZerezId": {
       "Field": "articleNumber",
       "Pattern": ""
+    },
+    "_commentWriteEnabled": "Schreiben nach Reonic (heute nur der PDF-Export der Baustellendokumentation für den Schaltplan, Scope checklists:write). Default false; je Umgebung per Reonic__WriteEnabled=true freigeben (ENV überschreibt instance.json), vorerst nur für Testprojekte.",
+    "WriteEnabled": false,
+    "Schaltplan": {
+      "_comment": "Schaltplan aus dem PDF-Export der Checkliste „Baustellendokumentation“: ID der Vorlage eintragen (leer = Export aus, nur der Schaltplan-Platz der Beratung). PageMarker: Text, an dem die Schaltplan-Seiten im Export erkannt werden.",
+      "ChecklistTemplateId": "",
+      "PageMarker": "Schaltplan"
     }
   },
 
