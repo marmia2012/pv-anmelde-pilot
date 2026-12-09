@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using PvAutopilot.Core.Notifications;
+using PvAutopilot.Core.Sources;
 
 namespace PvAutopilot.Core.Orders;
 
@@ -13,12 +14,20 @@ namespace PvAutopilot.Core.Orders;
 /// (<see cref="ICrmOrderSink.CreateOrderTaskAsync"/>, immer am Deal). Technische Fehler (Quelle/CRM nicht erreichbar)
 /// werfen weiter; der Job wiederholt. Ebenso technisch: eine ausdrücklich übergebene Signatur (Webhook, Admin), die die
 /// Quelle nicht oder nicht als unterschrieben sieht – das kann ein Zwischenstand in Reonic sein.
+/// <para>
+/// Nach einer erfolgreichen Übertragung (auch der Vorschau ohne Schreibfreigabe) liest der Dienst die Planungsdaten
+/// (<see cref="IPlanningDataSource"/>, dieselben wie für die Netzanmeldung) und schreibt daraus einmal je Deal und Signatur die
+/// lesbare NAB-Karte (<see cref="ICrmOrderSink.PublishNabCardAsync"/>). Lücken stehen in der Karte; technische Lesefehler werfen
+/// weiter (Retry, Artikel und PDF sind idempotent). Kartentext und Werte erscheinen nie im Log.
+/// </para>
 /// </remarks>
 public sealed class OrderTransferService(
     ISignedOrderSource source,
+    IPlanningDataSource planning,
     ICrmOrderSink sink,
     IOperatorAlert alert,
     ICrmWriteLedger ledger,
+    TimeProvider time,
     ILogger<OrderTransferService> logger)
 {
     public const string ProblemsTaskTitle = "Auftragsübernahme aus Reonic prüfen";
@@ -129,10 +138,33 @@ public sealed class OrderTransferService(
             return End(await DealNotFoundAsync(planningProjectId, signature, dealId, Result(null, published), ct));
 
         // Bei einer zweiten Unterschrift hat der Sink schon eine eigene Aufgabe angelegt und nichts geschrieben.
-        if (published.SkipReason != OrderSkipReasons.SecondSignature && !await TaskForProblemsAsync(dealId, signature, problems, ct))
+        if (published.SkipReason == OrderSkipReasons.SecondSignature)
+            return End(Result(null, published));
+
+        if (!await TaskForProblemsAsync(dealId, signature, problems, ct))
             return End(await DealNotFoundAsync(planningProjectId, signature, dealId, Result(null, published), ct));
 
-        return End(Result(null, published));
+        // Übertragen bzw. Vorschau ohne Schreibfreigabe: Karte erzeugen (der Sink schreibt nur mit Freigabe).
+        var (cardWritten, cardComplete) = await PublishNabCardAsync(planningProjectId, dealId, signature, ct);
+        return End(Result(null, published) with { NabCardWritten = cardWritten, NabCardComplete = cardComplete });
+    }
+
+    /// <summary>
+    /// Liest die Planungsdaten und schreibt die NAB-Karte. Fachliche Lücken stehen in der Karte (keine weitere Aufgabe);
+    /// <see cref="HttpRequestException"/> beim Lesen wirft weiter, der Job wiederholt.
+    /// </summary>
+    private async Task<(bool Written, bool Complete)> PublishNabCardAsync(string planningProjectId, string dealId, string signature, CancellationToken ct)
+    {
+        var data = await planning.GetPlanningDataAsync(planningProjectId, ct, signature);
+        var card = NabCardRenderer.Render(data, time.GetUtcNow());
+        var written = await sink.PublishNabCardAsync(dealId, signature, card, ct);
+        if (written)
+            logger.LogInformation("NAB-Karte für Deal {DealId} geschrieben (vollständig: {Complete}, Lücken: {ProblemCount})",
+                dealId, card.Complete, card.ProblemCount);
+        else
+            logger.LogDebug("NAB-Karte für Deal {DealId} nicht geschrieben (vollständig: {Complete}, Lücken: {ProblemCount})",
+                dealId, card.Complete, card.ProblemCount);
+        return (written, card.Complete);
     }
 
     /// <returns><c>false</c>, wenn der Deal nicht existiert; ohne Probleme immer <c>true</c>.</returns>
@@ -177,9 +209,10 @@ public sealed class OrderTransferService(
         logger.LogInformation(
             "Auftragsübernahme für Reonic-Projekt {ReonicProjectId} beendet: Signatur {SignatureRequestId}, Deal {DealId}, geschrieben {Written} "
             + "({SkipReason}), {LineItemCount} Artikel, {PropertyCount} Properties, Properties abgelehnt {PropertiesRejected}, PDF {PdfStored}, "
-            + "{ForeignLineItems} fremde Artikel, {ProblemCount} Probleme",
+            + "{ForeignLineItems} fremde Artikel, {ProblemCount} Probleme, NAB-Karte geschrieben {NabCardWritten} (vollständig {NabCardComplete})",
             result.PlanningProjectId, result.SignatureRequestId, result.CrmProjectId, result.Written, result.SkipReason,
-            result.LineItemCount, result.PropertyNames.Count, result.PropertiesRejected, result.PdfStored, result.ForeignLineItems, result.Problems.Count);
+            result.LineItemCount, result.PropertyNames.Count, result.PropertiesRejected, result.PdfStored, result.ForeignLineItems, result.Problems.Count,
+            result.NabCardWritten, result.NabCardComplete);
         return result;
     }
 

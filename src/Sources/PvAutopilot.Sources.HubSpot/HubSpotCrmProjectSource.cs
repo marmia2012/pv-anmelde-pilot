@@ -11,6 +11,8 @@ namespace PvAutopilot.Sources.HubSpot;
 /// Liest die CRM-Daten der NAB-Datenkarte vom Deal (Objekttyp <see cref="HubSpotOptions.ObjectTypeId"/>):
 /// <list type="number">
 /// <item><c>GET crm/v3/objects/{type}/{id}</c> mit allen konfigurierten Properties (<see cref="HubSpotPropertyKeys.DataCardKeys"/>)</item>
+/// <item>nur wenn Kunde*-Werte in <see cref="HubSpotOptions.ContactProperties"/> stehen: den verknüpften Kontakt (genau einer,
+/// <see cref="HubSpotContactReader"/>) lesen</item>
 /// <item>Mapping über <see cref="DealMapper"/> (Fallbacks Betreiber/Anlagenort, späterer Termin, Einspeiseart)</item>
 /// <item>EVU-Vollmacht unter den Anhängen am Deal (<see cref="VollmachtFinder"/>)</item>
 /// </list>
@@ -24,6 +26,9 @@ public sealed class HubSpotCrmProjectSource(
     ILogger<HubSpotCrmProjectSource> logger) : ICrmProjectSource
 {
     public const string DealNotFound = "HubSpot: Deal nicht gefunden (Deal-ID bzw. HubSpot:ObjectTypeId prüfen)";
+    public const string ContactMissing = HubSpotContactReader.ContactMissing;
+    public const string ContactNotFound = HubSpotContactReader.ContactNotFound;
+    public static string ContactAmbiguous(int count) => HubSpotContactReader.ContactAmbiguous(count);
     /// <summary>Fachliches Problem, wenn keine Vollmacht gefunden wird; das Muster stammt aus der Konfiguration.</summary>
     public static string VollmachtMissing(string pattern) => $"EVU-Vollmacht fehlt (kein PDF-Anhang mit '{pattern}' im Namen am Deal)";
 
@@ -37,7 +42,7 @@ public sealed class HubSpotCrmProjectSource(
             .ToList();
 
         logger.LogInformation("HubSpot-Deal {DealId} wird gelesen ({PropertyCount} Properties konfiguriert)", crmProjectId, properties.Count);
-        var unconfigured = HubSpotPropertyKeys.DataCardKeys.Where(k => o.PropertyName(k) is null).ToList();
+        var unconfigured = HubSpotPropertyKeys.DataCardKeys.Where(k => o.PropertyName(k) is null && o.ContactPropertyName(k) is null).ToList();
         if (unconfigured.Count > 0)
             logger.LogDebug("HubSpot: nicht konfigurierte Felder werden nicht gelesen: {UnconfiguredKeys}", unconfigured);
 
@@ -48,8 +53,24 @@ public sealed class HubSpotCrmProjectSource(
             return new CrmProjectData { Problems = [DealNotFound] };
         }
 
-        var (data, missingKeys) = DealMapper.Map(deal, o);
-        var problems = new List<string>(data.Problems);
+        var problems = new List<string>();
+        HubSpotObject? contact = null;
+        if (o.UsesContact)
+        {
+            // Nur die Werte der Datenkarte; ein MaStR-Login am Kontakt wird hier nie abgefragt.
+            var contactProperties = HubSpotPropertyKeys.DataCardKeys
+                .Select(o.ContactPropertyName)
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            var read = await new HubSpotContactReader(api, logger).ReadAsync(o.ObjectTypeId, crmProjectId, contactProperties, ct);
+            contact = read.Contact;
+            if (read.Problem is { } problem)
+                problems.Add(problem);
+        }
+
+        var (data, missingKeys) = DealMapper.Map(deal, o, contact);
+        problems.AddRange(data.Problems);
 
         var vollmachtRef = await vollmacht.FindAsync(crmProjectId, ct);
         if (vollmachtRef is null)
@@ -60,7 +81,7 @@ public sealed class HubSpotCrmProjectSource(
             logger.LogWarning("HubSpot-Deal {DealId}: Felder fehlen oder sind ungültig: {MissingKeys}", crmProjectId, missingKeys.Distinct().ToList());
 
         logger.LogInformation("HubSpot-Deal {DealId} gelesen: {FieldCount} Felder gefüllt, {ProblemCount} Lücken",
-            crmProjectId, DealMapper.CountFilled(deal, o), problems.Count);
+            crmProjectId, DealMapper.CountFilled(deal, o, contact), problems.Count);
 
         return data with
         {

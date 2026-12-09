@@ -197,7 +197,7 @@ public class NetzeDuisburgFormGeneratorTests
         Assert.True(e2.IsChecked(F.E2.MotorischerAnlaufNein));
         Assert.False(e2.IsChecked(F.E2.MotorischerAnlaufJa));
         Assert.True(e2.IsChecked(F.E2.BlindleistungskompensationNichtVorhanden));
-        Assert.Null(e2.Text(F.E2.MaxScheinleistung)); // Datenkarte hat 8 kVA, trotzdem leer (Datenblattwert)
+        Assert.Equal("8", e2.Text(F.E2.MaxScheinleistung)); // Datenkarte hat 8 kVA (Scheinleistung × Anzahl)
         Assert.Null(e2.Text(F.E2.BlindleistungskompensationStufen));
         Assert.False(e2.IsChecked(F.E2.EnergieartWind));
     }
@@ -333,11 +333,11 @@ public class NetzeDuisburgFormGeneratorTests
     }
 
     [Fact]
-    public void E8_symmetry_section_and_apparent_power_stay_empty()
+    public void E8_symmetry_section_and_unknown_NA_protection_value_stay_empty()
     {
         var e8 = E8();
 
-        Assert.Null(e8.Text(F.E8.MaxScheinleistung));
+        Assert.Equal("8", e8.Text(F.E8.MaxScheinleistung));
         Assert.Null(e8.Text(F.E8.IntegrierterNaSchutzUMax));
         foreach (var box in new[]
         {

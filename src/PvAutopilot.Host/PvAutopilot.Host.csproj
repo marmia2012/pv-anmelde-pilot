@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\PvAutopilot.Core\PvAutopilot.Core.csproj" />
     <ProjectReference Include="..\PvAutopilot.Infrastructure\PvAutopilot.Infrastructure.csproj" />
+    <ProjectReference Include="..\Ai\PvAutopilot.Ai.OpenAi\PvAutopilot.Ai.OpenAi.csproj" />
     <ProjectReference Include="..\Sources\PvAutopilot.Sources.HubSpot\PvAutopilot.Sources.HubSpot.csproj" />
     <ProjectReference Include="..\Sources\PvAutopilot.Sources.Reonic\PvAutopilot.Sources.Reonic.csproj" />
     <ProjectReference Include="..\Sources\PvAutopilot.Sources.SharePoint\PvAutopilot.Sources.SharePoint.csproj" />
@@ -18,6 +19,11 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Umgebungs- und lokale Dateien im Solution Explorer unter appsettings.json einhängen. -->
+    <Content Update="appsettings.*.json" DependentUpon="appsettings.json" />
   </ItemGroup>
 
   <PropertyGroup>

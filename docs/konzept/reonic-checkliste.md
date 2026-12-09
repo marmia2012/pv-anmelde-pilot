@@ -13,7 +13,7 @@ der PV-Autopilot holt alle Daten für die Netzanmeldung aus Reonic, auch die Kom
 
 ### Was wir vorschlagen
 
-1. **Komponenten aus deiner Reonic-Planung (Vorschlag 4.1).** Module, Wechselrichter, Speicher und Wallbox liest der Autopilot aus der Planungsvariante, die du als **Hauptvariante** markierst. Technische Daten und Datenblätter kommen aus dem **Reonic-Katalog**. Du tippst nichts doppelt ab.
+1. **Komponenten aus deiner Reonic-Planung (Vorschlag 4.1).** Module, Wechselrichter, Speicher und Wallbox liest der Autopilot aus der Variante, die der Kunde in Reonic **unterschrieben** hat (seit 06.12.; vorher Hauptvariante). Technische Daten und Datenblätter kommen aus dem **Reonic-Katalog**. Du tippst nichts doppelt ab.
 2. **Hauptzählernummer im Reonic-Projektfeld „Zählernummer“ (Vorschlag 4.3)** statt in der Checkliste.
 3. **Zusätzliche Formularwerte aus den Datenblättern (Vorschlag 4.7)**, z. B. Scheinleistung, Kopplung AC/DC und nutzbare Kapazität. Der Autopilot liest sie einmal je Produkt aus, ein Mensch bestätigt.
 4. **In die Checkliste kommt nur, was vor Ort festgestellt wird:** Fotos, Zähler, Kaskade, Messkonzept, Neuerrichtung/Erweiterung und der Schaltplan. Das sind **33 statt 71 Felder**, im Normalfall bleiben davon viele leer (Zähler 2–4).
@@ -23,7 +23,7 @@ Falls deine Planung in Reonic die Komponenten nicht vollständig enthält, gibt 
 ### Was du in Reonic tun musst
 
 1. Den Block **„Netzanmeldung“** in der Checkliste der Phase „Beratung“ anlegen, mit den Feldern, die in Abschnitt 2 in der Spalte „Bei Empfehlung“ mit **bleibt** markiert sind.
-2. Je Projekt die gültige Planungsvariante als **Hauptvariante** markieren.
+2. Angebot und Unterschrift des Kunden laufen in Reonic (Beschluss 09.11.). Ohne unterschriebenes Angebot stoppt die Netzanmeldung mit einer Aufgabe in HubSpot. Eine Hauptvariante muss nicht mehr markiert werden.
 3. Im **Katalog** für alle verwendeten Produkte die technischen Werte und das Datenblatt pflegen: Wp, AC-Leistung, Phasen, Kapazität, Ladeleistung.
 4. Am Projekt das Feld **„Zählernummer“** mit der Hauptzählernummer füllen.
 
@@ -153,11 +153,11 @@ Die Tabelle zeigt **alle 71 Felder**, damit du siehst, wie alles ohne die Empfeh
 | 3-Punkt / eHZ 1–4 | #12, 18, 24, 30 | wie links |
 | Datenblätter | Reonic-Katalog | #68–71 |
 | Neuerrichtung / Erweiterung | #31 | #31 |
-| Modul: Hersteller, Modell, Wp pro Modul, Anzahl | Hauptvariante + Katalog | #35–42 |
+| Modul: Hersteller, Modell, Wp pro Modul, Anzahl | unterschriebene Variante + Katalog | #35–42 |
 | Gesamtleistung kWp | rechnet der Autopilot | rechnet der Autopilot |
-| WR: Name, Hersteller, Modell, W-Leistung, Anzahl | Hauptvariante + Katalog | #44–58 |
-| Batteriespeicher (ja/nein), Hersteller, Modell, Kapazität | Hauptvariante + Katalog | #59–62 |
-| Wallbox vorhanden, Leistung, Modell, Hersteller | Hauptvariante + Katalog | #63–66 |
+| WR: Name, Hersteller, Modell, W-Leistung, Anzahl | unterschriebene Variante + Katalog | #44–58 |
+| Batteriespeicher (ja/nein), Hersteller, Modell, Kapazität | unterschriebene Variante + Katalog | #59–62 |
+| Wallbox vorhanden, Leistung, Modell, Hersteller | unterschriebene Variante + Katalog | #63–66 |
 | Messkonzept | #32 (+ #33) | #32 (+ #33) |
 
 ---
@@ -171,7 +171,7 @@ Wenn du in Reonic planst, liegt die Planung als **Variante** im Projekt, auch oh
 - **Voraussetzungen:**
   - Die Planung enthält auch WR, Speicher und Wallbox, nicht nur die Modulbelegung.
   - Die technischen Werte und Datenblätter sind im Katalog gepflegt.
-  - Du markierst die gültige Variante als **Hauptvariante**.
+  - Der Kunde unterschreibt das Angebot in Reonic; der Autopilot nimmt die unterschriebene Variante (seit 06.12., vorher die Hauptvariante).
 
 ### 4.2 Alternative: Auswahlliste für Hersteller und Modell
 
@@ -239,7 +239,7 @@ Netze Duisburg fragt in den Formularen mehr ab, als in der abgestimmten Datenlis
 6. Welche **Messkonzepte** kommen bei euch vor, und welche Nummern haben sie im Duisburger Auswahlblatt?
 7. Reichen 4 Zähler? Bei der Alternative 4.2 außerdem: Reichen 2 Modultypen und 3 WR-Typen?
 8. Gibt es im Checklisten-Editor eine **Sichtbarkeitsbedingung** („nur zeigen, wenn …“)? Dann würde die Checkliste für den Monteur noch kürzer.
-9. Markierst du in Reonic eine Variante als **Hauptvariante**, und ist das immer die, die gebaut wird?
+9. ~~Markierst du in Reonic eine Variante als **Hauptvariante**, und ist das immer die, die gebaut wird?~~ Erledigt: Der Autopilot nimmt die unterschriebene Variante (Beschluss 09.11., umgesetzt 06.12.).
 10. Sind im Reonic-**Katalog** für alle verwendeten Produkte Wp, AC-Leistung, Phasen, Kapazität, Ladeleistung und das **Datenblatt** gepflegt?
 11. Ist der **API-Key** für den Autopilot ein v3-Key (beginnt mit `rnc_v3_`) mit Leserechten auf Projekte, Checklisten, Komponenten und Dateien?
 12. Wo entstehen **Angebot und Auftragsbestätigung**: in Reonic oder in HubSpot? Wie kommen die Artikel an den HubSpot-Deal?

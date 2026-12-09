@@ -2,6 +2,14 @@
 
 Quelle: Miro-Board „Dataflow Reinsolar“ (Stand 17.10.2026) + Kickoff 07.10.2026.
 
+> **Änderungen aus Termin 5 (09.12.2026)**, Details im Protokoll `meetings/2026-12-09-termin-5-review.md`:
+> - **HubSpot-Objekt ist das Projekt.** Trigger und Status stehen dort, die Kundendaten am verknüpften Kontakt.
+> - Einspeiseart, Bestandsanlage, Zähler 1–4 (+ Freitext), Kaskade, Messkonzept sowie Neuerrichtung/Erweiterung kommen aus der **Reonic-Checkliste „Beratung“**.
+> - IBAN und Steuernummer stehen am **Projekt**, das Geburtsdatum am **Kontakt** (HubSpot-Formular). Der MaStR-Login steht am Projekt.
+> - Datenblätter/Einheitenzertifikate werden ersetzt durch die **ZEREZ-ID** (Reonic-Komponente, nur Wechselrichter und Speicher). Keine Datenblätter für Module.
+> - Speicherkapazität = **Gesamtwert**. Wallbox > 4,2 kW → Mantelbogen (bestätigt).
+> - Antragsweg Netze Duisburg = **Portal** (seit 09.11.). Die Einspeisezusage kommt per Mail.
+
 ## 1. Datenquellen
 
 ### HubSpot
@@ -28,7 +36,7 @@ Quelle: Miro-Board „Dataflow Reinsolar“ (Stand 17.10.2026) + Kickoff 07.10.2
 - Datenblätter, Einheitenzertifikat, NA-Schutz-Zertifikat (je Produkt)
 
 ## 2. Hauptprozess
-1. **Trigger:** HubSpot-Projekt-Pipeline „Termine an Kunde gesendet & unterschriebene Vollmacht zurück“
+1. **Trigger:** HubSpot-Deal, Umsetzungs-Pipeline, Stage „Termine an Kunde gesendet“ (früher „… & unterschriebene Vollmacht zurück“; Vollmacht wird über den PDF-Anhang geprüft)
 2. **Starte Anmeldeprozess**
 3. **NAB-Datenkarte aggregieren** aus HubSpot, Reonic, SharePoint
 4. **NAB-Karte speichern** in Prozess-DB + HubSpot
@@ -58,4 +66,4 @@ Scheinleistung aus Anfrage; installierte kWp; Übereinstimmung E.2/E.3 = Ja; Abr
 Ab Abschnitt Symmetrie (offen, Martin klärt): Symmetriebedingung (dreiphasiger WR oder Phasenaufteilung), Blindleistungsverfahren Q(U)/cos φ(P) nach VNB-Vorgabe, TF-Sperren falls in der Zusage gefordert, Unterschriften.
 
 ### Zählerwechsel
-Datenbedarf noch offen.
+Datenbedarf noch offen. Seit 09.12. erfasst die Reonic-Checkliste je Zähler (1–4, darüber Freitext), was mit ihm passieren soll. Im Portal Netze Duisburg sieht die Zählerabteilung nur den Zählerantrag; dort muss ein Hinweis auf die PV-Anlage stehen.

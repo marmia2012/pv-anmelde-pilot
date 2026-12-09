@@ -57,3 +57,6 @@ public sealed record HubSpotProperty(
     IReadOnlyList<HubSpotPropertyOption>? Options);
 
 public sealed record HubSpotPropertyOption(string? Value, string? Label);
+
+/// <summary><c>GET files/v3/files/{fileId}/signed-url</c>: zeitlich begrenzte Download-URL für private Dateien. Die URL gilt als Zugriffslink und wird nie geloggt.</summary>
+public sealed record HubSpotSignedUrl([property: PersonalData] string? Url, long? Size);

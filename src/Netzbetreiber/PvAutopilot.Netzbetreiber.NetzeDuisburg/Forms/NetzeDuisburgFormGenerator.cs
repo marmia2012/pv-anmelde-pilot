@@ -8,7 +8,7 @@ namespace PvAutopilot.Netzbetreiber.NetzeDuisburg.Forms;
 
 /// <summary>
 /// Füllt die Netze-Duisburg-Formulare aus der NAB-Datenkarte. Nur Werte aus der Datenkarte und die Festwerte laut
-/// Dataflow (<c>docs/context/04-dataflow-feldmapping.md</c>). Datenblattwerte, Unterschriften und der E.8-Abschnitt
+/// Dataflow (<c>docs/context/04-dataflow-feldmapping.md</c>) sowie die Datenblattwerte der Datenkarte (leer, wenn unbekannt). Unterschriften und der E.8-Abschnitt
 /// ab „Symmetrie“ bleiben leer. Mapping je Feld: <c>docs/konzept/netze-duisburg-adapter.md</c>.
 /// </summary>
 /// <remarks>Geloggt werden nur Formularname und Anzahl der Felder, nie Inhalte.</remarks>
@@ -26,41 +26,28 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
 
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
-    /// <summary>
-    /// Netzbetreiberneutrale Messkonzepte der Datenkarte (Schreibweise wie im Reonic-Adapter,
-    /// <c>NetzanmeldungChecklist.Messkonzepte</c>) → Nummer im Netze-Duisburg-Katalog „Messkonzepte 2026“.
-    /// </summary>
-    private static readonly Dictionary<string, string> Messkonzepte = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Volleinspeisung – Erzeugungszähler"] = "MK 1",
-        ["Überschusseinspeisung – Zweirichtungszähler"] = "MK 2",
-        ["Kaskade – Zweirichtungs- + Erzeugungszähler"] = "MK 3",
-        ["Überschuss + separater Zähler steuerbare Verbrauchseinrichtung (§ 14a)"] = "MK 8",
-    };
-
-    private const string MesskonzeptSonstiges = "Sonstiges (siehe Bemerkung)";
-
     /// <summary>E.1 Antragstellung. <paramref name="attachments"/> steuert die Beilagen-Checkboxen, <paramref name="antragsdatum"/> ist ein stabiler Stichtag des Vorgangs.</summary>
     public GeneratedDocument CreateE1(NabDataCard card, IReadOnlyCollection<DocumentKind> attachments, DateOnly antragsdatum) =>
         Fill(NetzeDuisburgForm.E1, form =>
         {
             var betreiber = card.Anlagenbetreiber;
             var adresse = card.Anlagenadresse;
+            var betreiberadresse = card.Betreiberadresse ?? card.Anlagenadresse;
 
             form.SetText(F.E1.AnlageName, Name(betreiber));
             form.SetText(F.E1.AnlageStrasse, Strasse(adresse));
             form.SetText(F.E1.AnlagePlzOrt, PlzOrt(adresse));
             form.SetText(F.E1.AnlageKontakt, Kontakt(betreiber));
 
-            // Anschlussnehmer und abweichender Betreiber: die Datenkarte kennt nur den Betreiber und die Anlagenadresse.
+            // Anschlussnehmer/Eigentümer und Betreiber: Betreiberadresse (Kundenadresse), Fallback Anlagenadresse (Beschluss 06.12.2026).
             form.SetText(F.E1.AnschlussnehmerName, Name(betreiber));
-            form.SetText(F.E1.AnschlussnehmerStrasse, Strasse(adresse));
-            form.SetText(F.E1.AnschlussnehmerPlzOrt, PlzOrt(adresse));
+            form.SetText(F.E1.AnschlussnehmerStrasse, Strasse(betreiberadresse));
+            form.SetText(F.E1.AnschlussnehmerPlzOrt, PlzOrt(betreiberadresse));
             form.SetText(F.E1.AnschlussnehmerKontakt, Kontakt(betreiber));
 
             form.SetText(F.E1.BetreiberName, Name(betreiber));
-            form.SetText(F.E1.BetreiberStrasse, Strasse(adresse));
-            form.SetText(F.E1.BetreiberPlzOrt, PlzOrt(adresse));
+            form.SetText(F.E1.BetreiberStrasse, Strasse(betreiberadresse));
+            form.SetText(F.E1.BetreiberPlzOrt, PlzOrt(betreiberadresse));
             form.SetText(F.E1.BetreiberKontakt, Kontakt(betreiber));
 
             form.SetText(F.E1.ErrichterFirma, card.Errichter.Firma);
@@ -102,7 +89,7 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
                     $"Weitere Erzeugungseinheit: {w.Hersteller} {w.Modell}, Anzahl {Number(w.Anzahl)}"));
             }
             form.SetText(F.E2.MaxWirkleistung, card.Wechselrichter.Count > 0 ? Number(card.WechselrichterLeistungKw) : null);
-            // Max. Scheinleistung: Datenblattwert, bleibt leer.
+            SetMaxScheinleistung(form, F.E2.MaxScheinleistung, card);
 
             if (NetzeinspeisungField(card) is { } phasen)
                 form.SetCheckBox(phasen, true);
@@ -127,7 +114,8 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
         {
             SetAnlagenanschrift(form, card, F.E3.AnlageName, F.E3.AnlageStrasse, F.E3.AnlagePlzOrt);
             form.SetText(F.E3.ErrichterFirmaOrt, FirmaOrt(card.Errichter));
-            // Errichter Straße/Telefon: leer, bis die Errichter-Konfiguration erweitert ist.
+            form.SetText(F.E3.ErrichterStrasse, card.Errichter.Strasse);
+            form.SetText(F.E3.ErrichterKontakt, Join(", ", card.Errichter.Telefon, card.Errichter.Email));
 
             form.SetText(F.E3.SpeicherHerstellerTyp, $"{speicher.Hersteller} {speicher.Modell}");
             form.SetText(F.E3.SpeicherAnzahl, "1");
@@ -135,8 +123,7 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
             form.SetCheckBox(F.E3.DcGekoppelt, speicher.Kopplung == Speicherkopplung.Dc);
             form.SetCheckBox(F.E3.AllpoligeTrennung, true);
             form.SetCheckBox(F.E3.NaSchutzVorhanden, true);
-            // Nutzbare Kapazität, Umrichter (Hersteller/Typ, Anzahl, cos φ, Scheinleistung, Wirkleistung, Bemessungsstrom):
-            // Datenblattwerte, bleiben leer.
+            SetSpeicherDatenblatt(form, speicher);
 
             form.SetText(F.E3.Anschlusskonzept, Anschlusskonzept);
             form.SetCheckBox(F.E3.SchaltplanBeigefuegt, attachments.Contains(DocumentKind.Schaltplan));
@@ -154,15 +141,16 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
         });
     }
 
-    /// <summary>E.8 Inbetriebsetzungsprotokoll. Abschnitte ab „Symmetrie“ und die Scheinleistung bleiben leer.</summary>
+    /// <summary>E.8 Inbetriebsetzungsprotokoll. Abschnitte ab „Symmetrie“ bleiben leer.</summary>
     public GeneratedDocument CreateE8(NabDataCard card, DateOnly inbetriebnahmedatum) =>
         Fill(NetzeDuisburgForm.E8, form =>
         {
             SetAnlagenanschrift(form, card, F.E8.AnlageName, F.E8.AnlageStrasse, F.E8.AnlagePlzOrt);
             form.SetText(F.E8.ErrichterFirmaOrt, FirmaOrt(card.Errichter));
-            // Errichter Straße/Telefon: leer, bis die Errichter-Konfiguration erweitert ist.
+            form.SetText(F.E8.ErrichterStrasse, card.Errichter.Strasse);
+            form.SetText(F.E8.ErrichterKontakt, Join(", ", card.Errichter.Telefon, card.Errichter.Email));
 
-            // Max. Scheinleistung: Datenblattwert, bleibt leer.
+            SetMaxScheinleistung(form, F.E8.MaxScheinleistung, card);
             form.SetText(F.E8.MaxWirkleistung, card.Wechselrichter.Count > 0 ? Number(card.WechselrichterLeistungKw) : null);
             form.SetText(F.E8.Modulleistung, card.Module.Count > 0 ? Number(card.GesamtleistungKwp) : null);
 
@@ -171,7 +159,8 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
             form.SetCheckBox(F.E8.EinheitenzertifikateVorhanden, true);
             form.SetCheckBox(F.E8.LeistungsflussueberwachungZertifikat, false);
             form.SetCheckBox(F.E8.NaSchutzZertifikatVorhanden, true);
-            // Integrierter NA-Schutz „ja“: das Formular fragt nur den eingestellten Wert U> ab (Datenblatt) → leer.
+            // Integrierter NA-Schutz „ja“: das Formular fragt nur den eingestellten Wert U> ab (Datenblatt).
+            SetIntegrierterNaSchutz(form, card);
             form.SetCheckBox(F.E8.DrosselungImUmrichter, true);
             form.SetCheckBox(F.E8.Energieflussrichtungssensor, true);
 
@@ -215,6 +204,7 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
             form.SetText(F.Zaehlerantrag.LageVerbrauchsstelle, Join(", ", zaehler?.LageVerbrauchsstelle, zaehler?.BezeichnungVerbrauchsstelle));
             form.SetText(F.Zaehlerantrag.Einbauort, zaehler?.Einbauort);
 
+            // Anschlussnutzer: Anlagenadresse; Name = Anlagenbetreiber (Eigentümer), Beschluss 06.12.2026.
             form.SetText(F.Zaehlerantrag.AnschlussnutzerName, Name(betreiber));
             form.SetText(F.Zaehlerantrag.AnschlussnutzerStrasse, Strasse(adresse));
             form.SetText(F.Zaehlerantrag.AnschlussnutzerPlzOrt, PlzOrt(adresse));
@@ -287,6 +277,54 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
         return new GeneratedDocument(fileName ?? NetzeDuisburgTemplates.FileName(kind), PdfContentType, content);
     }
 
+    /// <summary>
+    /// Max. Scheinleistung (kVA) der Anlage: Summe aus Scheinleistung × Anzahl, nur wenn sie für <b>alle</b> Wechselrichter bekannt ist
+    /// (eine Teilsumme wäre falsch und würde dem Netzbetreiber zu wenig melden).
+    /// </summary>
+    private static void SetMaxScheinleistung(PdfFormFiller form, string field, NabDataCard card)
+    {
+        if (card.Wechselrichter.Count > 0 && card.Wechselrichter.All(w => w.ScheinleistungKva is > 0))
+            form.SetText(field, Number(card.Wechselrichter.Sum(w => w.ScheinleistungKva!.Value * w.Anzahl)));
+    }
+
+    /// <summary>
+    /// E.3 Datenblattwerte des Speichers: nutzbare Kapazität, Inselnetz bildendes System, Wechselstrom (1 Phase) bzw. Drehstrom
+    /// (3 Phasen) nach den Phasen des Speicher-Umrichters, Umrichter Hersteller/Typ, Anzahl, Verschiebungsfaktor, Scheinleistung,
+    /// Wirkleistung und Bemessungsstrom. Fehlende Werte lassen das Feld leer.
+    /// </summary>
+    private static void SetSpeicherDatenblatt(PdfFormFiller form, Batteriespeicher speicher)
+    {
+        form.SetText(F.E3.NutzbareKapazitaet, speicher.NutzbareKapazitaetKwh is { } kwh ? Number(kwh) : null);
+        if (speicher.Inselnetzfaehig == true)
+            form.SetCheckBox(F.E3.InselnetzBildend, true);
+        switch (speicher.Phasen)
+        {
+            case 1:
+                form.SetCheckBox(F.E3.Wechselstrom, true);
+                break;
+            case 3:
+                form.SetCheckBox(F.E3.Drehstrom, true);
+                break;
+        }
+
+        var umrichter = Join(" ", speicher.UmrichterHersteller, speicher.UmrichterTyp);
+        form.SetText(F.E3.UmrichterHerstellerTyp, umrichter);
+        // Der Umrichter ist genau ein Gerät, sobald das Datenblatt ihn nennt.
+        form.SetText(F.E3.UmrichterAnzahl, umrichter is null ? null : "1");
+        form.SetText(F.E3.UmrichterVerschiebungsfaktor, speicher.Verschiebungsfaktor is { } cos ? Number(cos) : null);
+        form.SetText(F.E3.UmrichterScheinleistung, speicher.ScheinleistungKva is { } kva ? Number(kva) : null);
+        form.SetText(F.E3.UmrichterWirkleistung, speicher.WirkleistungKw is { } kw ? Number(kw) : null);
+        form.SetText(F.E3.UmrichterBemessungsstrom, speicher.BemessungsstromA is { } a ? Number(a) : null);
+    }
+
+    /// <summary>E.8: eingestellter Wert U> (V) des integrierten NA-Schutzes, nur wenn alle Wechselrichter denselben Wert haben.</summary>
+    private static void SetIntegrierterNaSchutz(PdfFormFiller form, NabDataCard card)
+    {
+        var werte = card.Wechselrichter.Select(w => w.UGroesserV).Distinct().ToList();
+        if (werte is [{ } u])
+            form.SetText(F.E8.IntegrierterNaSchutzUMax, Number(u));
+    }
+
     private static void SetAnlagenanschrift(PdfFormFiller form, NabDataCard card, string name, string strasse, string plzOrt)
     {
         form.SetText(name, Name(card.Anlagenbetreiber));
@@ -320,20 +358,19 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
         } : null;
     }
 
-    private const string Mk8 = "MK 8";
+    private const string Mk8 = NetzeDuisburgMesskonzepte.Mk8;
 
     /// <summary>Netze-Duisburg-Nummer des Messkonzepts (z. B. „MK 2“), <c>null</c> bei „Sonstiges“ oder unbekannt.</summary>
-    private static string? MesskonzeptNummer(NabDataCard card) =>
-        card.Messkonzept is { } m && Messkonzepte.TryGetValue(m.Trim(), out var nummer) ? nummer : null;
+    private static string? MesskonzeptNummer(NabDataCard card) => NetzeDuisburgMesskonzepte.Nummer(card.Messkonzept);
 
     private static string? MesskonzeptText(NabDataCard card)
     {
         if (string.IsNullOrWhiteSpace(card.Messkonzept))
             return null;
         var messkonzept = card.Messkonzept.Trim();
-        if (Messkonzepte.TryGetValue(messkonzept, out var nummer))
+        if (NetzeDuisburgMesskonzepte.Nummer(messkonzept) is { } nummer)
             return $"Messkonzept {nummer} gem. Netze-Duisburg-Messkonzepte 2026";
-        if (string.Equals(messkonzept, MesskonzeptSonstiges, StringComparison.OrdinalIgnoreCase))
+        if (NetzeDuisburgMesskonzepte.IsSonstiges(messkonzept))
             return Join(": ", "Messkonzept", card.MesskonzeptBemerkung ?? messkonzept);
         return $"Messkonzept: {messkonzept}";
     }
@@ -346,7 +383,7 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
 
     private static string? Kontakt(Person person) => Join(", ", person.Telefon, person.Email);
 
-    private static string? FirmaOrt(Anlagenerrichter errichter) => Join(", ", errichter.Firma, errichter.Ort);
+    private static string? FirmaOrt(Anlagenerrichter errichter) => Join(", ", errichter.Firma, errichter.PlzOrt ?? errichter.Ort);
 
     private static string? Join(string separator, params string?[] parts)
     {

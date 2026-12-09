@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using PvAutopilot.Core.DataCard;
+using PvAutopilot.Core.Datasheets;
 using PvAutopilot.Core.Mastr;
 using PvAutopilot.Core.Netzbetreiber;
 using PvAutopilot.Core.Notifications;
@@ -265,7 +266,7 @@ internal sealed class FakePlanningSource : IPlanningDataSource
     public int Calls { get; private set; }
     public List<string> Problems { get; } = [];
 
-    public Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct)
+    public Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct, string? signatureRequestId = null)
     {
         Calls++;
         var card = TestData.Card();
@@ -381,4 +382,28 @@ internal sealed class RecordingAlert : IOperatorAlert
         Bodies.Add(body);
         return Task.CompletedTask;
     }
+}
+
+/// <summary>Minimaler Speicher für Datenblattwerte, damit die Prozess-Verdrahtung im Test auflösbar bleibt.</summary>
+internal sealed class InMemoryDatasheetStore : IProductDatasheetStore
+{
+    private readonly List<ProductDatasheetValues> _entries = [];
+
+    public Task<IReadOnlyList<ProductDatasheetValues>> FindByProductAsync(string hersteller, string modell, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ProductDatasheetValues>>(_entries.Where(e => e.Hersteller == hersteller && e.Modell == modell).ToList());
+
+    public Task<ProductDatasheetValues> AddOrGetAsync(ProductDatasheetValues entry, CancellationToken ct)
+    {
+        var existing = _entries.FirstOrDefault(e => e.Hersteller == entry.Hersteller && e.Modell == entry.Modell && e.DatasheetHash == entry.DatasheetHash);
+        if (existing is null)
+            _entries.Add(entry);
+        return Task.FromResult(existing ?? entry);
+    }
+
+    public Task<IReadOnlyList<ProductDatasheetValues>> ListAsync(string? hersteller, string? modell, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ProductDatasheetValues>>(_entries.ToList());
+
+    public Task<ProductDatasheetValues?> GetAsync(Guid id, CancellationToken ct) => Task.FromResult(_entries.FirstOrDefault(e => e.Id == id));
+    public Task SaveAsync(ProductDatasheetValues entry, CancellationToken ct) => Task.CompletedTask;
+    public Task<bool> DeleteAsync(Guid id, CancellationToken ct) => Task.FromResult(_entries.RemoveAll(e => e.Id == id) > 0);
 }

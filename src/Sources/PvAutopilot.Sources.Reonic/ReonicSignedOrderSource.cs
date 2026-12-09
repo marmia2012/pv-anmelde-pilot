@@ -41,9 +41,7 @@ public sealed class ReonicSignedOrderSource(
         var problems = new List<string>();
         var requests = await api.GetSignatureRequestsAsync(project.Id, ct);
 
-        var signature = requestedId is not null
-            ? requests.FirstOrDefault(r => r.Id == requestedId)
-            : requests.Where(r => r.IsSigned).OrderByDescending(r => r.SignedAt ?? DateTimeOffset.MinValue).FirstOrDefault();
+        var signature = SignatureSelector.Select(requests, requestedId);
 
         SignedOrder End(SignedOrder order)
         {

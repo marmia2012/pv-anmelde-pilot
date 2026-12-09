@@ -1,24 +1,21 @@
 {
-  "_comment": "Instanz reinsolar: kundenspezifische, NICHT geheime Konfiguration. Secrets nur über Umgebungsvariablen (siehe .env.example). Leere Werte vor dem ersten Lauf füllen.",
+  "_comment": "Instanz reinsolar: kundenspezifische, NICHT geheime Konfiguration. Nur Werte, die vom Code-Default abweichen oder kundenspezifisch zu füllen sind (Defaults: docs/konfiguration.md). Secrets nur über Umgebungsvariablen (siehe .env.example). Leere Werte vor dem ersten Lauf füllen.",
 
   "Instance": {
     "Name": "reinsolar"
   },
 
   "HubSpot": {
-    "_comment": "Objekttyp (Deal = 0-3), Trigger-Stage und Property-Namen aus dem HubSpot-Portal von reinsolar. Interne Namen und Optionswerte liefert GET /admin/hubspot/structure.",
-    "ObjectTypeId": "0-3",
-    "AuditLevel": "Info",
+    "_comment": "Objekttyp (Default Deal = 0-3), Trigger-Stage und Property-Namen aus dem HubSpot-Portal von reinsolar. Interne Namen und Optionswerte liefert GET /admin/hubspot/structure.",
     "DefaultTaskOwnerId": "",
-    "VollmachtFileNamePattern": "Vollmacht",
     "_commentEinspeiseartValues": "Interner Optionswert der Einspeiseart-Property → Teileinspeisung | Volleinspeisung, z. B. { \"voll\": \"Volleinspeisung\", \"ueberschuss\": \"Teileinspeisung\" }. Leer am Deal = Teileinspeisung. Kein _comment im Objekt selbst (würde als Optionswert gelesen).",
     "EinspeiseartValues": {},
     "TriggerRules": [
       {
-        "_comment": "Start: Deal-Stage „Termine an Kunde gesendet & unterschriebene Vollmacht zurück“. Stage-ID aus der Deal-Pipeline eintragen (GET /admin/hubspot/structure).",
+        "_comment": "Start: Deal-Stage „Termine an Kunde gesendet“ (Pipeline „Umsetzungs-Pipeline“ 110365658; Stage-IDs sind portalweit eindeutig, ein Pipeline-Filter ist nicht nötig). Die Vollmacht wird weiter über den PDF-Anhang geprüft.",
         "Kind": "Start",
         "PropertyName": "dealstage",
-        "Values": []
+        "Values": [ "1439058114" ]
       },
       {
         "_comment": "Freigaben im Modus Review: je Stufe eine eigene Property (Checkbox), damit eine stehengebliebene Freigabe nicht die nächste Stufe freigibt. HubSpot meldet nur Änderungen: eine noch gesetzte Checkbox erst zurücksetzen, dann neu setzen. Alternative (empfohlen): Datum-/Zeitstempel-Property mit leeren Values, dann löst jedes Setzen aus.",
@@ -83,30 +80,33 @@
         "IsDate": true
       },
       {
-        "_comment": "MaStR-Login aus dem Webformular liegt vor: z. B. die Benutzername-Property; jeder nicht-leere Wert löst einen Lauf aus.",
+        "_comment": "MaStR-Login liegt am Kontakt vor: eine Änderung am Kontakt löst keinen Deal-Webhook aus, deshalb die Mehrfach-Checkbox checklist am Deal, Option „MStR registriert“ (Label „MStR Zugangsdaten erhalten“). Mehrfachauswahl a;b;c: die Regel löst aus, wenn ein Teilwert passt.",
         "Kind": "MastrCredentialsProvided",
-        "PropertyName": "",
-        "Values": []
-      },
-      {
-        "_comment": "Storno: Stage-ID „storniert“ der Deal-Pipeline eintragen. Ohne Values bleibt die Regel inaktiv.",
-        "Kind": "Cancelled",
-        "PropertyName": "dealstage",
-        "Values": []
+        "PropertyName": "checklist",
+        "Values": [ "MStR registriert" ]
       }
     ],
-    "Properties": {
-      "KundeAnrede": "",
-      "KundeVorname": "",
-      "KundeNachname": "",
-      "KundeEmail": "",
-      "KundeTelefon": "",
+    "_commentContactProperties": "Kundendaten stehen beim reinsolar am verknüpften Kontakt, nicht am Deal (Kunde*-Schlüssel gehören entweder hierher oder nach Properties). HubSpot-Standardnamen, am 09.12. geprüft: alle vorhanden; Telefon = phone (1152 Kontakte, mobilephone nur 40). Ältere Kontakte haben PLZ/Ort teils nur im Feld address, neue (seit Okt. 2026) meist getrennt in zip/city; fehlen sie, entsteht eine Aufgabe. Auch der MaStR-Login steht am Kontakt (mstr__benutzername, mstr___passwort, Plan 09.12.). Kein _comment im Objekt selbst (würde als Schlüssel validiert).",
+    "ContactProperties": {
+      "KundeAnrede": "salutation",
+      "KundeVorname": "firstname",
+      "KundeNachname": "lastname",
+      "KundeEmail": "email",
+      "KundeTelefon": "phone",
       "KundeIban": "",
-      "KundeStrasse": "",
+      "KundeStrasse": "address",
       "KundeHausnummer": "",
-      "KundePlz": "",
-      "KundeOrt": "",
-      "KundeAdresse": "",
+      "KundePlz": "zip",
+      "KundeOrt": "city",
+      "MastrBenutzername": "mstr__benutzername",
+      "MastrPasswort": "mstr___passwort"
+    },
+    "_commentNabStatusValues": "Optionswerte der Auswahl-Property nab__status (NabStatus): Complete = Karte ohne Lücken, Incomplete = Lücken in nab__fehlende_daten. Pflicht, solange NabStatus zugeordnet ist.",
+    "NabStatusValues": {
+      "Complete": "Karte bereit",
+      "Incomplete": "Daten fehlen"
+    },
+    "Properties": {
       "BetreiberVorname": "",
       "BetreiberNachname": "",
       "AnlageStrasse": "",
@@ -114,26 +114,24 @@
       "AnlagePlz": "",
       "AnlageOrt": "",
       "AnlageAdresse": "",
-      "ReonicProjectId": "",
+      "ReonicProjectId": "reonic_projekt_id",
       "Einspeiseart": "",
       "NhSicherungAmpere": "",
       "BestandsanlageVorhanden": "",
-      "TerminElektroinstallation": "",
-      "TerminDachmontage": "",
+      "TerminElektroinstallation": "elektroinstallation",
+      "TerminDachmontage": "dachmontage",
       "ErrichterFirma": "",
       "ErrichterOrt": "",
       "ErrichterEintragungsnummer": "",
       "ErrichterNetzbetreiber": "",
       "EvuVollmacht": "",
-      "MastrBenutzername": "",
-      "MastrPasswort": "",
       "Status": "",
       "Netzbetreiber": "",
       "Fehlertext": "",
       "MastrNummerAnlage": "",
       "MastrNummerSpeicher": "",
       "AuftragUnterschriftsdatum": "",
-      "AuftragKwp": "",
+      "AuftragKwp": "pv_gesamtleistung_kwp",
       "AuftragModule": "",
       "AuftragWechselrichter": "",
       "AuftragWrLeistungKw": "",
@@ -142,33 +140,32 @@
       "AuftragSpeicherKwh": "",
       "AuftragWallboxVorhanden": "",
       "AuftragWallbox": "",
-      "AuftragWallboxKw": ""
+      "AuftragWallboxKw": "",
+      "NabDatenkarte": "nab__datenkarte",
+      "NabStatus": "nab__status",
+      "NabFehlendeDaten": "nab__fehlende_daten",
+      "NabZuletztAktualisiert": "nab__zuletzt_aktualisiert"
     }
   },
 
   "Errichter": {
     "_comment": "Anlagenerrichter für alle Vorgänge (Installateurverzeichnis). Je Deal über HubSpot:Properties ErrichterFirma/-Ort/… überschreibbar.",
-    "Firma": "",
-    "Ort": "",
+    "Firma": "reinsolar Gmbh",
+    "Ort": "Homberg-Ruhrort-Baerl",
     "Eintragungsnummer": "",
-    "EingetragenBeiNetzbetreiber": ""
-  },
-
-  "Reonic": {
-    "ChecklistStage": "offer"
+    "EingetragenBeiNetzbetreiber": "",
+    "Strasse": "Hegstieg 22",
+    "PlzOrt": "47199 Homberg-Ruhrort-Baerl",
+    "Telefon": "028416574020",
+    "Email": "netzanmeldung@reinsolar.de",
+    "_commentFormat": "Strasse im Format „Straße Hausnummer“, PlzOrt im Format „PLZ Ort“ (Portal Netze Duisburg). Die Ansprechperson (Name einer natürlichen Person) steht nicht hier, sondern nur in ENV: Errichter__AnsprechpartnerAnrede/-Vorname/-Nachname."
   },
 
   "SharePoint": {
+    "_comment": "Produktunterlagen (Zertifikate) je Hersteller/Modell in SharePoint. Leere IDs = SharePoint aus (Warnung beim Start, keine Anhänge von dort). Zugang über Graph__TenantId/ClientId/ClientSecret (ENV, .env.example).",
     "SiteId": "",
     "DriveId": "",
-    "ProductRootPath": ""
-  },
-
-  "Netzbetreiber": {
-    "NetzeDuisburg": {
-      "_comment": "Antragsweg ist mit Netze Duisburg noch zu klären (Mail oder Portal).",
-      "Channel": "Mail",
-      "MailRecipient": ""
-    }
+    "ProductRootPath": "",
+    "_commentDocumentPatterns": "Dateinamen-Muster je Dokumentart: Standard im Code (SharePointOptions.DefaultDocumentPatterns). Nur wenn reinsolar andere Dateinamen hat, hier DocumentPatterns: { \"<Dokumentart>\": [ \"<Regex>\" ] } eintragen; eine genannte Art ersetzt ihren Standard."
   }
 }

@@ -2,10 +2,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PvAutopilot.Core.DataCard;
+using PvAutopilot.Core.Datasheets;
 using PvAutopilot.Core.Notifications;
 using PvAutopilot.Core.Orders;
 using PvAutopilot.Core.Processes;
 using PvAutopilot.Core.Processes.Steps;
+using PvAutopilot.Core.Sources;
 using PvAutopilot.Core.Submission;
 
 namespace PvAutopilot.Core;
@@ -17,6 +19,14 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         // Ohne Konfiguration kein Instanz-Errichter: der Aggregator meldet dann „Anlagenerrichter“ als fehlend.
         services.AddOptions<ErrichterOptions>().Bind(configuration.GetSection(ErrichterOptions.SectionName));
+        services.AddOptions<DocumentContentOptions>()
+            .Bind(configuration.GetSection(DocumentContentOptions.SectionName))
+            .Validate(o => o.MaxBytes > 0, "Documents:MaxBytes muss größer als 0 sein.")
+            .ValidateOnStart();
+        services.AddScoped<IDocumentContentResolver, DocumentContentResolver>();
+        // Ohne KI-Anbindung (AddOpenAi) liest der Standard-Reader nichts; die Werte bleiben leer.
+        services.TryAddScoped<IDatasheetReader, NullDatasheetReader>();
+        services.AddScoped<DatasheetValueService>();
         services.AddScoped<AuditLog>();
         services.AddScoped<NabDataCardAggregator>();
         services.AddScoped<SubmissionGate>();

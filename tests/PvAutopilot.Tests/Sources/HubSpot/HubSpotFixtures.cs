@@ -135,6 +135,8 @@ internal sealed class HubSpotRig
                 ["teil"] = Einspeiseart.Teileinspeisung,
             },
             TriggerRules = [new() { Kind = ProcessTriggerKind.Start, PropertyName = "dealstage", Values = ["stage-start"] }],
+            // Pflicht, weil NabStatus oben zugeordnet ist (Startprüfung).
+            NabStatusValues = new() { Complete = "karte_bereit", Incomplete = "daten_fehlen" },
         };
     }
 

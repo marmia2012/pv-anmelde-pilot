@@ -3,7 +3,7 @@ using PvAutopilot.Sources.Reonic.Api;
 
 namespace PvAutopilot.Sources.Reonic.Mapping;
 
-/// <summary>Eine Position der Hauptvariante samt Katalogstand der angebotenen Komponentenversion.</summary>
+/// <summary>Eine Position der unterschriebenen Variante samt Katalogstand der angebotenen Komponentenversion.</summary>
 public sealed record PlannedComponent(ReonicLineItem LineItem, ReonicComponent Component);
 
 public sealed record ComponentData(
@@ -37,7 +37,7 @@ public enum ComponentProblemKind
 public sealed record ComponentProblem(ComponentProblemKind Kind, string Text);
 
 /// <summary>
-/// Übersetzt die Positionen der Hauptvariante in Module, Wechselrichter, Speicher und Wallbox (Vorschlag 4.1).
+/// Übersetzt die Positionen der unterschriebenen Variante in Module, Wechselrichter, Speicher und Wallbox (Vorschlag 4.1).
 /// Technische Werte aus dem Katalog: <c>wattPeak</c> (Wp), <c>nominalOutputPower</c> (W), <c>capacity</c> (Wh),
 /// <c>maxChargingPower</c> (W).
 /// </summary>
@@ -83,16 +83,16 @@ public static class ComponentMapper
                     break;
 
                 case "inverter" or "microinverter":
-                    AddInverter(item, attributes, label, wechselrichter, problems);
+                    AddInverter(item, attributes, label, Datasheet(item, component), wechselrichter, problems);
                     break;
 
                 case "allInOneEnergyStorageSystem":
-                    AddInverter(item, attributes, label, wechselrichter, problems);
-                    AddStorage(item, attributes, label, speicher, problems);
+                    AddInverter(item, attributes, label, Datasheet(item, component), wechselrichter, problems);
+                    AddStorage(item, attributes, label, Datasheet(item, component), speicher, problems);
                     break;
 
                 case "batteryStorage":
-                    AddStorage(item, attributes, label, speicher, problems);
+                    AddStorage(item, attributes, label, Datasheet(item, component), speicher, problems);
                     break;
 
                 case "evCharger":
@@ -106,8 +106,7 @@ public static class ComponentMapper
             if (string.IsNullOrWhiteSpace(component.DatasheetUrl))
                 problems.Add(new(ComponentProblemKind.MissingDatasheet, $"Reonic-Katalog: {label} ohne Datenblatt"));
             else if (!datenblaetter.Any(d => d.Reference == component.DatasheetUrl))
-                datenblaetter.Add(new DocumentRef(DocumentKind.Datenblatt, DocumentSource, component.DatasheetUrl,
-                    SafeFileName($"Datenblatt {item.Brand} {item.Name}") + ".pdf"));
+                datenblaetter.Add(Datasheet(item, component)!);
         }
 
         var wallboxTypen = Merge(wallboxen, w => (w.Hersteller, w.Modell, w.LeistungKw), (a, b) => a with { Anzahl = a.Anzahl + b.Anzahl });
@@ -128,6 +127,12 @@ public static class ComponentMapper
         };
     }
 
+    /// <summary>Datenblatt der Komponente (für die Anlage und je Wechselrichter/Speicher für das Auslesen), <c>null</c> ohne Katalog-URL.</summary>
+    private static DocumentRef? Datasheet(ReonicLineItem item, ReonicComponent component) =>
+        string.IsNullOrWhiteSpace(component.DatasheetUrl)
+            ? null
+            : new DocumentRef(DocumentKind.Datenblatt, DocumentSource, component.DatasheetUrl, SafeFileName($"Datenblatt {item.Brand} {item.Name}") + ".pdf");
+
     /// <summary>Katalognamen wie „HVS 7.7 / 3 Module“ enthalten Zeichen, die in Dateinamen nicht erlaubt sind.</summary>
     private static string SafeFileName(string name)
     {
@@ -136,17 +141,17 @@ public static class ComponentMapper
     }
 
     private static void AddInverter(
-        ReonicLineItem item, ReonicComponentAttributes? attributes, string label,
+        ReonicLineItem item, ReonicComponentAttributes? attributes, string label, DocumentRef? datasheet,
         List<WechselrichterPosition> target, List<ComponentProblem> problems)
     {
         if (attributes?.NominalOutputPower is { } w and > 0)
-            target.Add(new WechselrichterPosition(item.Brand, item.Name, null, w, item.Quantity, null, attributes.NumberOfPhases));
+            target.Add(new WechselrichterPosition(item.Brand, item.Name, null, w, item.Quantity, null, attributes.NumberOfPhases, datasheet));
         else
             problems.Add(new(ComponentProblemKind.CatalogValue, $"Reonic-Katalog: {label} ohne AC-Nennleistung"));
     }
 
     private static void AddStorage(
-        ReonicLineItem item, ReonicComponentAttributes? attributes, string label,
+        ReonicLineItem item, ReonicComponentAttributes? attributes, string label, DocumentRef? datasheet,
         List<Batteriespeicher> target, List<ComponentProblem> problems)
     {
         if (attributes?.Capacity is not { } wh || wh <= 0)
@@ -160,7 +165,7 @@ public static class ComponentMapper
         if (existing >= 0)
             target[existing] = target[existing] with { KapazitaetKwh = target[existing].KapazitaetKwh + kwh };
         else
-            target.Add(new Batteriespeicher(item.Brand, item.Name, kwh, null));
+            target.Add(new Batteriespeicher(item.Brand, item.Name, kwh, null, datasheet));
     }
 
     /// <summary>Gleiche Komponente in mehreren Positionen (z. B. Dachflächen, Zusatzpaket) zusammenfassen.</summary>

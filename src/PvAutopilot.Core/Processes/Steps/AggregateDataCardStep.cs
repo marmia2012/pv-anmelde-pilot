@@ -2,12 +2,14 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using PvAutopilot.Core.DataCard;
+using PvAutopilot.Core.Datasheets;
 using PvAutopilot.Core.Notifications;
 using PvAutopilot.Core.Submission;
 
 namespace PvAutopilot.Core.Processes.Steps;
 
-public sealed class AggregateDataCardStep(NabDataCardAggregator aggregator, IDocumentArchive archive, TimeProvider time) : IProcessStep
+public sealed class AggregateDataCardStep(
+    NabDataCardAggregator aggregator, IDocumentArchive archive, TimeProvider time, AuditLog? audit = null) : IProcessStep
 {
     /// <summary>
     /// JSON der abgelegten Datenkarte. <see cref="DocumentRef.Reference"/> (signierte URLs, Datei-IDs) wird weggelassen:
@@ -39,8 +41,31 @@ public sealed class AggregateDataCardStep(NabDataCardAggregator aggregator, IDoc
         // Konzept: Datenkarte in der Prozess-DB und im CRM. Stabiler Ablage-Schlüssel je Vorgang und Revision: ein
         // Wiederholungslauf legt keine zweite Datei ab, auch wenn sich der Inhalt inzwischen geändert hat.
         await archive.StoreAsync(process.CrmProjectId, [DataCardDocument(process.Id, process.Revision, result.Card!)], ct);
+        await RecordDatasheetValuesAsync(process, result.Card!, ct);
+        // Hinweise halten den Vorgang nicht auf (optionale Datenblattwerte); sie stehen im Audit-Log (Serilog, HubSpot-Notiz).
+        if (audit is not null && result.Warnings.Count > 0)
+            await audit.RecordAsync(process, new AuditEvent("datacard-warning",
+                "Datenkarte mit Hinweisen, bitte prüfen: " + string.Join("; ", result.Warnings), AuditLevel.Info), ct);
         process.TransitionTo(ProcessState.DataCardAggregated, time.GetUtcNow());
         return StepResult.Continue;
+    }
+
+    /// <summary>
+    /// Audit-Eintrag, wenn Datenblattwerte per KI gelesen wurden: nennt die Produkte (Hersteller und Modell sind keine personenbezogenen
+    /// Daten), damit sie im Review geprüft werden. Ohne KI-Werte kein Eintrag.
+    /// </summary>
+    private async Task RecordDatasheetValuesAsync(AnmeldeProcess process, NabDataCard card, CancellationToken ct)
+    {
+        if (audit is null)
+            return;
+
+        var products = card.Wechselrichter.Where(w => w.WerteHerkunft == DatasheetOrigin.Ki).Select(w => $"{w.Hersteller} {w.Modell}")
+            .Concat(card.Speicher is { WerteHerkunft: DatasheetOrigin.Ki } s ? [$"{s.Hersteller} {s.Modell}"] : [])
+            .Distinct()
+            .ToList();
+        if (products.Count > 0)
+            await audit.RecordAsync(process, new AuditEvent("datasheet-values",
+                "Datenblattwerte per KI gelesen, bitte prüfen: " + string.Join("; ", products), AuditLevel.Info), ct);
     }
 
     /// <summary>Die Datenkarte als JSON-Dokument, je Revision ein eigener Dateiname und Ablage-Schlüssel.</summary>

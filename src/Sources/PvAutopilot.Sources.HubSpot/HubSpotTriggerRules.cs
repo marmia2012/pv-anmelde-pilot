@@ -37,6 +37,30 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
             if (rule.Kind == ProcessTriggerKind.RueckfrageResolved && rule.Resolution is null)
                 errors.Add($"HubSpot:TriggerRules:{i}: RueckfrageResolved braucht Resolution.");
         }
+
+        // Schlüssel sind case-insensitiv; zwei Einträge, die sich nur in der Schreibweise unterscheiden, sind eine Doppelung.
+        foreach (var (name, map) in new[] { ("Properties", options.Properties), ("ContactProperties", options.ContactProperties) })
+        {
+            foreach (var group in map.Keys.GroupBy(k => k, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+                errors.Add($"HubSpot:{name}: Schlüssel doppelt (nur Groß-/Kleinschreibung verschieden): {string.Join(", ", group)}.");
+        }
+
+        foreach (var (key, value) in options.ContactProperties)
+        {
+            if (!HubSpotPropertyKeys.ContactKeys.Contains(key, StringComparer.OrdinalIgnoreCase))
+                errors.Add($"HubSpot:ContactProperties:{key}: Schlüssel unbekannt oder nicht für den Kontakt erlaubt "
+                    + $"(erlaubt: {string.Join(", ", HubSpotPropertyKeys.ContactKeys)}).");
+            else if (!string.IsNullOrWhiteSpace(value) && options.PropertyName(key) is not null)
+                errors.Add($"HubSpot:ContactProperties:{key} ist auch in HubSpot:Properties gesetzt; "
+                    + "ein Schlüssel steht entweder am Deal oder am Kontakt.");
+        }
+
+        if (options.PropertyName(HubSpotPropertyKeys.NabStatus) is not null
+            && (string.IsNullOrWhiteSpace(options.NabStatusValues.Complete) || string.IsNullOrWhiteSpace(options.NabStatusValues.Incomplete)))
+            errors.Add("HubSpot:Properties:NabStatus ist gesetzt; dann braucht HubSpot:NabStatusValues die Optionswerte Complete und Incomplete.");
+        if (!string.IsNullOrWhiteSpace(options.NabStatusValues.Complete)
+            && string.Equals(options.NabStatusValues.Complete.Trim(), options.NabStatusValues.Incomplete?.Trim(), StringComparison.OrdinalIgnoreCase))
+            errors.Add("HubSpot:NabStatusValues: Complete und Incomplete dürfen nicht gleich sein, sonst ist der Status der NAB-Karte nicht unterscheidbar.");
         return errors;
     }
 

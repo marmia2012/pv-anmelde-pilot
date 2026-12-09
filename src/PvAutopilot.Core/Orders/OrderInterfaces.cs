@@ -28,6 +28,16 @@ public interface ICrmOrderSink
     /// </summary>
     /// <returns><c>false</c>, wenn das CRM-Objekt nicht existiert (dann ist keine Aufgabe möglich).</returns>
     Task<bool> CreateOrderTaskAsync(string dealId, string taskKey, string title, string body, CancellationToken ct);
+
+    /// <summary>
+    /// Schreibt die lesbare NAB-Datenkarte an den Deal, höchstens einmal je Deal und Signatur (eine wiederholte Übernahme
+    /// überschreibt keine Handkorrekturen). Ohne Schreibfreigabe nur Log.
+    /// </summary>
+    /// <returns>
+    /// <c>true</c>, wenn die Karte am Deal steht (jetzt oder in einem früheren Lauf geschrieben); <c>false</c> ohne
+    /// Schreibfreigabe, ohne konfigurierte Felder oder bei dauerhaft abgelehntem Schreiben.
+    /// </returns>
+    Task<bool> PublishNabCardAsync(string dealId, string signatureRequestId, NabCard card, CancellationToken ct);
 }
 
 /// <summary>Plant die Übertragung eines Auftrags als Hintergrund-Job ein (Instanz: Hangfire).</summary>
@@ -95,6 +105,15 @@ public sealed record OrderTransferResult
     public bool PdfStored { get; init; }
     public int ForeignLineItems { get; init; }
     public bool PropertiesRejected { get; init; }
+
+    /// <summary>NAB-Karte steht am Deal (jetzt oder in einem früheren Lauf geschrieben). <c>false</c> = nicht geschrieben bzw. nur Vorschau.</summary>
+    public bool NabCardWritten { get; init; }
+
+    /// <summary>
+    /// Die NAB-Karte ist vollständig (Planungsdaten ohne Lücken); auch in der Vorschau ohne Schreibfreigabe gesetzt.
+    /// <c>false</c>, wenn keine Karte erzeugt wurde (Übernahme vorher beendet).
+    /// </summary>
+    public bool NabCardComplete { get; init; }
 
     /// <summary>Fachliche Probleme (Produktnamen erlaubt, keine Werte).</summary>
     public IReadOnlyList<string> Problems { get; init; } = [];

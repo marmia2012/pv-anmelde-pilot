@@ -49,6 +49,16 @@ internal sealed class FakeOrderSink : ICrmOrderSink
         await Tasks.CreateTaskAsync(dealId, taskKey, title, body, ct);
         return true;
     }
+
+    /// <summary>Geschriebene NAB-Karten; <see cref="NabCardResult"/> = Rückgabe des Sinks.</summary>
+    public List<(string DealId, string Signature, NabCard Card)> NabCards { get; } = [];
+    public bool NabCardResult { get; set; } = true;
+
+    public Task<bool> PublishNabCardAsync(string dealId, string signatureRequestId, NabCard card, CancellationToken ct)
+    {
+        NabCards.Add((dealId, signatureRequestId, card));
+        return Task.FromResult(NabCardResult);
+    }
 }
 
 internal sealed class OrderAlertRecorder : IOperatorAlert
@@ -78,7 +88,7 @@ public class OrderTransferServiceTests
     private readonly InMemoryCrmWriteLedger _ledger = new();
     private readonly CapturingLogger<OrderTransferService> _log = new();
 
-    private OrderTransferService Service() => new(_source, _sink, _alert, _ledger, _log);
+    private OrderTransferService Service() => new(_source, new FakePlanningSource(), _sink, _alert, _ledger, TimeProvider.System, _log);
 
     private static readonly DocumentRef Pdf = new(DocumentKind.Auftrag, "reonic-signature", "https://files.example/x.pdf", "Auftrag unterschrieben.pdf");
 

@@ -38,7 +38,9 @@ public class ComponentMapperTests
         Assert.Equal(1m, wr.Anzahl);
         Assert.Equal(3, wr.Phasen);
         Assert.Null(wr.ScheinleistungKva);
-        Assert.Equal(new Batteriespeicher("Hersteller C", "Speicher 5", 10.24m, null), data.Speicher);
+        // Das Datenblatt hängt am Produkt, damit der Aggregator die KI-Werte je Produkt zuordnen kann.
+        Assert.Equal(new Batteriespeicher("Hersteller C", "Speicher 5", 10.24m, null), data.Speicher! with { Datenblatt = null });
+        Assert.Equal(DocumentKind.Datenblatt, data.Speicher.Datenblatt?.Kind);
         Assert.Equal(new Wallbox("Hersteller D", "Wallbox 11", 11m), data.Wallbox);
         Assert.Equal(4, data.Datenblaetter.Count);
         Assert.All(data.Datenblaetter, d =>

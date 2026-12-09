@@ -1,89 +1,118 @@
-# 05 – Status, To-dos, offene Fragen (Stand 06.11.2026)
+# 05 – Status, To-dos, offene Fragen (Stand 09.12.2026, nach Termin 5)
+
+> **Termin 5 (09.12.) ändert die Richtung in vier Punkten.** Protokoll: `meetings/2026-12-09-termin-5-review.md`, Änderungsübersicht: `docs/plans/2026-12-09-aenderungen-termin-5.md`.
+> 1. Arbeitsobjekt ist das **HubSpot-Projekt** (Projektpipeline), nicht mehr der Deal. Die Umsetzungs-Pipeline fällt weg.
+> 2. Die **NAB-Datenkarte am Deal entfällt**, ebenso `Auftrag*` und Artikel. Die Daten bleiben in Reonic, HubSpot ist das Cockpit mit Status, Aktivitäten (Notizen „PV-Pilot“) und Dokumenten am Projekt.
+> 3. **ZEREZ-ID statt Datenblätter** (nur Wechselrichter und Speicher). SharePoint für Datenblätter entfällt.
+> 4. Neuer Reonic-Ablauf: Angebotslinks an den Deal bei „Detailplanung fertig“; bei Unterschrift Reonic und Deal automatisch auf „Auftrag erhalten“.
 
 ## Erledigt
-- Kickoff (07.10.), Termin 2 (20.10.), Konzept-Review (26.10.) – Architektur abgestimmt
-- Zugänge: HubSpot, SharePoint, RheinNetz, Westnetz, WebGo, Portal Netze Duisburg
+- Kickoff (07.10.), Termin 2 (20.10.), Konzept-Review (26.10.), Review-Termin 4 (09.11.), Review-Termin 5 (09.12.) – Beschlüsse siehe `meetings/`
+- Fachlich geklärt am 09.12.: Speicher = Gesamtkapazität; Wallbox > 4,2 kW → Mantelbogen; MaStR-Passwort bleibt (Abweichung vom 26.10. bestätigt); Reonic-Checkliste „Beratung“ fertig (Zähler 1–4 + Freitext); Unterschrift als Bild liegt vor; Martin ist Owner im OpenAI-Projekt „PV Pilot“
+- Zugänge: HubSpot (Martin Super-Admin seit 09.11.), SharePoint, RheinNetz, Westnetz, WebGo, Portal Netze Duisburg
 - Reonic-API-Key (read-only) angelegt
 - Hosting (Railway) und KI (OpenAI-API) entschieden
 - MaStR einmal komplett durchgeklickt (03.11.)
-- Skizze Reonic-Checkliste Duisburg für Michael (03.11.): `docs/konzept/reonic-checkliste.md` – 33 statt 71 Felder, Komponenten aus der Reonic-Hauptvariante + Katalog
+- Skizze Reonic-Checkliste Duisburg für Michael (03.11.): `docs/konzept/reonic-checkliste.md` – 33 statt 71 Felder, Komponenten aus der unterschriebenen Reonic-Variante + Katalog
 - Vorschlag Kundenformular: `docs/konzept/reonic-checkliste-vorschlag.md`, Abschnitt 5
 - Lageplan: Geobasis NRW WMS ALKIS als Quelle gefunden (dl-de/zero-2-0); TIM-online-API noch offen
 
-### Code (Stand 09.11., 778 Tests grün)
+### Code (Stand 06.12., 1361+ Tests grün)
 - Grundgerüst: .NET 10, Postgres/EF Core, Hangfire, Docker, Serilog mit Maskierung personenbezogener Daten, Instanz-Konfiguration (`docs/konfiguration.md`)
-- Prozesssteuerung komplett (`docs/konzept/prozesssteuerung.md`): alle Stufen von der Netzanmeldung bis MaStR, Ereignisse als Fakten, Modi DryRun/Review/Live, Versand-Ledger (nie doppelt), Watchdog, Blockiert/Storno, Admin-Endpunkte zum Simulieren von Ereignissen und zum Auflösen unklarer Versände
-- HubSpot-Webhook (Signatur v3) und konfigurierbare Trigger-Regeln; Deal-Ereignisse (`deal.propertyChange`, Start/Storno über `dealstage`)
-- HubSpot-Adapter auf Deal-Basis (`docs/konzept/hubspot-adapter.md`): Deal lesen inkl. Fallbacks Betreiber/Anlagenort, Errichter aus der Instanz, EVU-Vollmacht aus den Anhängen, Struktur-Endpunkt `GET /admin/hubspot/structure`; Schreiben (Aufgaben am Deal-Inhaber, Audit-Notizen nach Stufe, Dateien + Ablage-Notiz inkl. NAB-Datenkarte, Status-PATCH, MaStR-Login lesen) gebaut, aber hinter `HubSpot__WriteEnabled` (Default `false`); Idempotenz über Tabelle `crm_writes`
-- Reonic-Adapter: Hauptvariante, Katalog, Zählernummer, Checkliste, Backoff 2/4/8/16 s
+- Prozesssteuerung komplett (`docs/konzept/prozesssteuerung.md`): alle Stufen von der Netzanmeldung bis MaStR, Ereignisse als Fakten, Modi DryRun/Review/Live, Versand-Ledger (nie doppelt), Watchdog, Blockiert/Storno, Admin-Endpunkte zum Simulieren von Ereignissen und zum Auflösen unklarer Versände. **Seit 06.12.: DryRun ruft den Probelauf des Versandkanals auf** (Netze Duisburg: Portal bis vor „Absenden“) – bewusste Abweichung vom Beschluss „DryRun ohne externen Kontakt“, Entscheidung Martin
+- HubSpot-Webhook (Signatur v3) und konfigurierbare Trigger-Regeln; Deal-Ereignisse (`deal.propertyChange`, Start über `dealstage` (reinsolar ohne Storno-Regel); Kundendaten vom verknüpften Kontakt)
+- HubSpot-Adapter auf Deal-Basis (`docs/konzept/hubspot-adapter.md`): lesen, Struktur-Endpunkt `GET /admin/hubspot/structure`; Schreiben gebaut, aber hinter `HubSpot__WriteEnabled` (Default `false`)
+- Reonic-Adapter: **unterschriebene Variante** (jüngste Signaturanfrage `signed`; ohne Unterschrift fachlicher Fehler), Katalog, Zählernummer, Checkliste, Backoff 2/4/8/16 s
 - Netzbetreiber-Ermittlung per PLZ-Tabelle
-- Auftragsübernahme Reonic → HubSpot (10.11., `docs/konzept/reonic-hubspot-auftrag.md`): Webhook `POST /webhooks/reonic` (HMAC), Job `OrderTransferJob`, Artikel + `Auftrag*`-Properties + PDF am Deal, Admin-Endpunkt `POST /admin/reonic/projects/{projectId}/order-sync` mit Vorschau; schreibt nur mit `HubSpot__WriteEnabled`
-- Netze-Duisburg-Adapter: Formulare E.1, E.2, E.3 (mit Speicher), E.8 und Zählerantrag (je gewechseltem Zähler, sonst eine Fertigmeldung) werden aus der Datenkarte gefüllt (PDFsharp 6.1.1, Felder editierbar), Antragspaket je Einreichungsart inkl. Anhängen, Prüfung Netzanmeldung + Inbetriebnahme, Pflichtanhänge konfigurierbar (`RequiredAttachments`). Mapping: `docs/konzept/netze-duisburg-adapter.md`. Versandkanal Mail/Portal austauschbar (noch Platzhalter)
+- Auftragsübernahme Reonic → HubSpot (`docs/konzept/reonic-hubspot-auftrag.md`), schreibt nur mit `HubSpot__WriteEnabled`; **seit 09.12. inkl. NAB-Karte** (`nab__datenkarte`, `nab__status`, `nab__fehlende_daten`, `nab__zuletzt_aktualisiert`) einmal je Deal und Signatur; MaStR-Login wird vom Kontakt gelesen (`mstr__benutzername`, `mstr___passwort`)
+- Netze-Duisburg-Adapter (`docs/konzept/netze-duisburg-adapter.md`): Formulare E.1, E.2, E.3, E.8 und Zählerantrag; 25-kW-Grenze auf **kWp**; Kundenadresse bei Anschlussnehmer/Anlagenbetreiber (E.1); Errichter-Kontakt aus der Instanz; **Kanal Portal** (Default) mit Klickstrecke aus der codegen-Aufzeichnung: Probelauf bis „Speichern & beenden“, Absenden gesperrt bis zur Nachaufnahme, doppelte Absenden-Sperre
+- Datenblätter (`docs/konzept/datenblatt-werte.md`): Dokumentabruf je Quelle, SharePoint-Adapter (Graph, Dateinamen-Muster), KI-Auslesen des Reonic-Datenblatts (OpenAI, Structured Outputs), Cache je Produkt + Hash mit Admin-Korrektur; Werte in E.2/E.3/E.8
 
-### Noch nicht umgesetzt (Platzhalter im Code)
+### Noch nicht umgesetzt bzw. nicht nutzbar
 | Baustein | Hängt an |
 |---|---|
-| HubSpot gegen das echte Portal (Property-Namen, Stage-IDs in `instance.json`) | Private-App-Token, Struktur-Endpunkt |
+| Kontakt-Zuordnung verifizieren; Properties für Einspeiseart, Freigaben, Datums-Trigger, MaStR, Status, `Auftrag*` | Scope `crm.objects.contacts.read`; Michael legt die Properties an (Stand 08.12.: Start-Stage und 4 Deal-Properties zugeordnet, Kundendaten vom Kontakt) |
 | HubSpot schreiben aktivieren (`HubSpot__WriteEnabled=true`) | Freigabe der Schreibrechte, Schreib-Scopes am Token |
-| Formularwerte aus Datenblättern (Scheinleistung, Bemessungsstrom, nutzbare Kapazität, Verschiebungsfaktor, U>, Speicher-Phasen/Inselnetz) | Produktstamm bzw. KI-Auslesen der Datenblätter |
-| Unterschrift in E.1, E.3, E.8, Zählerantrag | Unterschrift als Bild (Michael) |
-| Errichter Straße/Telefon/E-Mail in E.3 und E.8 | `Errichter`-Optionen um Straße, Telefon, E-Mail erweitern (heute nur Firma, Ort, Eintragung) |
-| E.8 ab Abschnitt „Symmetrie“ (Symmetrie, Blindleistungsverfahren, TF-Sperren, PAV,E) und Prüfungen E.8 im Duisburg-Adapter | Klärung Martin, Vorgaben aus der Einspeisezusage |
-| Lageplan-Adapter (alle Netzbetreiber), Herstellerdokumente E.6/E.7 als Anhang | TIM-online/WMS ALKIS, SharePoint |
-| Versand Netze Duisburg (Graph-Mail bzw. Portal-Klickstrecke) | Entscheidung Portal oder Mail |
-| MaStR-Klickstrecke (Playwright) | Herkunft des MaStR-Logins |
-| SharePoint-Datenblätter | Ordnerstruktur bzw. Entscheidung Reonic-Katalog |
+| Absenden im Portal Netze Duisburg (Probelauf bis Entwurf ist umgesetzt, Absenden gesperrt) | Nachaufnahme (Optionstexte, Upload-Zeilen, Absenden, Vorgangsnummer) |
+| Inbetriebnahme/Fertigmeldung über das Portal | eigenes Feature nach der Netzanmeldung |
+| ~~SharePoint-Unterlagen (Zertifikate E.6/E.7, Einheitenzertifikat)~~ | entfällt laut Termin 5 (ZEREZ-ID statt Datenblätter); prüfen, ob E.6/E.7 als Upload trotzdem nötig sind |
+| KI-Auslesen produktiv | nur noch, falls E.2/E.3 Werte brauchen, die ZEREZ nicht liefert; Key legt Martin im Projekt „PV Pilot“ an |
+| Unterschrift in E.1, E.3, E.8, Zählerantrag | Bild liegt vor (09.12.); Einbau per ENV/Volume, nicht ins Repo |
+| **Umbau auf HubSpot-Projekt** (Start, Kontakt, Vollmacht aus DocuSign, Status je Karte, Notizen/Dokumente) | Struktur des Projekt-Objekts lesen; Plan Paket 1 |
+| Checkliste „Beratung“ mappen, Schaltplan, ZEREZ-ID aus Reonic | Testprojekt in Reonic (Martin); ZEREZ-Feld von Michael |
+| Mantelbogen (Wallbox > 4,2 kW), Hinweis „PV-Anlage“ im Zählerantrag | Plan Paket 3 |
+| NAB-Karte, `Auftrag*` und Artikel am Deal abschalten | Konfig sofort; Schalter für Artikel |
+| Angebotslinks + „Auftrag erhalten“ automatisch (Reonic und Deal) | Reonic-Key mit Schreibrecht, HubSpot-Schreibfreigabe |
+| Errichter Straße/PLZ-Ort/Telefon/E-Mail/Ansprechperson (Portal: Pflicht) | Werte in `instance.json` (Martin) |
+| E.8 ab Abschnitt „Symmetrie“ | Klärung, Vorgaben aus der Einspeisezusage |
+| Lageplan-Adapter | TIM-online/WMS ALKIS |
+| MaStR-Klickstrecke (Playwright) | Login am Kontakt pflegen (Michael; Formular optional) |
 | Alarm-Mail an Martin (Graph) | Graph-Zugang |
-| Portal-Upload der Unterlagen Netze Duisburg | Entscheidung Portal oder Mail |
-| Kundenadresse in den Duisburg-Formularen (Anschlussnehmer, abweichender Betreiber, Anschlussnutzer; heute Anlagenadresse) | Umstellung auf `NabDataCard.Betreiberadresse` (HubSpot-Adapter ist gemergt) |
-| Wallbox > 4,2 kW → Mantelbogen Netze Duisburg | Klärung mit Michael |
-| Auftragsübernahme gegen echte Daten (Webhook in Reonic, `Auftrag*`-Properties, Line-Item-Scopes) | `Reonic__WebhookSecret`, Properties am Deal (Michael), Schreibfreigabe |
-| Netzanmeldung auf die unterschriebene Reonic-Variante statt der Hauptvariante umstellen | eigenes To-do |
+| Bestätigung „Änderungen an der Anlage“ vor der Fertigmeldung | Konzept (Termin 5: Zusammenfassung „passt das?“, Auswahl Module/Speicher/WR/Messkonzept, am liebsten HubSpot-Button) |
+| Auftragsübernahme gegen echte Daten | `Reonic__WebhookSecret`, Schreibfreigabe; Inhalt ändert sich laut Termin 5 (Paket 6) |
 
-## In Arbeit (Martin, bis 09.11. bzw. 15.11.)
-- [ ] **Netze Duisburg + MaStR bauen, Dry-Run auf Staging (bis 15.11.)**
-- [ ] Nach dem Merge des HubSpot-Adapters: Duisburg-Formulare (Anschlussnehmer/Anlagenbetreiber) auf `NabDataCard.Betreiberadresse` statt `Anlagenadresse` umstellen
-- [ ] Code committen, Staging auf Railway bereitstellen, Demo für den 09.11. vorbereiten (Prozessablauf über Admin-Endpunkte + Datenkarte aus Reonic)
-- [ ] HubSpot-App/Token anlegen: Staging im Entwickler-Testaccount, Produktion im reinsolar-Account (erst Lese-Scopes)
-- [ ] Reonic-API gegen ein echtes Projekt testen (Requests in `reonic-checkliste-vorschlag.md`, Abschnitt 6.3)
+## In Arbeit (Martin)
+- [ ] **Ziel: ab ca. 16.12. Testläufe gegen Netze Duisburg** (DryRun, nicht absenden), Screenshots an Michael zur fachlichen Prüfung, danach erster echter Kunde. Reihenfolge: `docs/plans/2026-12-09-aenderungen-termin-5.md`
+- [ ] Testprojekt in Reonic anlegen (Checkliste „Beratung“ vollständig, Testangebot selbst unterschreiben)
+- [ ] Paket 1: Umbau auf HubSpot-Projekt (`/develop-feature`)
+- [ ] Paket 2/3: Checkliste-Mapping, Schaltplan, ZEREZ-ID, Speicher-Gesamtwert, Mantelbogen, Hinweis „PV-Anlage“, Unterschrift
+- [ ] Paket 5: NAB-Karte und `Auftrag*` in `instance.json` abschalten
+- [ ] Portal: Inbetriebnahme-Strecke und vereinfachten Anmeldeweg prüfen
+- [ ] Konzept „Änderungen vor der Fertigmeldung“
+- [ ] OpenAI-Keys im Projekt „PV Pilot“ anlegen
+- [ ] To-do-Zusammenfassung Termin 5 an Michael (Teams)
+- [ ] PR #4 „Netzanmeldung Netze Duisburg komplett“ (inkl. Portal-Klickstrecke aus PR #5) prüfen und mergen; Reihenfolge bis zum ersten DryRun: `docs/plans/2026-12-08-todo-erster-lauf-duisburg.md`
+- [x] ~~HubSpot Private App anlegen, Token lokal~~ (08.12.); offen: Scope `crm.objects.contacts.read`, Token auf Railway
+- [x] ~~Portal-Login Netze Duisburg reparieren, codegen-Aufnahme~~ (08.12.: Aufzeichnung übernommen, Probelauf bis „Speichern & beenden“ umgesetzt)
+- [ ] Nachaufnahme Portal Netze Duisburg mit Testdaten (Checkliste im Konzept „Versand über das Portal“: Optionstexte inkl. Anrede „Frau“ und Rechtsformen, Upload-Zeilen über Beschriftung, Login-Fehlermeldung, Hausnummer-Label, Speicher-Angaben, Entwurfsnummer, Absenden, Vorgangsnummer); danach Absenden freischalten (`CanSubmit`)
+- [ ] `instance.json`: `Errichter:Strasse` („Straße Hausnummer“) und `PlzOrt` („PLZ Ort“) füllen; Ansprechperson nur per ENV (`Errichter__AnsprechpartnerAnrede/-Vorname/-Nachname`); manueller DryRun gegen das Portal mit Martin
+- [ ] **Deploy-Reihenfolge (Portal Netze Duisburg):** vor dem Deploy dieses Stands in Railway setzen: `Errichter:Strasse`/`PlzOrt` im richtigen Format, Ansprechpartner-ENV, Portal-Zugangsdaten (`Netzbetreiber__NetzeDuisburg__PortalUser`/`__PortalPassword`). Sonst bricht der Start ab (fehlende Zugangsdaten bei `Channel=Portal`) bzw. jeder DryRun blockiert (fehlende Errichter-Pflichtwerte)
+- [ ] Staging auf Railway bereitstellen, Dry-Run mit einem echten Deal
+- [ ] Darstellung der Duisburg-PDFs in macOS-Vorschau, Chrome und HubSpot-Vorschau prüfen
+- [ ] KI-Werte an 1–2 echten Datenblättern prüfen (eigener Key lokal)
 - [ ] Lageplan: TIM-online-API prüfen
 - [ ] E.8 Symmetrie und folgende Abschnitte klären
-- [ ] Darstellung der Duisburg-PDFs vor Go-live in macOS-Vorschau, Chrome und HubSpot-Vorschau prüfen (Felder ohne `/AP`, `NeedAppearances`); ggf. Appearances mit eingebetteter Schrift erzeugen
-- [ ] SharePoint-Ordnerstruktur je Produkt vorschlagen (oder Datenblätter aus dem Reonic-Katalog)
-- [ ] Kontakt HubSpot-Consultant an Michael weiterleiten
 
-## Offen bei reinsolar / Michael (bis 09.11.)
-- [ ] Netze Duisburg: Portal Pflicht oder Mail weiter möglich?
-- [x] ~~Angebot/Auftragsbestätigung: in Reonic oder in HubSpot?~~ **Entschieden 09.11.:** Planung, Angebot und Unterschrift in Reonic; der Autopilot überträgt die Auftragsdaten nach der Unterschrift nach HubSpot (`docs/konzept/reonic-hubspot-auftrag.md`)
-- [ ] Reonic-Checkliste abnehmen (Empfehlung 4.1) und Felder in Reonic übertragen
-- [ ] HubSpot-Struktur Projekte/Artikel festlegen
-- [ ] HubSpot-Properties für Ereignisse und Freigaben je Stufe anlegen (bis 15.11.)
-- [ ] Schreibrechte in HubSpot freigeben
-- [ ] Martin als Member im OpenAI-Plattformzugang
-- [ ] Unterschrift als Bild
-- [ ] Annahmen Duisburg-Formulare mit Michael klären (`docs/konzept/netze-duisburg-adapter.md`, Abschnitt „Offen“): MK 3 für „Kaskade“ und Bedeutung „Kaskaden-Umbau“ · „Drehstrom“ bei dreiphasigem WR (E.2) · Zählerantrag: MK-8-Zusatzzähler, Messeinrichtung bei MK 1/MK 3, Ausbau als „Zusammenlegung“, „Erweiterung“ bei Bestandsanlage · Wallbox-Mantelbogen (> 4,2 kW) · Inselbetrieb = ja auch ohne Speicher/Notstrom (E.2) · E.8 „Drosselung 70 %“ vs. E.3 „60 %“ · Anhänge zur Inbetriebnahme
-- [ ] Auftragsübernahme: bisherige KI-Übertragung Reonic → HubSpot abschalten (sonst doppelte Artikel); `Auftrag*`-Properties am Deal anlegen (Datum, Zahl, Text, Checkbox); Webhook in Reonic einrichten; Scopes `crm.objects.line_items.read`/`.write`
-- [ ] Prüfen, ob `integrations.hubspotDealId` nach dem Zusammenführen doppelter Deals auf den richtigen Deal zeigt
-- [ ] Portal-Zugangsdaten in der Teams-Excel
-- [ ] HubSpot-Vertrag/Lizenz
+## Offen bei reinsolar / Michael
+- [x] ~~Netze Duisburg: Portal oder Mail?~~ **Entschieden 09.11.: immer Portal**
+- [x] ~~Angebot/Auftragsbestätigung: in Reonic oder in HubSpot?~~ **Entschieden 09.11.:** in Reonic, Übertragung nach HubSpot per Autopilot
+- [x] ~~Reonic-Checkliste „Beratung“ übertragen~~ (09.12.; offen: Auswahl der Zähleranzahl oben entfernen; Feld für Änderungen in der Baustellendokumentation)
+- [ ] Reonic-Projektfeld „Zählernummer“ pflegen
+- [x] ~~HubSpot-Projektpipeline~~ (läuft seit Dez.; Projekt entsteht bei „Auftrag erhalten“, Karten „Netzanmeldung & Vollmacht“ und „Marktstammdatenregister“ mit Status)
+- [ ] Status Zählerwechsel in der Karte „Netzanmeldung & Vollmacht“ ergänzen
+- [ ] Deal: Properties „Reonic-Angebot extern“ und „Reonic-Angebot intern“ anlegen; NAB-Eingabedaten und Termine vom Deal entfernen
+- [ ] HubSpot-Formular MaStR-Login testen (setzt Status „Zugangsdaten erhalten“); IBAN und Steuernummer am Projekt, Geburtsdatum am Kontakt ergänzen
+- [ ] ZEREZ-IDs der Wechselrichter und Speicher an den Reonic-Komponenten eintragen, Feld nennen
+- [ ] 14.12.: Kollegen bitten, im Portal Netze Duisburg die Netzanmeldungs-Adresse zu hinterlegen (Freigaben kommen per Mail)
+- [ ] Testläufe Duisburg ab ca. 16.12. fachlich prüfen (Screenshots)
+- [ ] Schreibrechte in HubSpot freigeben; Reonic-Key mit Schreibrecht (für „Auftrag erhalten“)
+- [ ] Graph-App-Registrierung (Postfach anschlussplanung@, Alarm-Mail); SharePoint für Datenblätter entfällt
+- [ ] Postfach anschlussplanung@reinsolar.de freigeben
+- [x] ~~Martin im OpenAI-Plattformzugang~~ (09.12., Owner im Projekt „PV Pilot“)
+- [x] ~~Unterschrift als Bild~~ (liegt vor)
+- [ ] Annahmen Duisburg-Formulare klären (`docs/konzept/netze-duisburg-adapter.md`, Abschnitt „Offen“)
+- [ ] Auftragsübernahme: KI-Übertragung Reonic → HubSpot abschalten, `Auftrag*`-Properties, Webhook in Reonic, Line-Item-Scopes
+- [ ] Neuer Go-live-Termin Duisburg (04.12. durch Urlaub verschoben)
 
 ## Offene fachliche Fragen
 | Frage | Auswirkung auf den Code |
 |---|---|
-| Antragsweg Netze Duisburg: Portal oder Mail? | Versandkanal des Duisburg-Adapters – austauschbar bauen |
-| ~~Wo entsteht das Angebot / die AB – Reonic oder HubSpot?~~ **Entschieden 09.11.: in Reonic**, Übertragung nach HubSpot per Autopilot (Feature Auftragsübernahme, 10.11.). Ursprüngliche Frage: Arbeitsannahme Martin (03.11.): In Reonic nur Planung und Datenaufnahme beim Kunden, das Angebot erstellt Michael in HubSpot. Widerspruch in den Notizen: Termin 3 spricht von „Artikel der AB (Reonic → HubSpot)“. Nachfragen: Wo wird die AB erzeugt? Wie kommen die Artikel an den HubSpot-Deal (manuell oder Sync)? Haben die HubSpot-Produkte technische Felder (Hersteller, Modell, Wp, W, kWh)? | Quelle aller Komponentendaten (Module, WR, Speicher, Wallbox) und Datenblätter: HubSpot-Line-Items vs. Reonic-Variante + Katalog; davon hängt ab, ob Komponenten doch in die Reonic-Checkliste müssen |
-| ~~Wechselrichter: Liste in der Reonic-Checkliste oder Artikel der Auftragsbestätigung?~~ **Entschieden 03.11.:** Alle Daten aus Reonic, Komponenten aus der Reonic-Planungsvariante (Vorschlag 4.1), siehe `docs/konzept/reonic-checkliste.md`. Fallback 4.2: Auswahlliste in der Checkliste. | Reonic-Adapter mappt Hauptvariante + Katalog und Checklisten-Schlüssel auf die NAB-Datenkarte |
+| ~~Antragsweg Netze Duisburg: Portal oder Mail?~~ **Entschieden 09.11.: Portal** | Kanal Portal ist Default |
+| ~~25-kW-Grenze: kWp oder WR-Leistung?~~ **Entschieden 09.11.: kWp** | umgesetzt 06.12. |
+| ~~MaStR vor oder nach dem Zählerwechsel?~~ **Entschieden 09.11.: direkt nach der Inbetriebnahme**, Registrierungsbestätigung geht mit der Fertigmeldung | Reihenfolge der Stufen in der State-Machine noch anpassen |
+| ~~MaStR-Passwort am Deal löschen?~~ **Entschieden 09.11.: bleibt am Deal**, Kunden ändern es nach Abschluss | Adapter löscht nicht |
 | Welche Daten braucht der Zählerwechsel? | Schritt Zählerwechsel noch nicht spezifiziert |
-| **MaStR vor oder nach dem Zählerwechsel?** Konzept: danach. Die MaStR-Frist (1 Monat ab Inbetriebnahme) kann aber ablaufen, wenn der Zählerwechsel dauert. | Reihenfolge der Stufen in der State-Machine (`docs/konzept/prozesssteuerung.md`); Watchdog warnt nach 7 Tagen |
-| **Wie erfährt die Automatisierung von Einspeisezusage, Rückfrage, Inbetriebnahme, Zählerwechsel und Storno?** Vorschlag bis das Postfach angebunden ist: je ein HubSpot-Property (Datum bzw. Auswahl), das Michael setzt. Freigabe im Modus Review: je Stufe ein eigenes Property, am besten als Datum statt Checkbox. | Michael legt die Properties an, wir tragen sie in `HubSpot:TriggerRules` ein |
-| **Schreibrechte in HubSpot** (Tasks, Notizen, Dateien, Status-Properties) | Ohne sie kein Review-Modus und kein Go-live; bis dahin nur lesend |
-| **Woher kommt der MaStR-Login des Kunden?** (Webformular → HubSpot? Wer legt das Konto an?) | `IMastrCredentialStore` liest `MastrBenutzername`/`MastrPasswort` vom Deal; Property-Namen fehlen noch |
-| **MaStR-Passwort am Deal nicht löschen** (Abweichung vom Beschluss 26.10. auf Martins Wunsch) | Bestätigung durch Michael am 09.11.; bis dahin löscht der Adapter nicht |
-| 25-kW-Grenze Netze Duisburg: bezogen auf kWp oder WR-Leistung? | Validierung im Duisburg-Adapter prüft vorerst max(kWp, WR-kW) |
-| Zweige > 25 kW und „Rückfrage = Ja“ | State-Machine kennt Rückfrage bereits; Verfahren > 25 kW folgt |
+| Wie erfährt die Automatisierung von Einspeisezusage, Rückfrage, Inbetriebnahme, Zählerwechsel und Storno? Vorschlag bis das Postfach angebunden ist: je ein HubSpot-Property (Datum bzw. Auswahl), das Michael setzt | Properties in `HubSpot:TriggerRules` eintragen |
+| ~~Nutzbare Speicherkapazität bei modularen Speichern~~ **Entschieden 09.12.: Gesamtwert** (Speicher wird als Ganzes verkauft) | Datenblatt-Werte, `datenblatt-werte.md` |
+| ~~Wallbox > 4,2 kW~~ **Entschieden 09.12.: steuerbarer Verbraucher → Mantelbogen** | Mantelbogen im Duisburg-Adapter |
+| ~~Welche Herstellerdokumente je Produkt?~~ **09.12.: ZEREZ-ID** für Wechselrichter und Speicher, keine Datenblätter für Module | ZEREZ-ID aus Reonic-Komponente; offen, ob E.2/E.3 weiter Datenblattwerte brauchen |
+| Projekt-Objekt: Start-Stage, Objekttyp, Lage von Vollmacht, MaStR-Login, IBAN, Steuernummer, Statusfelder | Struktur lesen, `instance.json` |
+| Mehrere Kontakte am Projekt: „erster/verantwortlicher“ technisch = ? | `HubSpotContactReader` (heute: genau einer) |
+| Reonic: Webhook für „Detailplanung fertig“? Wo stehen Web-Link und interner Angebotslink? | Paket 6 |
+| Portal: vereinfachter vs. normaler Anmeldeweg; Inbetriebnahme über dieselbe Strecke? | Duisburg-Adapter |
+| Zweige > 25 kWp und „Rückfrage = Ja“ | Verfahren > 25 kWp folgt |
 | Fehlermeldung am Deal zusätzlich zum Status „blockiert“? | HubSpot-Property für Fehlertext |
-| SharePoint-Ordner je Produkt vs. Datenblätter am HubSpot-Artikel vs. Reonic-Katalog | Datenblatt-Quelle als Adapter kapseln |
-| Reonic: ausgefüllte Checklisten-Werte per API abrufbar? | Adapter gebaut; Test mit echten Daten steht aus. Ggf. PDF-Export + KI-Auslesen als Fallback |
+| Netzform Hausanschluss / Symmetrieprüfung (E.8) | E.8 ab „Symmetrie“ |
 
 ## Nächster Termin
-Montag, 09.11.2026, 15:00 (2 h) – letzter Termin vor Martins Urlaub. Ziel: Demo des Prozessablaufs (DryRun), offene Fragen entscheiden, Übergabe bis zum Go-live am 04.12. Realistisch für die Demo: Prozesssteuerung über Admin-Endpunkte + Datenkarte aus Reonic; ein echter Dry-Run aus einem HubSpot-Deal, sobald der Token da ist und Property-Namen und Stage-IDs in `instance.json` stehen (HubSpot lesen ist umgesetzt).
+Mittwoch, 23.12.2026, 12:00 (1,5 h) – Review mit Michael. Ziel: Ergebnisse der Testläufe Duisburg, Umbau auf das HubSpot-Projekt, erster echter Kunde. Kurze Rückfragen bis dahin per WhatsApp.

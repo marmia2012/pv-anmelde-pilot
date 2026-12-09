@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using PvAutopilot.Core.Datasheets;
 using PvAutopilot.Core.Netzbetreiber;
 using PvAutopilot.Core.Notifications;
 using PvAutopilot.Core.Orders;
@@ -42,6 +43,7 @@ public static class DependencyInjection
         services.AddScoped<IProcessStore, EfProcessStore>();
         services.AddScoped<ISubmissionLedger, EfSubmissionLedger>();
         services.AddScoped<ICrmWriteLedger, EfCrmWriteLedger>();
+        services.AddScoped<IProductDatasheetStore, EfProductDatasheetStore>();
         services.AddScoped<INetzbetreiberResolver, PlzNetzbetreiberResolver>();
         services.AddScoped<NetzbetreiberPlzImporter>();
         services.AddScoped<IProcessScheduler, HangfireProcessScheduler>();

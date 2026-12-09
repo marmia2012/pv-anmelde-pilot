@@ -8,7 +8,6 @@
       "applicationUrl": "http://localhost:5033",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "Instance__Name": "reinsolar",
         "Instance__ConfigFile": "../../config/instances/reinsolar/instance.json"
       }
     }

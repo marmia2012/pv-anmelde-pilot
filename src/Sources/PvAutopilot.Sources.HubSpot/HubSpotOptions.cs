@@ -76,7 +76,49 @@ public sealed class HubSpotOptions
 
     /// <summary>Interner HubSpot-Name zum fachlichen Schlüssel; <c>null</c>, wenn nicht konfiguriert.</summary>
     public string? PropertyName(string key) =>
-        Properties.TryGetValue(key, out var name) && !string.IsNullOrWhiteSpace(name) ? name.Trim() : null;
+        Lookup(Properties, key);
+
+    /// <summary>Schlüssel sind case-insensitiv (Umgebungsvariablen kennen keine Groß-/Kleinschreibung); bevorzugt ein Eintrag mit Wert.</summary>
+    private static string? Lookup(Dictionary<string, string> map, string key) =>
+        map.Where(e => string.Equals(e.Key, key, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(e.Value))
+            .Select(e => e.Value.Trim())
+            .FirstOrDefault();
+
+    /// <summary>
+    /// Fachliche Kunde*-Schlüssel (<see cref="HubSpotPropertyKeys.ContactKeys"/>), die nicht am Deal, sondern am
+    /// verknüpften Kontakt stehen, mit dem internen Property-Namen des Kontakts (z. B. <c>KundeVorname</c> → <c>firstname</c>).
+    /// Ein Schlüssel steht entweder hier oder in <see cref="Properties"/>. Leerer Name = nicht gesetzt.
+    /// </summary>
+    public Dictionary<string, string> ContactProperties { get; set; } = [];
+
+    /// <summary>Interner Kontakt-Property-Name zum fachlichen Schlüssel; <c>null</c>, wenn nicht konfiguriert.</summary>
+    public string? ContactPropertyName(string key) =>
+        Lookup(ContactProperties, key);
+
+    /// <summary>Objekttyp der Kontakte (Verknüpfung Deal → Kontakt, Lesen der Kundendaten).</summary>
+    public const string ContactObjectType = "contacts";
+
+    /// <summary>
+    /// Mindestens ein Wert der Datenkarte (<see cref="HubSpotPropertyKeys.DataCardKeys"/>, die Kunde*-Schlüssel) wird vom
+    /// Kontakt gelesen. Der MaStR-Login am Kontakt zählt nicht: er wird nur vom <see cref="HubSpotMastrCredentialStore"/> gelesen.
+    /// </summary>
+    public bool UsesContact => HubSpotPropertyKeys.DataCardKeys.Any(k => ContactPropertyName(k) is not null);
+
+    /// <summary>
+    /// Optionswerte der Auswahl-Property <see cref="HubSpotPropertyKeys.NabStatus"/>. Pflicht, sobald <c>NabStatus</c>
+    /// zugeordnet ist (Startprüfung).
+    /// </summary>
+    public HubSpotNabStatusValues NabStatusValues { get; set; } = new();
+}
+
+/// <summary>Interne Optionswerte der Property <c>NabStatus</c> (Instanz reinsolar: <c>nab__status</c>).</summary>
+public sealed class HubSpotNabStatusValues
+{
+    /// <summary>Karte vollständig (Planungsdaten ohne Lücken).</summary>
+    public string Complete { get; set; } = string.Empty;
+
+    /// <summary>Karte mit Lücken (Liste in <c>NabFehlendeDaten</c>).</summary>
+    public string Incomplete { get; set; } = string.Empty;
 }
 
 /// <summary>Eine Property-Änderung am Projekt, die ein Ereignis auslöst.</summary>
@@ -90,6 +132,7 @@ public sealed class HubSpotTriggerRule
     /// <summary>
     /// Werte, die auslösen (z. B. Stage-IDs, <c>true</c>). Leer = jeder nicht-leere Wert;
     /// für <see cref="ProcessTriggerKind.Start"/> und <see cref="ProcessTriggerKind.Cancelled"/> Pflicht.
+    /// Bei Mehrfachauswahl (Wert <c>a;b;c</c>) löst die Regel aus, wenn einer der Teilwerte enthalten ist.
     /// </summary>
     public List<string> Values { get; set; } = [];
 

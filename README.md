@@ -25,7 +25,7 @@ Wie der Reonic-Adapter die Checkliste liest: [docs/konzept/reonic-adapter.md](do
 
 ```powershell
 docker compose up -d                 # Postgres auf localhost:5432
-copy src\PvAutopilot.Host\appsettings.Local.example.json src\PvAutopilot.Host\appsettings.Local.json   # Secrets eintragen
+# appsettings.Local.json mit den Secrets aus config/instances/reinsolar/.env.example anlegen (JSON, "__" = Verschachtelung)
 dotnet run --project src/PvAutopilot.Host
 dotnet test
 ```
@@ -46,16 +46,16 @@ Vollständige Referenz aller Einstellungen und Umgebungsvariablen: [docs/konfigu
 
 Jede Kundeninstanz hat einen eigenen Ordner unter `config/instances/<name>/`. Ladereihenfolge (spätere gewinnen):
 
-1. `appsettings.json`, `appsettings.<Umgebung>.json`: produktweite Defaults (DryRun, MaStR-Testsystem)
+1. `appsettings.json`, `appsettings.<Umgebung>.json`: nur Abweichungen vom Code-Default (Log-Level; Development: lokale DB; Staging: `ContinueAfterDryRun`)
 2. `config/instances/<name>/instance.json`: kundenspezifisch, **ohne Secrets** (HubSpot-Properties und Stages, Netze-Duisburg-Kanal, SharePoint-IDs). Pfad über `Instance__ConfigFile`.
-3. `src/PvAutopilot.Host/appsettings.Local.json`: lokale Secrets, von git ignoriert (Vorlage: `appsettings.Local.example.json`)
+3. `src/PvAutopilot.Host/appsettings.Local.json`: lokale Secrets, von git ignoriert (Schlüssel wie in `.env.example`)
 4. Umgebungsvariablen (Railway): alle Secrets. Vorlage mit allen Variablen: [config/instances/reinsolar/.env.example](config/instances/reinsolar/.env.example)
 
 Wichtigste Variablen:
 
 | Variable | Zweck |
 |---|---|
-| `Instance__Name`, `Instance__ConfigFile` | Instanz, z. B. `reinsolar` und `/app/config/instances/reinsolar/instance.json` |
+| `Instance__ConfigFile` | Instanzdatei, z. B. `/app/config/instances/reinsolar/instance.json` (den Instanznamen setzt `Instance:Name` in der Datei) |
 | `ConnectionStrings__Autopilot` | Postgres |
 | `Submission__Mode` | `DryRun` (Default) · `Review` · `Live` |
 | `Submission__ContinueAfterDryRun` | Nur Staging-Demo: nach einem DryRun weiterlaufen, als wäre versendet worden. Nur mit `Mode=DryRun` und nie in der Umgebung `Production` erlaubt (auch nicht per Umgebungsvariable), sonst startet der Host nicht. Staging: `true`, Produktion: immer `false` |

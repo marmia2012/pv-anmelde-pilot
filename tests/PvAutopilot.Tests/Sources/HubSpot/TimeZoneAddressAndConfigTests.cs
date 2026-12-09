@@ -351,7 +351,7 @@ public class HubSpotDateTimeZoneTests
 
     private sealed class Planning : IPlanningDataSource
     {
-        public Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct)
+        public Task<PlanningData> GetPlanningDataAsync(string planningProjectId, CancellationToken ct, string? signatureRequestId = null)
         {
             var card = TestData.Card();
             return Task.FromResult(new PlanningData

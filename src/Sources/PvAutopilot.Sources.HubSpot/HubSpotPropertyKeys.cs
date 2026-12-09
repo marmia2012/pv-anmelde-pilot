@@ -62,6 +62,12 @@ public static class HubSpotPropertyKeys
     public const string AuftragWallbox = nameof(AuftragWallbox);
     public const string AuftragWallboxKw = nameof(AuftragWallboxKw);
 
+    // Lesbare NAB-Datenkarte bei der Auftragsübernahme (schreiben, HubSpotOrderSink.PublishNabCardAsync)
+    public const string NabDatenkarte = nameof(NabDatenkarte);
+    public const string NabStatus = nameof(NabStatus);
+    public const string NabFehlendeDaten = nameof(NabFehlendeDaten);
+    public const string NabZuletztAktualisiert = nameof(NabZuletztAktualisiert);
+
     /// <summary>Von HubSpot vorgegebene Property (kein Kundenfeld): Inhaber des Deals, Ziel für Aufgaben.</summary>
     public const string HubSpotOwnerId = "hubspot_owner_id";
 
@@ -70,6 +76,17 @@ public static class HubSpotPropertyKeys
     public const string ErrichterOrt = nameof(ErrichterOrt);
     public const string ErrichterEintragungsnummer = nameof(ErrichterEintragungsnummer);
     public const string ErrichterNetzbetreiber = nameof(ErrichterNetzbetreiber);
+
+    /// <summary>
+    /// Schlüssel, die in <see cref="HubSpotOptions.ContactProperties"/> (Kontakt statt Deal) stehen dürfen: die Kunde*-Werte
+    /// der Datenkarte und der MaStR-Login (<see cref="HubSpotMastrCredentialStore"/>).
+    /// </summary>
+    public static readonly IReadOnlyList<string> ContactKeys =
+    [
+        KundeAnrede, KundeVorname, KundeNachname, KundeEmail, KundeTelefon, KundeIban,
+        KundeStrasse, KundeHausnummer, KundePlz, KundeOrt, KundeAdresse,
+        MastrBenutzername, MastrPasswort,
+    ];
 
     /// <summary>Alle Schlüssel, die beim Lesen des Deals für die NAB-Datenkarte abgefragt werden.</summary>
     public static readonly IReadOnlyList<string> DataCardKeys =

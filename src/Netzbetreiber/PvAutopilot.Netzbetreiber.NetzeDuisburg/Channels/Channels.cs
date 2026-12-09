@@ -12,18 +12,4 @@ public sealed class NetzeDuisburgMailChannel : ISubmissionChannel
         throw new SubmissionNotSentException("Mailversand Netze Duisburg ist noch nicht umgesetzt.");
 }
 
-/// <summary>Versand über das PV-Anmeldeportal (SAP UI5) per Playwright – oder direkt per OData mit Portal-Session.</summary>
-public sealed class NetzeDuisburgPortalChannel : ISubmissionChannel
-{
-    public string Name => "netze-duisburg-portal";
-
-    public Task<SubmissionReceipt> SendAsync(ApplicationPackage package, CancellationToken ct) =>
-        // TODO: Klickstrecke mit NetzeDuisburgSelectors; Vorgangsnummer des Portals als ExternalReference.
-        throw new SubmissionNotSentException("Portalversand Netze Duisburg ist noch nicht umgesetzt.");
-}
-
-/// <summary>Alle Selektoren des Portals an einer Stelle.</summary>
-internal static class NetzeDuisburgSelectors
-{
-    // TODO: beim Bau der Klickstrecke füllen.
-}
+// Portal-Kanal: siehe Channels/Portal/ (NetzeDuisburgPortalChannel, NetzeDuisburgPortalFlow, NetzeDuisburgSelectors).

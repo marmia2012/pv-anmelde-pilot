@@ -50,7 +50,15 @@ internal static class NetzeDuisburgFixtures
             .Select((k, i) => new DocumentRef(k, "test", $"ref-{i}", $"{k}.pdf")).ToList(),
     };
 
-    public static readonly Batteriespeicher Speicher = new("Speicher GmbH", "Akku 10", 10m, Speicherkopplung.Dc);
+    /// <summary>Datenkarte mit vollständigem Errichter (Adresse, Ansprechperson), wie das Portal sie verlangt.</summary>
+    public static NabDataCard PortalCard() => Card() with
+    {
+        Errichter = new Anlagenerrichter("Sonnenschein Elektro GmbH", "Mülheim", "E-4711", "netze-duisburg",
+            "Werkstraße 5", "45468 Mülheim an der Ruhr", "0208 998877", "info@sonnenschein.example",
+            "Frau", "Petra", "Sonnenschein"),
+    };
+
+    public static readonly Batteriespeicher Speicher =new("Speicher GmbH", "Akku 10", 10m, Speicherkopplung.Dc);
 
     public static NetzeDuisburgFormGenerator Generator(ILogger<NetzeDuisburgFormGenerator>? logger = null) =>
         new(logger ?? NullLogger<NetzeDuisburgFormGenerator>.Instance);
@@ -59,9 +67,26 @@ internal static class NetzeDuisburgFixtures
         NetzeDuisburgOptions? options = null,
         ILogger<NetzeDuisburgFormGenerator>? formLogger = null,
         ILogger<NetzeDuisburgAdapter>? adapterLogger = null) =>
-        new(Options.Create(options ?? new NetzeDuisburgOptions()), new NetzeDuisburgMailChannel(), new NetzeDuisburgPortalChannel(),
+        new(Options.Create(options ?? new NetzeDuisburgOptions()), new NetzeDuisburgMailChannel(), PortalChannel(),
             Generator(formLogger),
             adapterLogger ?? NullLogger<NetzeDuisburgAdapter>.Instance);
+
+    /// <summary>Portal-Kanal ohne Browser: Sitzung und Dokumentabruf werfen, falls sie doch erreicht werden.</summary>
+    public static NetzeDuisburgPortalChannel PortalChannel() =>
+        new(new NetzeDuisburgPortalFlow(new NoPortalSessions(), new NoDocumentContent(), NullLogger<NetzeDuisburgPortalFlow>.Instance),
+            NullLogger<NetzeDuisburgPortalChannel>.Instance);
+
+    private sealed class NoPortalSessions : INetzeDuisburgPortalSessionFactory
+    {
+        public Task<INetzeDuisburgPortalSession> OpenAsync(string runId, CancellationToken ct) =>
+            throw new InvalidOperationException("Im Test wird kein Portal geöffnet.");
+    }
+
+    private sealed class NoDocumentContent : PvAutopilot.Core.Sources.IDocumentContentResolver
+    {
+        public Task<PvAutopilot.Core.Sources.DocumentContent> GetContentAsync(DocumentRef document, CancellationToken ct) =>
+            throw new InvalidOperationException("Im Test wird kein Dokument geladen.");
+    }
 
     public static AnmeldeProcess Process(NabDataCard? card, DateOnly? inbetriebnahme = null)
     {

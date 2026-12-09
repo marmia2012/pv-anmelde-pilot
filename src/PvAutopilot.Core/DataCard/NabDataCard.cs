@@ -1,3 +1,4 @@
+using PvAutopilot.Core.Datasheets;
 using PvAutopilot.Core.Logging;
 
 namespace PvAutopilot.Core.DataCard;
@@ -65,7 +66,22 @@ public sealed record PostalAddress(
     string Plz,
     string Ort);
 
-public sealed record Anlagenerrichter(string Firma, string Ort, string? Eintragungsnummer, string? EingetragenBeiNetzbetreiber);
+/// <summary>
+/// Kontaktfelder (Strasse, PlzOrt, Telefon, Email) und Ansprechperson (Anrede, Vorname, Nachname) sind optional;
+/// ältere gespeicherte Datenkarten ohne diese Felder bleiben lesbar.
+/// </summary>
+public sealed record Anlagenerrichter(
+    string Firma,
+    string Ort,
+    string? Eintragungsnummer,
+    string? EingetragenBeiNetzbetreiber,
+    string? Strasse = null,
+    string? PlzOrt = null,
+    string? Telefon = null,
+    string? Email = null,
+    [property: PersonalData] string? AnsprechpartnerAnrede = null,
+    [property: PersonalData] string? AnsprechpartnerVorname = null,
+    [property: PersonalData] string? AnsprechpartnerNachname = null);
 
 /// <summary>Ein Zähler, an dem etwas passiert (Tausch, Abmeldung, Neusetzung …). Zählernummer fehlt bei Neusetzung.</summary>
 public sealed record Zaehler(
@@ -81,6 +97,12 @@ public sealed record Zaehler(
 
 public sealed record ModulPosition(string Hersteller, string Modell, decimal LeistungWp, decimal Anzahl);
 
+/// <summary>
+/// Wechselrichter. Die Parameter ab <see cref="Datenblatt"/> sind optional (gespeicherte Datenkarten ohne sie bleiben lesbar):
+/// <see cref="Datenblatt"/> ist das Reonic-Datenblatt des Produkts, <see cref="WerteHerkunft"/> sagt, ob die Datenblattwerte
+/// per KI gelesen oder manuell korrigiert sind. <see cref="ScheinleistungKva"/> und <see cref="Phasen"/> kommen sonst aus dem
+/// Katalog; das Datenblatt füllt sie nur, wenn sie leer sind.
+/// </summary>
 public sealed record WechselrichterPosition(
     string Hersteller,
     string Modell,
@@ -88,13 +110,35 @@ public sealed record WechselrichterPosition(
     decimal LeistungW,
     decimal Anzahl,
     decimal? ScheinleistungKva,
-    int? Phasen = null);
+    int? Phasen = null,
+    DocumentRef? Datenblatt = null,
+    decimal? BemessungsstromA = null,
+    decimal? Verschiebungsfaktor = null,
+    decimal? UGroesserV = null,
+    DatasheetOrigin? WerteHerkunft = null);
 
 /// <summary>
-/// <see cref="KapazitaetKwh"/> ist die Nennkapazität laut Katalog. Die nutzbare Kapazität (MaStR)
-/// kommt später aus dem Datenblatt.
+/// <see cref="KapazitaetKwh"/> ist die Nennkapazität laut Katalog. Die Parameter ab <see cref="Datenblatt"/> sind optional und
+/// kommen aus dem Datenblatt (<see cref="NutzbareKapazitaetKwh"/> für E.3 und MaStR); <see cref="Kopplung"/> füllt das
+/// Datenblatt nur, wenn sie leer ist. <see cref="Phasen"/>, Leistungswerte und <see cref="Verschiebungsfaktor"/> gehören
+/// zum Umrichter des Speichersystems.
 /// </summary>
-public sealed record Batteriespeicher(string Hersteller, string Modell, decimal KapazitaetKwh, Speicherkopplung? Kopplung);
+public sealed record Batteriespeicher(
+    string Hersteller,
+    string Modell,
+    decimal KapazitaetKwh,
+    Speicherkopplung? Kopplung,
+    DocumentRef? Datenblatt = null,
+    decimal? NutzbareKapazitaetKwh = null,
+    int? Phasen = null,
+    bool? Inselnetzfaehig = null,
+    string? UmrichterHersteller = null,
+    string? UmrichterTyp = null,
+    decimal? ScheinleistungKva = null,
+    decimal? WirkleistungKw = null,
+    decimal? BemessungsstromA = null,
+    decimal? Verschiebungsfaktor = null,
+    DatasheetOrigin? WerteHerkunft = null);
 
 public sealed record Wallbox(string Hersteller, string Modell, decimal LeistungKw, decimal Anzahl = 1);
 
