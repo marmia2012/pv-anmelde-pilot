@@ -89,8 +89,12 @@ public sealed class HubSpotCrmProjectSource(
                 problems.Add(dealProblem);
         }
 
-        var (data, missingKeys) = DealMapper.Map(deal, o, contact, linkedDeal);
+        var mapped = DealMapper.Map(deal, o, contact, linkedDeal);
+        var (data, missingKeys) = mapped;
         problems.AddRange(data.Problems);
+        if (mapped.IgnoredKeys.Count > 0)
+            // Optionaler Wert ungültig: Feld bleibt leer, keine Lücke. Nur der Schlüssel, nie der Wert.
+            logger.LogWarning("HubSpot-Deal {DealId}: ungültige optionale Felder bleiben leer: {IgnoredKeys}", crmProjectId, mapped.IgnoredKeys);
 
         var vollmachtRef = await vollmacht.FindAsync(crmProjectId, ct);
         if (vollmachtRef is null)

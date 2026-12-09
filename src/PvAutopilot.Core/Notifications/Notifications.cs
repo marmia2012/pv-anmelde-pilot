@@ -42,7 +42,13 @@ public sealed record AuditEvent(string Type, string Message, AuditLevel Level, S
 /// Versand einer Einreichungsstufe, wie ihn der Schritt festgestellt hat: Stufe, technischer Kanalname
 /// (<see cref="ISubmissionChannel.Name"/>), ob nur simuliert (DryRun), und die Vorgangs-/Entwurfsnummer aus dem Versand, soweit geliefert.
 /// </summary>
-public sealed record SubmissionAuditDetails(SubmissionKind Kind, string Channel, bool DryRun, string? Reference);
+/// <param name="Files">
+/// Die Dateien der Stufe ohne personenbezogene Daten: Namen der erzeugten Formulare (feste Namen wie
+/// <c>E1_Antragstellung.pdf</c>) und für Anhänge aus der Datenkarte nur die Dokumentart (deren Dateinamen können Kundennamen
+/// enthalten), siehe <see cref="Processes.Steps.SubmissionStepBase.FileList"/>. <c>null</c> = keine Angabe (z. B. MaStR).
+/// </param>
+public sealed record SubmissionAuditDetails(
+    SubmissionKind Kind, string Channel, bool DryRun, string? Reference, IReadOnlyList<string>? Files = null);
 
 /// <summary>
 /// Stufe eines Audit-Ereignisses bzw. Filter eines Audit-Ziels: <see cref="Verbose"/> = alles,

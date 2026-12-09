@@ -27,4 +27,13 @@ public sealed class EfCrmWriteLedger(AutopilotDbContext db, TimeProvider time) :
             ct);
         return inserted == 1;
     }
+
+    public async Task SetAsync(string key, string externalId, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        // Upsert (Postgres, SQLite ab 3.24): ein vorhandener Eintrag bekommt den neuen Wert und den Zeitpunkt des Setzens.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"""INSERT INTO crm_writes ("Key", "ExternalId", "CreatedAt") VALUES ({key}, {externalId}, {now}) ON CONFLICT ("Key") DO UPDATE SET "ExternalId" = excluded."ExternalId", "CreatedAt" = excluded."CreatedAt" """,
+            ct);
+    }
 }

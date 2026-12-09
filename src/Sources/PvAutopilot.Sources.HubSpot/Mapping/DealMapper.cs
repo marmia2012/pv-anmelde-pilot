@@ -14,7 +14,12 @@ namespace PvAutopilot.Sources.HubSpot.Mapping;
 /// </summary>
 public static class DealMapper
 {
-    public sealed record Result(CrmProjectData Data, IReadOnlyList<string> MissingKeys);
+    /// <param name="MissingKeys">Fehlende oder ungültige Pflicht-/Plausibilitätswerte (Datenkarten-Lücke).</param>
+    public sealed record Result(CrmProjectData Data, IReadOnlyList<string> MissingKeys)
+    {
+        /// <summary>Ungültige optionale Werte, die leer bleiben statt eine Lücke zu sein (z. B. <c>KundeGeburtsdatum</c>); nur Schlüssel, nie Werte.</summary>
+        public IReadOnlyList<string> IgnoredKeys { get; init; } = [];
+    }
 
     /// <param name="contact">Verknüpfter Kontakt für die Schlüssel in <see cref="HubSpotOptions.ContactProperties"/>; <c>null</c>, wenn nicht gelesen.</param>
     public static Result Map(HubSpotObject deal, HubSpotOptions options, HubSpotObject? contact = null, HubSpotObject? linkedDeal = null)
@@ -47,7 +52,7 @@ public static class DealMapper
             Installationstermin = Later(ctx.Date(K.TerminElektroinstallation), ctx.Date(K.TerminDachmontage)),
             Problems = ctx.Problems,
         };
-        return new Result(data, ctx.MissingKeys);
+        return new Result(data, ctx.MissingKeys) { IgnoredKeys = ctx.IgnoredKeys };
     }
 
     /// <summary>Anzahl nicht-leerer, konfigurierter Felder aus Deal und Kontakt (für das Log).</summary>
@@ -76,6 +81,7 @@ public static class DealMapper
     {
         public List<string> Problems { get; } = [];
         public List<string> MissingKeys { get; } = [];
+        public List<string> IgnoredKeys { get; } = [];
 
         public string? Get(string key) => ResolveValue(deal, contact, options, key, linkedDeal);
 
@@ -118,7 +124,7 @@ public static class DealMapper
                 Get(K.KundeTelefon),
                 Get(K.KundeIban)?.Replace(" ", string.Empty, StringComparison.Ordinal),
                 Get(K.KundeSteuernummer),
-                Date(K.KundeGeburtsdatum));
+                OptionalDate(K.KundeGeburtsdatum));
         }
 
         /// <summary>Getrennte Felder haben Vorrang; sonst wird die einzeilige Adresse zerlegt.</summary>
@@ -225,6 +231,20 @@ public static class DealMapper
             if (HubSpotDate.TryParse(value, options.ResolveTimeZone(), out var date))
                 return date;
             Missing($"{key}: kein gültiges Datum", key);
+            return null;
+        }
+
+        /// <summary>
+        /// Wie <see cref="Date"/>, aber für optionale Werte (Geburtsdatum, nur durchgereicht): ungültig = Feld leer und Schlüssel
+        /// in <see cref="IgnoredKeys"/> (Warnung im Log ohne Wert), keine Datenkarten-Lücke.
+        /// </summary>
+        public DateOnly? OptionalDate(string key)
+        {
+            if (Get(key) is not { } value)
+                return null;
+            if (HubSpotDate.TryParse(value, options.ResolveTimeZone(), out var date))
+                return date;
+            IgnoredKeys.Add(key);
             return null;
         }
     }

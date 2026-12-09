@@ -121,10 +121,24 @@ public sealed class HubSpotOptions
     /// <summary>Objekttyp-Name der Deals in den CRM-Pfaden (<c>crm/v3/objects/deals/{id}</c>, <c>…/associations/deals</c>).</summary>
     public const string DealObjectType = "deals";
 
-    /// <summary>Das Arbeitsobjekt ist selbst der Deal; dann gibt es keinen „verknüpften Deal“.</summary>
-    public bool ObjectIsDeal =>
-        string.Equals(ObjectTypeId?.Trim(), DealObjectTypeId, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(ObjectTypeId?.Trim(), DealObjectType, StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Das Arbeitsobjekt ist selbst der Deal (<c>0-3</c>); dann gibt es keinen „verknüpften Deal“. Nur die ID zählt, wie im
+    /// Webhook-Filter; der Name <c>deals</c> wird beim Laden zu <c>0-3</c> normalisiert (<see cref="NormalizeObjectTypeId"/>).
+    /// </summary>
+    public bool ObjectIsDeal => string.Equals(ObjectTypeId?.Trim(), DealObjectTypeId, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Beim Laden (PostConfigure): getrimmt, und der Objekttyp-Name <c>deals</c>/<c>deal</c> (ohne Groß-/Kleinschreibung) wird
+    /// zur ID <c>0-3</c>, damit Webhook-Filter (vergleicht <c>objectTypeId</c>), <see cref="ObjectIsDeal"/> und die API-Pfade
+    /// dasselbe Objekt meinen.
+    /// </summary>
+    public static string NormalizeObjectTypeId(string? objectTypeId)
+    {
+        var trimmed = objectTypeId?.Trim() ?? string.Empty;
+        return string.Equals(trimmed, DealObjectType, StringComparison.OrdinalIgnoreCase) || string.Equals(trimmed, "deal", StringComparison.OrdinalIgnoreCase)
+            ? DealObjectTypeId
+            : trimmed;
+    }
 
     /// <summary>Mindestens ein Wert der Datenkarte wird vom verknüpften Deal gelesen (<see cref="DealProperties"/>, nur wenn das Objekt kein Deal ist).</summary>
     public bool UsesLinkedDeal => !ObjectIsDeal && HubSpotPropertyKeys.DataCardKeys.Any(k => DealPropertyName(k) is not null);

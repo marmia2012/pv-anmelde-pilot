@@ -19,12 +19,12 @@ namespace PvAutopilot.Sources.HubSpot;
 /// </remarks>
 public sealed class HubSpotContactReader(HubSpotApiClient api, ILogger logger, string? associationLabel = null)
 {
-    public const string ContactMissing = "HubSpot: kein Kontakt am Deal (Kundendaten fehlen)";
+    public const string ContactMissing = "HubSpot: kein Kontakt am Vorgang verknüpft (Kundendaten fehlen)";
     public const string ContactNotFound = "HubSpot: verknüpfter Kontakt nicht gefunden";
     public static string ContactAmbiguous(int count) =>
-        $"HubSpot: mehrere Kontakte am Deal ({count}), Kunde unklar – genau einen Kontakt verknüpfen";
+        $"HubSpot: mehrere Kontakte am Vorgang ({count}), Kunde unklar – genau einen Kontakt verknüpfen";
     public static string ContactAmbiguousByLabel(int count, string label) =>
-        $"HubSpot: mehrere Kontakte am Deal, davon {count} mit dem Label '{label}' – Kunde unklar, genau einen Kontakt mit diesem Label verknüpfen";
+        $"HubSpot: mehrere Kontakte am Vorgang, davon {count} mit dem Label '{label}' – Kunde unklar, genau einen Kontakt mit diesem Label verknüpfen";
 
     private readonly string? _label = string.IsNullOrWhiteSpace(associationLabel) ? null : associationLabel.Trim();
 
@@ -86,10 +86,10 @@ public sealed record HubSpotContactReadResult(HubSpotObject? Contact, string? Pr
 /// <remarks>Loggt nur Objekt-/Deal-ID und Anzahlen, nie Werte.</remarks>
 public sealed class HubSpotLinkedDealReader(HubSpotApiClient api, ILogger logger)
 {
-    public const string DealMissing = "HubSpot: kein Deal am Projekt verknüpft (Werte aus HubSpot:DealProperties fehlen)";
+    public const string DealMissing = "HubSpot: kein Deal am Vorgang verknüpft (Werte aus HubSpot:DealProperties fehlen)";
     public const string DealNotFound = "HubSpot: verknüpfter Deal nicht gefunden";
     public static string DealAmbiguous(int count) =>
-        $"HubSpot: mehrere Deals am Projekt verknüpft ({count}), Deal unklar – genau einen Deal verknüpfen";
+        $"HubSpot: mehrere Deals am Vorgang verknüpft ({count}), Deal unklar – genau einen Deal verknüpfen";
 
     public async Task<HubSpotDealReadResult> ReadAsync(
         string objectTypeId, string objectId, IReadOnlyList<string> properties, CancellationToken ct)

@@ -38,6 +38,10 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
                 errors.Add($"HubSpot:TriggerRules:{i}: ReviewApproved braucht Submission (Stufe).");
             if (rule.Kind == ProcessTriggerKind.RueckfrageResolved && rule.Resolution is null)
                 errors.Add($"HubSpot:TriggerRules:{i}: RueckfrageResolved braucht Resolution.");
+            // Nur leere Werte: die Regel sähe aktiv aus, löste aber nie aus (leere Werte zählen nicht, ein Teilwert passt nie).
+            if (!string.IsNullOrWhiteSpace(rule.PropertyName) && HasOnlyBlankValues(rule))
+                errors.Add($"HubSpot:TriggerRules:{i} ({rule.Kind}): Values enthält nur leere Werte; "
+                    + "auslösende Werte eintragen oder Values ganz weglassen (= jeder Wert, nicht für Start/Cancelled).");
         }
 
         // Schlüssel sind case-insensitiv; zwei Einträge, die sich nur in der Schreibweise unterscheiden, sind eine Doppelung.
@@ -127,15 +131,59 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
         }
     }
 
+    private static bool HasOnlyBlankValues(HubSpotTriggerRule rule) =>
+        rule.Values.Count > 0 && rule.Values.All(string.IsNullOrWhiteSpace);
+
+    /// <summary>
+    /// Properties aus <see cref="HubSpotOptions.Properties"/> mit frei geschriebenem Inhalt (Fehlertext, Netzbetreiber-Code,
+    /// MaStR-Nummern): jede Trigger-Regel darauf ist eine Echo-Schleife, unabhängig von ihren Values.
+    /// </summary>
+    private static readonly string[] FreeTextStatusSinkKeys =
+    [
+        HubSpotPropertyKeys.Fehlertext, HubSpotPropertyKeys.Netzbetreiber,
+        HubSpotPropertyKeys.MastrNummerAnlage, HubSpotPropertyKeys.MastrNummerSpeicher,
+    ];
+
+    /// <summary>
+    /// Properties, die die Auftragsübernahme (<see cref="HubSpotOrderSink"/>) immer am Deal (<c>0-3</c>) schreibt. Nur ein Echo,
+    /// wenn das Arbeitsobjekt selbst der Deal ist (dann hören die Trigger-Regeln auf Deal-Properties).
+    /// </summary>
+    private static readonly string[] OrderSinkKeys =
+    [
+        HubSpotPropertyKeys.AuftragUnterschriftsdatum, HubSpotPropertyKeys.AuftragKwp, HubSpotPropertyKeys.AuftragModule,
+        HubSpotPropertyKeys.AuftragWechselrichter, HubSpotPropertyKeys.AuftragWrLeistungKw, HubSpotPropertyKeys.AuftragSpeicherVorhanden,
+        HubSpotPropertyKeys.AuftragSpeicher, HubSpotPropertyKeys.AuftragSpeicherKwh, HubSpotPropertyKeys.AuftragWallboxVorhanden,
+        HubSpotPropertyKeys.AuftragWallbox, HubSpotPropertyKeys.AuftragWallboxKw,
+        HubSpotPropertyKeys.NabDatenkarte, HubSpotPropertyKeys.NabStatus, HubSpotPropertyKeys.NabFehlendeDaten,
+        HubSpotPropertyKeys.NabZuletztAktualisiert,
+    ];
+
     /// <summary>
     /// Echo-Regel: Was der Autopilot selbst schreibt, darf keine Trigger-Regel auf derselben Property auslösen – sonst meldet HubSpot
     /// die eigene Änderung per Webhook zurück und der Autopilot löst sich selbst aus. Geschrieben werden die Optionswerte aus
-    /// <see cref="HubSpotOptions.StatusProperties"/> und in <c>Properties:Status</c> jeder Zustandsname. Eine aktive Regel ohne Values
-    /// (auch eine Datumsregel) löst bei jedem Wert aus und kollidiert deshalb mit jeder geschriebenen Property.
+    /// <see cref="HubSpotOptions.StatusProperties"/> und in <c>Properties:Status</c> jeder Zustandsname (Vergleich je Wert), dazu
+    /// freier Inhalt in <c>Properties:Fehlertext</c>, <c>:Netzbetreiber</c>, <c>:MastrNummerAnlage</c>, <c>:MastrNummerSpeicher</c> und –
+    /// nur bei <c>ObjectTypeId</c> <c>0-3</c> – die <c>Auftrag*</c>/<c>Nab*</c>-Properties der Auftragsübernahme: jede aktive Regel
+    /// darauf ist ein Konflikt. Eine aktive Regel ohne Values (auch eine Datumsregel) löst bei jedem Wert aus und kollidiert deshalb mit
+    /// jeder geschriebenen Property. Regeln mit nur leeren Values meldet die eigene Prüfung (kein Echo).
     /// Vergleich wie im Webhook (<see cref="HubSpotTriggerEvaluator.ValueMatches"/>: getrimmt, ohne Groß-/Kleinschreibung, Teilwerte bei „a;b“).
     /// </summary>
     private static IEnumerable<string> EchoErrors(HubSpotOptions options)
     {
+        var freeText = FreeTextStatusSinkKeys.Select(k => (Key: k, Property: options.PropertyName(k)))
+            .Concat(options.ObjectIsDeal ? OrderSinkKeys.Select(k => (Key: k, Property: options.PropertyName(k))) : [])
+            .Where(p => p.Property is not null)
+            .ToList();
+        for (var r = 0; r < options.TriggerRules.Count; r++)
+        {
+            var rule = options.TriggerRules[r];
+            if (!rule.IsActive || HasOnlyBlankValues(rule))
+                continue;
+            foreach (var (key, property) in freeText.Where(p => SameProperty(p.Property, rule.PropertyName)))
+                yield return $"HubSpot:TriggerRules:{r} ({rule.Kind}) liegt auf der Property {property}, in die der Autopilot selbst "
+                    + $"schreibt (HubSpot:Properties:{key}); das wäre eine Echo-Schleife. Eigene Property für den Trigger verwenden.";
+        }
+
         var written = new List<(string Source, string Property, List<string> Values)>();
         if (options.PropertyName(HubSpotPropertyKeys.Status) is { } statusProperty)
             written.Add(("HubSpot:Properties:Status", statusProperty, Enum.GetNames<ProcessState>().ToList()));
@@ -149,7 +197,7 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
         for (var r = 0; r < options.TriggerRules.Count; r++)
         {
             var rule = options.TriggerRules[r];
-            if (!rule.IsActive)
+            if (!rule.IsActive || HasOnlyBlankValues(rule))
                 continue;
             var ruleValues = rule.Values.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
 
@@ -169,6 +217,27 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
         }
     }
 
+    /// <summary>Deal-Stage-Property (nur am Deal vorhanden).</summary>
+    public const string DealStageProperty = "dealstage";
+
+    /// <summary>Pipeline-Stage-Property der übrigen Pipeline-Objekte (Projekt, Ticket, Custom Objects).</summary>
+    public const string PipelineStageProperty = "hs_pipeline_stage";
+
+    /// <summary>
+    /// Grobe Prüfung, ob eine Trigger-Property zum Objekttyp passt (Umschalten Deal → Projekt): <c>dealstage</c> gibt es nur am
+    /// Deal, <c>hs_pipeline_stage</c> nicht am Deal. Andere Properties lassen sich ohne HubSpot-Abfrage nicht zuordnen.
+    /// </summary>
+    private static string? StageMismatch(HubSpotOptions options, string propertyName)
+    {
+        var name = propertyName.Trim();
+        if (!options.ObjectIsDeal && string.Equals(name, DealStageProperty, StringComparison.OrdinalIgnoreCase))
+            return $"die es nur am Deal gibt, aber HubSpot:ObjectTypeId ist {options.ObjectTypeId}; die Regel löst nie aus "
+                + $"(Pipeline-Stage am Projekt: {PipelineStageProperty}).";
+        if (options.ObjectIsDeal && string.Equals(name, PipelineStageProperty, StringComparison.OrdinalIgnoreCase))
+            return $"aber HubSpot:ObjectTypeId ist der Deal (0-3), dessen Stage {DealStageProperty} heißt; die Regel löst nie aus.";
+        return null;
+    }
+
     /// <summary>Regeln, die gültig, aber noch nicht vollständig konfiguriert sind und deshalb nichts auslösen.</summary>
     public static IReadOnlyList<string> Warnings(HubSpotOptions options)
     {
@@ -183,6 +252,8 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
                 warnings.Add($"HubSpot:TriggerRules:{i} ({rule.Kind}) hat keinen PropertyName und ist inaktiv.");
             else if (!rule.IsActive)
                 warnings.Add($"HubSpot:TriggerRules:{i} ({rule.Kind}) hat keine Values und ist inaktiv (sonst löste jeder Wert aus).");
+            else if (StageMismatch(options, rule.PropertyName) is { } hint)
+                warnings.Add($"HubSpot:TriggerRules:{i} ({rule.Kind}) liegt auf {rule.PropertyName.Trim()}, {hint}");
         }
         for (var i = 0; i < options.StatusProperties.Count; i++)
         {

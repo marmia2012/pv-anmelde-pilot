@@ -758,5 +758,7 @@ public class HubSpotOrderSinkTests
             }
             return await inner.RecordAsync(key, externalId, ct);
         }
+
+        public Task SetAsync(string key, string externalId, CancellationToken ct) => inner.SetAsync(key, externalId, ct);
     }
 }

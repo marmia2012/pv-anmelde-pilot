@@ -265,6 +265,49 @@ public class HubSpotLinkedDealTests
         Assert.False(_p.Asked("crm/v3/objects/deals/"));
     }
 
+    [Theory]
+    [InlineData(0, "kein verknüpfter Deal")]
+    [InlineData(2, "mehrere verknüpfte Deals am Vorgang (2)")]
+    public async Task Mastr_lookup_names_the_reason_when_the_linked_deal_is_missing_or_ambiguous(int dealCount, string reason)
+    {
+        _p.MoveToLinkedDeal(K.MastrBenutzername, K.MastrPasswort);
+        _p.MapDealAssociations(Enumerable.Range(301, dealCount).Select(i => i.ToString()).ToArray());
+
+        var lookup = await Store(new()).LookupAsync(ProjectObjectRig.ProjectId, default);
+
+        Assert.Null(lookup.Credentials);
+        Assert.Contains(reason, lookup.Problem);
+    }
+
+    [Fact]
+    public void Reader_problem_texts_name_the_process_neutrally()
+    {
+        string[] texts =
+        [
+            HubSpotContactReader.ContactMissing, HubSpotContactReader.ContactAmbiguous(2), HubSpotContactReader.ContactAmbiguousByLabel(0, "Kunde"),
+            HubSpotLinkedDealReader.DealMissing, HubSpotLinkedDealReader.DealAmbiguous(2),
+        ];
+
+        Assert.All(texts, t =>
+        {
+            Assert.Contains("am Vorgang", t);
+            Assert.DoesNotContain("am Deal", t);
+            Assert.DoesNotContain("am Projekt", t);
+        });
+    }
+
+    [Fact]
+    public async Task Mastr_lookup_without_values_has_no_special_reason()
+    {
+        _p.MoveToLinkedDeal(K.MastrBenutzername, K.MastrPasswort);
+        _p.MapDealAssociations(ProjectObjectRig.LinkedDealId);
+        _p.SetLinkedDeal(new() { [K.MastrBenutzername] = "nur-login" });
+
+        var lookup = await Store(new()).LookupAsync(ProjectObjectRig.ProjectId, default);
+
+        Assert.Equal(new MastrCredentialLookup(null, null), lookup);
+    }
+
     [Fact]
     public async Task Mastr_login_with_user_at_the_project_and_password_at_the_linked_deal_combines_both()
     {
@@ -298,7 +341,8 @@ public class HubSpotDealPropertiesValidationTests
     public void Deal_properties_with_the_deal_as_object_is_a_startup_error(string objectType)
     {
         var o = HubSpotRig.DefaultOptions();
-        o.ObjectTypeId = objectType;
+        // Wie beim Laden (PostConfigure in AddHubSpot): "deals" wird zu "0-3".
+        o.ObjectTypeId = HubSpotOptions.NormalizeObjectTypeId(objectType);
         o.Properties.Remove(K.ReonicProjectId);
         o.DealProperties[K.ReonicProjectId] = "geheimer_wert";
 
@@ -645,7 +689,7 @@ public class HubSpotTaxAndBirthDateTests
     }
 
     [Fact]
-    public async Task Invalid_birth_date_is_a_business_problem_and_the_date_stays_empty()
+    public async Task Invalid_birth_date_is_only_a_warning_without_value_and_the_date_stays_empty()
     {
         var project = HubSpotRig.BaseDeal();
         project[K.KundeGeburtsdatum] = "31.02.nonsens";
@@ -654,10 +698,12 @@ public class HubSpotTaxAndBirthDateTests
 
         var data = await _p.Read();
 
-        Assert.Contains(data.Problems, p => p.Contains(K.KundeGeburtsdatum, StringComparison.Ordinal) && p.Contains("Datum", StringComparison.Ordinal));
-        Assert.DoesNotContain(data.Problems, p => p.Contains("nonsens", StringComparison.Ordinal));
+        // Keine Datenkarten-Lücke: der Wert wird vorerst nur durchgereicht.
+        Assert.Empty(ProjectObjectRig.WithoutVollmacht(data));
         Assert.Null(data.Anlagenbetreiber!.Geburtsdatum);
         Assert.Equal(Steuernummer, data.Anlagenbetreiber.Steuernummer);
+        Assert.Contains(_p.Rig.SourceLog.Messages, m => m.StartsWith("Warning", StringComparison.Ordinal) && m.Contains(K.KundeGeburtsdatum, StringComparison.Ordinal));
+        Assert.DoesNotContain("nonsens", _p.Rig.SourceLog.All);
     }
 
     [Fact]

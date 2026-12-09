@@ -163,7 +163,7 @@ public sealed class HubSpotAuditSink(
 
     /// <summary>
     /// Zusatzzeilen für die Notiz zum Versand (Zustandswechsel nach Eingereicht): Zeitpunkt in der Instanz-Zeitzone,
-    /// Netzbetreiber, Kanal und Vorgangs-/Entwurfsnummer, soweit bekannt. Steht nur in HubSpot, nie im Log; der
+    /// Netzbetreiber, Kanal, Vorgangs-/Entwurfsnummer und die Dateien der Stufe, soweit bekannt. Steht nur in HubSpot, nie im Log; der
     /// Idempotenz-Schlüssel (<see cref="Key"/>) hängt nicht daran. Kanal, DryRun und Nummer stammen strukturiert aus
     /// <see cref="AuditEvent.Submission"/>; die Nummer ersatzweise aus <see cref="AnmeldeProcess.NetzbetreiberReferenz"/>.
     /// </summary>
@@ -192,6 +192,10 @@ public sealed class HubSpotAuditSink(
         var reference = string.IsNullOrWhiteSpace(submission?.Reference) ? process.NetzbetreiberReferenz : submission.Reference;
         if (!string.IsNullOrWhiteSpace(reference))
             lines.Add($"Vorgangs-/Entwurfsnummer: {reference.Trim()}");
+
+        // Nur Formularnamen und Dokumentarten (SubmissionStepBase.FileList), keine Inhalte und keine Kundennamen.
+        if (submission?.Files is { Count: > 0 } files)
+            lines.Add($"Dateien: {string.Join(", ", files)}");
 
         return Environment.NewLine + string.Join(Environment.NewLine, lines);
     }
@@ -275,15 +279,23 @@ public sealed class HubSpotDocumentArchive(
 }
 
 /// <summary>
-/// Spiegelt den Stand des Vorgangs an den Deal (<c>PATCH</c>), Property-Namen aus <see cref="HubSpotOptions.Properties"/>;
-/// leerer Name = Feld wird nicht geschrieben. Im selben PATCH je aktivem Eintrag aus <see cref="HubSpotOptions.StatusProperties"/>
-/// der Optionswert zum aktuellen Zustand (nicht abgebildet = Property bleibt unberührt). Idempotent, da immer der aktuelle Stand geschrieben wird.
+/// Spiegelt den Stand des Vorgangs an das Arbeitsobjekt, in zwei getrennten <c>PATCH</c>:
+/// <list type="number">
+/// <item>Kern: Property-Namen aus <see cref="HubSpotOptions.Properties"/> (Status, Fehlertext, Netzbetreiber, MaStR-Nummern);
+/// leerer Name = Feld wird nicht geschrieben. Bei jedem Lauf mit dem aktuellen Stand (idempotent).</item>
+/// <item>Status je Karte: je aktivem Eintrag aus <see cref="HubSpotOptions.StatusProperties"/> der Optionswert zum aktuellen
+/// Zustand (nicht abgebildet = Property bleibt unberührt) – aber nur, wenn er sich vom zuletzt erfolgreich geschriebenen Wert
+/// unterscheidet (<see cref="StatusPropertyKey"/> im <see cref="ICrmWriteLedger"/>, gesetzt erst nach dem erfolgreichen PATCH).
+/// So holt der nächste Lauf einen gescheiterten PATCH nach, überschreibt aber keinen Wert, den ein Mensch auf derselben
+/// Property gesetzt hat, solange der Zustand denselben Optionswert verlangt.</item>
+/// </list>
+/// Getrennt, damit ein falscher Optionswert (HubSpot 400) nicht auch Status, Netzbetreiber, Fehlertext und „blockiert“ verhindert.
 /// </summary>
 /// <remarks>
-/// Ein 4xx außer 429 (z. B. Property-Name falsch, Optionswert der Status-Property fehlt, Deal gelöscht) wird durch
-/// Wiederholen nicht besser: Error-Log und einmal je Vorgang und Zustand ein Alarm an den Betreiber (Schlüssel
-/// <c>alert:status:&lt;prozess&gt;:&lt;zustand&gt;</c> im <see cref="ICrmWriteLedger"/>), danach kehrt der Sink normal zurück.
-/// Transiente Fehler (429, 5xx, Netzwerk) werfen weiter; der Aufrufer loggt sie als Warning und der nächste Lauf holt nach.
+/// Ein 4xx außer 429 (z. B. Property-Name falsch, Optionswert der Status-Property fehlt, Objekt gelöscht) wird durch
+/// Wiederholen nicht besser: Error-Log und einmal je Vorgang, Zustand und PATCH ein Alarm an den Betreiber (Schlüssel
+/// <see cref="AlertKey"/> bzw. <see cref="StatusPropertiesAlertKey"/> im <see cref="ICrmWriteLedger"/>); danach geht es normal
+/// weiter. Transiente Fehler (429, 5xx, Netzwerk) werfen weiter; der Aufrufer loggt sie als Warning und der nächste Lauf holt nach.
 /// </remarks>
 public sealed class HubSpotStatusSink(
     HubSpotApiClient api,
@@ -298,48 +310,101 @@ public sealed class HubSpotStatusSink(
     {
         var o = options.Value;
         var properties = Properties(process, o);
+        var statusValues = StatusPropertyValues(process, o);
         foreach (var entry in o.StatusProperties.Where(e => e.IsActive && e.ValueFor(process.State) is null))
             logger.LogDebug("HubSpot-{WriteType} für Deal {DealId}: Property {PropertyName} nicht geschrieben, Zustand {State} nicht abgebildet",
                 WriteType, process.CrmProjectId, entry.PropertyName.Trim(), process.State);
 
-        if (!o.WriteEnabled || properties.Count == 0)
+        if (!o.WriteEnabled || (properties.Count == 0 && statusValues.Count == 0))
         {
             logger.LogDebug("HubSpot-{WriteType} für Deal {DealId} übersprungen ({SkipReason}): {State}", WriteType, process.CrmProjectId,
                 o.WriteEnabled ? "keine Status-Property konfiguriert" : "WriteEnabled=false", process.State);
             return;
         }
 
+        if (properties.Count > 0)
+            await PatchCoreAsync(process, properties, o, ct);
+        if (statusValues.Count > 0)
+            await PatchStatusPropertiesAsync(process, statusValues, o, ct);
+    }
+
+    private async Task PatchCoreAsync(AnmeldeProcess process, Dictionary<string, string> properties, HubSpotOptions o, CancellationToken ct)
+    {
         try
         {
             await api.UpdateObjectAsync(o.ObjectTypeId, process.CrmProjectId, properties, ct);
         }
         catch (HttpRequestException ex) when (IsPermanent(ex.StatusCode))
         {
-            await PermanentFailureAsync(process, (int)ex.StatusCode!.Value, ct);
+            await PermanentFailureAsync(process, (int)ex.StatusCode!.Value, AlertKey(process),
+                "HubSpot:Properties (Status, Netzbetreiber, Fehlertext, MaStR-Nummern)", ct);
             return;
         }
         logger.LogInformation("HubSpot-{WriteType} für Deal {DealId} geschrieben: {State} ({PropertyCount} Properties)",
             WriteType, process.CrmProjectId, process.State, properties.Count);
-        // Optionswerte sind Konfiguration, keine Personendaten.
-        foreach (var entry in o.StatusProperties.Where(e => e.IsActive))
+    }
+
+    private async Task PatchStatusPropertiesAsync(
+        AnmeldeProcess process, Dictionary<string, string> statusValues, HubSpotOptions o, CancellationToken ct)
+    {
+        var pending = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (property, value) in statusValues)
         {
-            if (entry.ValueFor(process.State) is { } value)
-                logger.LogInformation("HubSpot-{WriteType} für Deal {DealId}: Property {PropertyName} = {OptionValue} ({State})",
-                    WriteType, process.CrmProjectId, entry.PropertyName.Trim(), value, process.State);
+            var last = await ledger.FindAsync(StatusPropertyKey(process, property), ct);
+            if (last is not null && string.Equals(last.ExternalId, value, StringComparison.Ordinal))
+            {
+                // Schon geschrieben: ein inzwischen von Hand gesetzter Wert bleibt stehen.
+                logger.LogDebug("HubSpot-{WriteType} für Deal {DealId}: Property {PropertyName} unverändert ({State}), nicht erneut geschrieben",
+                    WriteType, process.CrmProjectId, property, process.State);
+                continue;
+            }
+            pending[property] = value;
+        }
+        if (pending.Count == 0)
+            return;
+
+        try
+        {
+            await api.UpdateObjectAsync(o.ObjectTypeId, process.CrmProjectId, pending, ct);
+        }
+        catch (HttpRequestException ex) when (IsPermanent(ex.StatusCode))
+        {
+            await PermanentFailureAsync(process, (int)ex.StatusCode!.Value, StatusPropertiesAlertKey(process),
+                "HubSpot:StatusProperties (Property-Namen und Optionswerte je Zustand)", ct);
+            return;
+        }
+
+        foreach (var (property, value) in pending)
+        {
+            // Erst nach dem erfolgreichen PATCH; ohne Abbruch-Token, damit ein Jobabbruch nicht genau dazwischen fällt.
+            await ledger.SetAsync(StatusPropertyKey(process, property), value, CancellationToken.None);
+            // Optionswerte sind Konfiguration, keine Personendaten.
+            logger.LogInformation("HubSpot-{WriteType} für Deal {DealId}: Property {PropertyName} = {OptionValue} ({State})",
+                WriteType, process.CrmProjectId, property, value, process.State);
         }
     }
 
     public static bool IsPermanent(System.Net.HttpStatusCode? status) =>
         status is { } code && (int)code is >= 400 and < 500 && code != System.Net.HttpStatusCode.TooManyRequests;
 
+    /// <summary>Alarm-Schlüssel des Kern-PATCH je Vorgang und Zustand.</summary>
     public static string AlertKey(AnmeldeProcess process) => $"alert:status:{process.Id:N}:{process.State}";
 
-    private async Task PermanentFailureAsync(AnmeldeProcess process, int statusCode, CancellationToken ct)
-    {
-        logger.LogError("HubSpot-{WriteType} für Vorgang {ProcessId} in {State} dauerhaft abgelehnt: HTTP {StatusCode}",
-            WriteType, process.Id, process.State, statusCode);
+    /// <summary>Alarm-Schlüssel des PATCH der <see cref="HubSpotOptions.StatusProperties"/> je Vorgang und Zustand.</summary>
+    public static string StatusPropertiesAlertKey(AnmeldeProcess process) => $"alert:status-props:{process.Id:N}:{process.State}";
 
-        var key = AlertKey(process);
+    /// <summary>
+    /// Merker je Vorgang und Status-Property (Property-Name klein): Wert = zuletzt erfolgreich geschriebener Optionswert
+    /// (<see cref="ICrmWriteLedger.SetAsync"/>). Enthält keine personenbezogenen Daten.
+    /// </summary>
+    public static string StatusPropertyKey(AnmeldeProcess process, string propertyName) =>
+        $"status-prop:{process.Id:N}:{propertyName.Trim().ToLowerInvariant()}";
+
+    private async Task PermanentFailureAsync(AnmeldeProcess process, int statusCode, string key, string configHint, CancellationToken ct)
+    {
+        logger.LogError("HubSpot-{WriteType} für Vorgang {ProcessId} in {State} dauerhaft abgelehnt: HTTP {StatusCode} ({AlertKey})",
+            WriteType, process.Id, process.State, statusCode, key);
+
         if (await ledger.FindAsync(key, ct) is not null)
         {
             logger.LogDebug("Alarm {WriteKey} schon gesendet", key);
@@ -348,9 +413,7 @@ public sealed class HubSpotStatusSink(
 
         // Kein Body und keine Werte: nur Vorgang, Zustand, Statuscode.
         await alert.SendAsync($"HubSpot-Status für Vorgang {process.Id} abgelehnt",
-            $"PATCH am Deal {process.CrmProjectId} im Zustand {process.State}: HTTP {statusCode}. "
-            + "Bitte HubSpot:Properties (Status, Netzbetreiber, Fehlertext, MaStR-Nummern) sowie HubSpot:StatusProperties "
-            + "(Property-Namen und Optionswerte je Zustand) prüfen.",
+            $"PATCH am Objekt {process.CrmProjectId} im Zustand {process.State}: HTTP {statusCode}. Bitte {configHint} prüfen.",
             null, ct);
         await ledger.RecordAsync(key, "alert", CancellationToken.None);
     }
@@ -374,14 +437,23 @@ public sealed class HubSpotStatusSink(
         Set(HubSpotPropertyKeys.Netzbetreiber, process.NetzbetreiberCode, always: false);
         Set(HubSpotPropertyKeys.MastrNummerAnlage, process.MastrNummerAnlage, always: false);
         Set(HubSpotPropertyKeys.MastrNummerSpeicher, process.MastrNummerSpeicher, always: false);
+        return properties;
+    }
 
-        // Status je Karte: nur abgebildete Zustände; sonst bleibt der bisherige Optionswert stehen.
+    /// <summary>
+    /// Status je Karte (<see cref="HubSpotOptions.StatusProperties"/>): Property → Optionswert zum aktuellen Zustand, nur
+    /// abgebildete Zustände; sonst bleibt der bisherige Optionswert stehen. Ob geschrieben wird, entscheidet zusätzlich der Merker
+    /// (<see cref="StatusPropertyKey"/>).
+    /// </summary>
+    public static Dictionary<string, string> StatusPropertyValues(AnmeldeProcess process, HubSpotOptions o)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in o.StatusProperties.Where(e => e.IsActive))
         {
             if (entry.ValueFor(process.State) is { } value)
-                properties[entry.PropertyName.Trim()] = value;
+                values[entry.PropertyName.Trim()] = value;
         }
-        return properties;
+        return values;
     }
 }
 
@@ -389,16 +461,21 @@ public sealed class HubSpotStatusSink(
 /// MaStR-Login aus <c>MastrBenutzername</c>/<c>MastrPasswort</c> (nur lesend): am Deal (<see cref="HubSpotOptions.Properties"/>)
 /// oder am verknüpften Kontakt (<see cref="HubSpotOptions.ContactProperties"/>, Instanz reinsolar), je Schlüssel dort, wo er
 /// zugeordnet ist. Der Kontakt wird nach derselben Regel wie für die Datenkarte gelesen (<see cref="HubSpotContactReader"/>,
-/// genau einer); kein, mehrere oder ein nicht gefundener Kontakt → <c>null</c> mit Warnung (Anzahl), 401/403/5xx werfen.
+/// genau einer); kein, mehrere oder ein nicht gefundener Kontakt bzw. verknüpfter Deal → kein Login mit Warnung (Anzahl) und
+/// Grund in <see cref="MastrCredentialLookup.Problem"/> (für die Aufgabe), 401/403/5xx werfen.
 /// <see cref="DeleteAsync"/> löscht bewusst nicht: Abweichung vom Beschluss Termin 3 (26.10.) auf Martins Wunsch,
-/// Bestätigung durch Michael am 09.11. offen (docs/konzept/hubspot-adapter.md).
+/// von Michael am 09.12. bestätigt (docs/konzept/hubspot-adapter.md).
 /// </summary>
 public sealed class HubSpotMastrCredentialStore(
     HubSpotApiClient api,
     IOptions<HubSpotOptions> options,
     ILogger<HubSpotMastrCredentialStore> logger) : IMastrCredentialStore
 {
-    public async Task<MastrCredentials?> GetAsync(string crmProjectId, CancellationToken ct)
+    public async Task<MastrCredentials?> GetAsync(string crmProjectId, CancellationToken ct) =>
+        (await LookupAsync(crmProjectId, ct)).Credentials;
+
+    /// <summary>Wie <see cref="GetAsync"/>; ist der verknüpfte Deal oder Kontakt nicht eindeutig, nennt <see cref="MastrCredentialLookup.Problem"/> den Grund.</summary>
+    public async Task<MastrCredentialLookup> LookupAsync(string crmProjectId, CancellationToken ct)
     {
         var o = options.Value;
         var user = Source(o, HubSpotPropertyKeys.MastrBenutzername);
@@ -408,7 +485,7 @@ public sealed class HubSpotMastrCredentialStore(
             logger.LogWarning("MaStR-Login für Deal {DealId} nicht lesbar: {MissingKeys} weder in HubSpot:Properties noch in HubSpot:ContactProperties noch in HubSpot:DealProperties konfiguriert", crmProjectId,
                 new[] { (HubSpotPropertyKeys.MastrBenutzername, user.Property), (HubSpotPropertyKeys.MastrPasswort, password.Property) }
                     .Where(p => p.Item2 is null).Select(p => p.Item1).ToList());
-            return null;
+            return new(null, null);
         }
 
         var objectProperties = PropertiesFrom(user, password, LoginSource.Object);
@@ -427,7 +504,7 @@ public sealed class HubSpotMastrCredentialStore(
             {
                 logger.LogWarning("MaStR-Login für Deal {DealId} nicht lesbar: verknüpfter Deal fehlt oder ist nicht eindeutig ({DealCount} verknüpft)",
                     crmProjectId, read.DealCount);
-                return null;
+                return new(null, LinkedDealProblem(read.DealCount));
             }
             linkedDeal = read.Deal;
         }
@@ -440,7 +517,7 @@ public sealed class HubSpotMastrCredentialStore(
             {
                 logger.LogWarning("MaStR-Login für Deal {DealId} nicht lesbar: Kontakt fehlt oder ist nicht eindeutig ({ContactCount} verknüpft)",
                     crmProjectId, read.ContactCount);
-                return null;
+                return new(null, ContactProblem(read.ContactCount));
             }
             contact = read.Contact;
         }
@@ -456,7 +533,7 @@ public sealed class HubSpotMastrCredentialStore(
         var found = userValue is not null && passwordValue is not null;
         // Nie Benutzername oder Passwort loggen.
         logger.LogInformation("MaStR-Login für Deal {DealId} gelesen, vollständig: {Found}", crmProjectId, found);
-        return found ? new MastrCredentials(userValue!, passwordValue!) : null;
+        return new(found ? new MastrCredentials(userValue!, passwordValue!) : null, null);
     }
 
     private enum LoginSource { Object, Contact, LinkedDeal }
@@ -470,9 +547,25 @@ public sealed class HubSpotMastrCredentialStore(
         : !o.ObjectIsDeal && o.DealPropertyName(key) is { } dealName ? (dealName, LoginSource.LinkedDeal)
         : (o.PropertyName(key), LoginSource.Object);
 
+    /// <summary>Grund für die Aufgabe, wenn der verknüpfte Deal mit dem Login fehlt oder nicht eindeutig ist (nur Anzahl).</summary>
+    public static string LinkedDealProblem(int count) => count switch
+    {
+        0 => "kein verknüpfter Deal am Vorgang",
+        1 => "verknüpfter Deal nicht gefunden",
+        _ => $"mehrere verknüpfte Deals am Vorgang ({count}), genau einen verknüpfen",
+    };
+
+    /// <summary>Grund für die Aufgabe, wenn der Kontakt mit dem Login fehlt oder nicht eindeutig ist (nur Anzahl).</summary>
+    public static string ContactProblem(int count) => count switch
+    {
+        0 => "kein verknüpfter Kontakt am Vorgang",
+        1 => "verknüpfter Kontakt nicht gefunden",
+        _ => $"mehrere verknüpfte Kontakte am Vorgang ({count}), Kunde unklar",
+    };
+
     public Task DeleteAsync(string crmProjectId, CancellationToken ct)
     {
-        logger.LogInformation("MaStR-Passwort am Deal {DealId} wird nicht gelöscht (bewusste Abweichung, Bestätigung offen)", crmProjectId);
+        logger.LogInformation("MaStR-Passwort am Deal {DealId} wird nicht gelöscht (bewusste Abweichung, von Michael am 09.12. bestätigt)", crmProjectId);
         return Task.CompletedTask;
     }
 }

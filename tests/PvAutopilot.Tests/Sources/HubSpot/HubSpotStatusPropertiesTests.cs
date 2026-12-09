@@ -42,8 +42,13 @@ public class HubSpotStatusPropertiesTests
         _rig.Handler.Map(HttpMethod.Post, "crm/v3/objects/notes", _ => HubSpotHandler.Json(new { id = "N1" }));
     }
 
+    private readonly PvAutopilot.Tests.Core.RecordingAlert _alert = new();
+
     private HubSpotStatusSink Sink() =>
-        new(_rig.Api, _ledger, new PvAutopilot.Tests.Core.CountingAlert(), HubSpotRig.Wrap(_rig.Options), _log);
+        new(_rig.Api, _ledger, _alert, HubSpotRig.Wrap(_rig.Options), _log);
+
+    private IReadOnlyList<Dictionary<string, string?>> Patches() =>
+        _rig.Handler.Writes.Where(r => r.Method == HttpMethod.Patch).Select(PatchedProperties).ToList();
 
     private static Dictionary<string, string?> PatchedProperties(RecordedRequest patch) =>
         JsonDocument.Parse(patch.Body!).RootElement.GetProperty("properties").EnumerateObject()
@@ -54,14 +59,119 @@ public class HubSpotStatusPropertiesTests
     // Status-PATCH
 
     [Fact]
-    public async Task Mapped_state_writes_the_option_value_per_property_in_the_same_patch_next_to_the_old_status()
+    public async Task Mapped_state_writes_the_option_value_in_a_second_patch_after_the_core_status()
     {
         await Sink().PublishAsync(new AnmeldeProcess(Deal, TestData.Now), default);
 
-        var properties = PatchedProperties(Assert.Single(_rig.Handler.Writes));
-        Assert.Equal("offen", properties[Netz]);
-        Assert.Equal("Created", properties["status"]);
-        Assert.False(properties.ContainsKey(Mastr));
+        var patches = Patches();
+        Assert.Equal(2, patches.Count);
+        Assert.Equal("Created", patches[0]["status"]);
+        Assert.False(patches[0].ContainsKey(Netz));
+        Assert.Equal(new Dictionary<string, string?> { [Netz] = "offen" }, patches[1]);
+    }
+
+    // W1: zuletzt geschriebener Optionswert je Vorgang und Property
+
+    [Fact]
+    public async Task Next_run_in_the_same_state_does_not_overwrite_a_value_a_human_set_meanwhile()
+    {
+        var process = new AnmeldeProcess(Deal, TestData.Now);
+        await Sink().PublishAsync(process, default);
+        // Michael setzt auf derselben Property einen Auslöserwert (z. B. „Zugangsdaten erhalten“); der Vorgang bleibt im Zustand.
+
+        await Sink().PublishAsync(process, default);
+
+        var patches = Patches();
+        Assert.Equal(3, patches.Count);
+        Assert.Single(patches, p => p.ContainsKey(Netz));
+        Assert.Equal("Created", patches[2]["status"]);
+        Assert.Equal("offen", _ledger.Records[HubSpotStatusSink.StatusPropertyKey(process, Netz)].ExternalId);
+    }
+
+    [Fact]
+    public async Task Failed_status_property_patch_is_retried_on_the_next_run()
+    {
+        var failing = true;
+        _rig.Handler.Map(HttpMethod.Patch, $"crm/v3/objects/0-3/{Deal}", r =>
+            failing && r.Body!.Contains(Netz, StringComparison.Ordinal)
+                ? HubSpotHandler.Status(System.Net.HttpStatusCode.ServiceUnavailable)
+                : HubSpotHandler.Json(new { id = Deal }));
+        var process = new AnmeldeProcess(Deal, TestData.Now);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => Sink().PublishAsync(process, default));
+        Assert.False(_ledger.Records.ContainsKey(HubSpotStatusSink.StatusPropertyKey(process, Netz)));
+
+        failing = false;
+        await Sink().PublishAsync(process, default);
+
+        var last = Patches()[^1];
+        Assert.Equal("offen", last[Netz]);
+        Assert.Equal("offen", _ledger.Records[HubSpotStatusSink.StatusPropertyKey(process, Netz)].ExternalId);
+    }
+
+    [Fact]
+    public async Task Changed_option_value_is_written_again_also_when_returning_to_an_earlier_value()
+    {
+        _rig.Options.StatusProperties[0].Values[nameof(ProcessState.DataCardAggregated)] = "daten_ok";
+        _rig.Options.StatusProperties[0].Values[nameof(ProcessState.Blocked)] = "blockiert";
+        var process = new AnmeldeProcess(Deal, TestData.Now);
+        await Sink().PublishAsync(process, default);
+
+        process.TransitionTo(ProcessState.DataCardAggregated, TestData.Now);
+        await Sink().PublishAsync(process, default);
+        process.Block("Test", TestData.Now);
+        await Sink().PublishAsync(process, default);
+        process.Resume(TestData.Now);
+        await Sink().PublishAsync(process, default);
+
+        Assert.Equal(["offen", "daten_ok", "blockiert", "daten_ok"],
+            Patches().Where(p => p.ContainsKey(Netz)).Select(p => p[Netz]).ToList());
+    }
+
+    // W2: eigener PATCH für die Status-Properties
+
+    [Fact]
+    public async Task Rejected_option_value_does_not_prevent_the_core_status_and_alerts_once_per_state()
+    {
+        _rig.Handler.Map(HttpMethod.Patch, $"crm/v3/objects/0-3/{Deal}", r =>
+            r.Body!.Contains(Netz, StringComparison.Ordinal)
+                ? HubSpotHandler.Status(System.Net.HttpStatusCode.BadRequest, """{"message":"invalid option"}""")
+                : HubSpotHandler.Json(new { id = Deal }));
+        var process = new AnmeldeProcess(Deal, TestData.Now);
+        process.Block("Netzbetreiber nicht ermittelbar", TestData.Now);
+        _rig.Options.StatusProperties[0].Values[nameof(ProcessState.Blocked)] = "falscher_wert";
+
+        await Sink().PublishAsync(process, default);
+        await Sink().PublishAsync(process, default);
+
+        var core = Patches().Where(p => p.ContainsKey("status")).ToList();
+        Assert.Equal(2, core.Count);
+        Assert.Equal("Blocked", core[0]["status"]);
+        Assert.Equal("Netzbetreiber nicht ermittelbar", core[0]["fehlertext"]);
+        // Nicht festgehalten: der nächste Lauf versucht es wieder (Error-Log), der Alarm kommt nur einmal je Zustand.
+        Assert.Equal(2, Patches().Count(p => p.ContainsKey(Netz)));
+        Assert.False(_ledger.Records.ContainsKey(HubSpotStatusSink.StatusPropertyKey(process, Netz)));
+        Assert.Contains(HubSpotStatusSink.StatusPropertiesAlertKey(process), _ledger.Records.Keys);
+        Assert.DoesNotContain(HubSpotStatusSink.AlertKey(process), _ledger.Records.Keys);
+        var body = Assert.Single(_alert.Bodies);
+        Assert.Contains("StatusProperties", body);
+        Assert.DoesNotContain("invalid option", body);
+    }
+
+    [Fact]
+    public async Task Rejected_core_patch_still_writes_the_status_properties()
+    {
+        _rig.Handler.Map(HttpMethod.Patch, $"crm/v3/objects/0-3/{Deal}", r =>
+            r.Body!.Contains("\"status\"", StringComparison.Ordinal)
+                ? HubSpotHandler.Status(System.Net.HttpStatusCode.BadRequest)
+                : HubSpotHandler.Json(new { id = Deal }));
+        var process = new AnmeldeProcess(Deal, TestData.Now);
+
+        await Sink().PublishAsync(process, default);
+
+        Assert.Equal("offen", _ledger.Records[HubSpotStatusSink.StatusPropertyKey(process, Netz)].ExternalId);
+        Assert.Contains(HubSpotStatusSink.AlertKey(process), _ledger.Records.Keys);
+        Assert.Single(_alert.Bodies);
     }
 
     [Fact]
@@ -309,6 +419,91 @@ public class HubSpotStatusPropertiesTests
         Assert.Empty(Errors());
     }
 
+    // K1: nur leere Values
+
+    [Theory]
+    [InlineData(ProcessTriggerKind.RueckfrageReceived)]
+    [InlineData(ProcessTriggerKind.Start)]
+    public void Trigger_with_only_blank_values_is_a_startup_error_not_an_echo(ProcessTriggerKind kind)
+    {
+        // Auch auf einer geschriebenen Property: gemeldet wird der eigentliche Fehler, nicht ein Echo.
+        _rig.Options.TriggerRules.Add(new() { Kind = kind, PropertyName = Netz, Values = ["", "  "] });
+
+        var error = Assert.Single(Errors());
+        Assert.Contains("TriggerRules:1", error);
+        Assert.Contains("nur leere Werte", error);
+        Assert.DoesNotContain("Echo", error);
+    }
+
+    [Fact]
+    public void Trigger_with_some_blank_values_is_fine()
+    {
+        _rig.Options.TriggerRules.Add(new() { Kind = ProcessTriggerKind.RueckfrageReceived, PropertyName = "rueckfrage", Values = ["", "ja"] });
+
+        Assert.Empty(Errors());
+    }
+
+    // K2: frei geschriebene Properties des Status-Sinks
+
+    [Theory]
+    [InlineData("fehlertext")]
+    [InlineData("netzbetreiber")]
+    [InlineData("mastr_nummer_anlage")]
+    [InlineData(" MASTR_NUMMER_SPEICHER ")]
+    public void Any_trigger_on_a_free_text_property_written_by_the_status_sink_fails(string property)
+    {
+        _rig.Options.TriggerRules.Add(new() { Kind = ProcessTriggerKind.RueckfrageReceived, PropertyName = property, Values = ["irgendwas"] });
+
+        var echo = Assert.Single(Errors());
+        Assert.Contains("Echo", echo);
+        Assert.Contains("TriggerRules:1", echo);
+        Assert.Contains(property.Trim().ToLowerInvariant(), echo);
+    }
+
+    [Fact]
+    public void Trigger_on_an_order_property_fails_only_when_the_object_is_the_deal()
+    {
+        _rig.Options.TriggerRules.Add(new() { Kind = ProcessTriggerKind.RueckfrageReceived, PropertyName = "nab_status", Values = ["x"] });
+
+        Assert.Contains(Errors(), e => e.Contains("nab_status") && e.Contains("Echo"));
+
+        _rig.Options.ObjectTypeId = "0-970";
+        Assert.DoesNotContain(Errors(), e => e.Contains("nab_status"));
+    }
+
+    [Fact]
+    public void Free_text_property_without_mapping_is_no_echo()
+    {
+        _rig.Options.Properties.Remove("Fehlertext");
+        _rig.Options.TriggerRules.Add(new() { Kind = ProcessTriggerKind.RueckfrageReceived, PropertyName = "fehlertext", Values = ["x"] });
+
+        Assert.Empty(Errors());
+    }
+
+    // W4: Stage-Property passt nicht zum Objekttyp
+
+    [Fact]
+    public void Dealstage_trigger_with_the_project_as_object_warns()
+    {
+        _rig.Options.ObjectTypeId = "0-970";
+
+        Assert.Contains(HubSpotOptionsValidator.Warnings(_rig.Options), w => w.Contains("dealstage") && w.Contains("0-970"));
+    }
+
+    [Fact]
+    public void Pipeline_stage_trigger_with_the_deal_as_object_warns()
+    {
+        _rig.Options.TriggerRules[0].PropertyName = "hs_pipeline_stage";
+
+        Assert.Contains(HubSpotOptionsValidator.Warnings(_rig.Options), w => w.Contains("hs_pipeline_stage") && w.Contains("0-3"));
+    }
+
+    [Fact]
+    public void Matching_stage_property_gives_no_warning()
+    {
+        Assert.Empty(HubSpotOptionsValidator.Warnings(_rig.Options));
+    }
+
     [Fact]
     public void Old_status_property_with_any_value_trigger_fails()
     {
@@ -379,6 +574,29 @@ public class HubSpotStatusPropertiesTests
 
         Assert.Contains("nicht versendet (DryRun)", NoteBody());
         Assert.DoesNotContain("Vorgangs-/Entwurfsnummer", NoteBody());
+    }
+
+    [Fact]
+    public async Task Submission_note_lists_the_files_of_the_stage()
+    {
+        var evt = new AuditEvent("state-changed", "x", AuditLevel.Info,
+            new SubmissionAuditDetails(SubmissionKind.Netzanmeldung, "netze-duisburg-portal", DryRun: true, null,
+                ["E1_Antragstellung.pdf", "E2_Datenblatt_Erzeugungsanlage.pdf", "Anhang EvuVollmacht"]));
+
+        await Audit().WriteAsync(Submitted(null), evt, default);
+
+        Assert.Contains("Dateien: E1_Antragstellung.pdf, E2_Datenblatt_Erzeugungsanlage.pdf, Anhang EvuVollmacht", NoteBody());
+    }
+
+    [Fact]
+    public async Task Submission_note_without_files_has_no_file_line()
+    {
+        var evt = new AuditEvent("state-changed", "x", AuditLevel.Info,
+            new SubmissionAuditDetails(SubmissionKind.Netzanmeldung, "netze-duisburg-portal", DryRun: false, null, []));
+
+        await Audit().WriteAsync(Submitted(null), evt, default);
+
+        Assert.DoesNotContain("Dateien:", NoteBody());
     }
 
     [Fact]

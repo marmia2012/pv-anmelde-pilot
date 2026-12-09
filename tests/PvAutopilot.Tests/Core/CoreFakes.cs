@@ -238,6 +238,15 @@ internal sealed class FakeCredentialStore : IMastrCredentialStore
         return Task.FromResult(Logins.GetValueOrDefault(crmProjectId));
     }
 
+    /// <summary>Grund, den <see cref="LookupAsync"/> ohne Login meldet (z. B. kein verknüpfter Deal).</summary>
+    public string? Problem { get; set; }
+
+    public async Task<MastrCredentialLookup> LookupAsync(string crmProjectId, CancellationToken ct)
+    {
+        var login = await GetAsync(crmProjectId, ct);
+        return new MastrCredentialLookup(login, login is null ? Problem : null);
+    }
+
     public Task DeleteAsync(string crmProjectId, CancellationToken ct)
     {
         Deletes++;
