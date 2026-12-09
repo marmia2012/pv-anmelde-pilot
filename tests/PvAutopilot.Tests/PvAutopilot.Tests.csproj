@@ -30,6 +30,7 @@
     <ProjectReference Include="..\..\src\Netzbetreiber\PvAutopilot.Netzbetreiber.NetzeDuisburg\PvAutopilot.Netzbetreiber.NetzeDuisburg.csproj" />
     <ProjectReference Include="..\..\src\Sources\PvAutopilot.Sources.HubSpot\PvAutopilot.Sources.HubSpot.csproj" />
     <ProjectReference Include="..\..\src\Sources\PvAutopilot.Sources.SharePoint\PvAutopilot.Sources.SharePoint.csproj" />
+    <ProjectReference Include="..\..\src\Sources\PvAutopilot.Sources.Zerez\PvAutopilot.Sources.Zerez.csproj" />
     <ProjectReference Include="..\..\src\Ai\PvAutopilot.Ai.OpenAi\PvAutopilot.Ai.OpenAi.csproj" />
     <ProjectReference Include="..\..\src\PvAutopilot.Host\PvAutopilot.Host.csproj" />
   </ItemGroup>

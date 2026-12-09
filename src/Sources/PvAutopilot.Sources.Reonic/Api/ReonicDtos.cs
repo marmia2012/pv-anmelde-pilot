@@ -90,7 +90,10 @@ public sealed record ReonicComponent(
     string ComponentType,
     string? QuantityUnit,
     string? DatasheetUrl,
-    ReonicComponentAttributes? Attributes);
+    ReonicComponentAttributes? Attributes,
+    string? ArticleNumber = null,
+    string? Gtin = null,
+    string? TechnicalInfo = null);
 
 /// <summary>Vereinigung der Attribute aller relevanten Komponententypen. Einheiten: Wp, W, Wh.</summary>
 public sealed record ReonicComponentAttributes(
@@ -100,20 +103,22 @@ public sealed record ReonicComponentAttributes(
     decimal? Capacity,
     decimal? MaxChargingPower);
 
-/// <summary><c>GET /checklists/{projectId}?stage=…</c> (<c>getChecklistByProjectId</c>).</summary>
-public sealed record ReonicChecklist(string Stage, IReadOnlyList<ReonicChecklistBlock> Blocks);
+/// <summary>
+/// <c>GET /checklists/{projectId}/{checklistTemplateId}</c> (<c>getChecklist</c>, Antwort <c>{ "data": … }</c>). Die Blöcke, Segmente
+/// und Elemente haben jeweils <c>visible</c>: <c>false</c> = durch eine Bedingung verborgen.
+/// </summary>
+public sealed record ReonicChecklistResponse(ReonicChecklist? Data);
 
-public sealed record ReonicChecklistBlock(string Id, string Name, IReadOnlyList<ReonicChecklistSegment> Segments);
+public sealed record ReonicChecklist(IReadOnlyList<ReonicChecklistBlock> Blocks);
 
-public sealed record ReonicChecklistSegment(
-    string Id,
-    string Name,
-    DateTimeOffset? CompletedAt,
-    IReadOnlyList<ReonicChecklistItem> Items);
+public sealed record ReonicChecklistBlock(string? Name, IReadOnlyList<ReonicChecklistSegment> Segments, bool Visible = true);
+
+public sealed record ReonicChecklistSegment(string? Name, IReadOnlyList<ReonicChecklistItem> Items, bool Visible = true);
 
 /// <summary>
-/// Ein Checklisten-Element. Die API liefert je nach <see cref="Type"/> unterschiedliche Felder
-/// (<c>radio</c>, <c>freetext</c>, <c>image</c>, …); hier flach mit allen optionalen Feldern.
+/// Ein Checklisten-Element. Die API liefert je nach <see cref="Type"/> unterschiedliche Felder; hier flach mit allen optionalen
+/// Feldern: <c>selection</c> (<see cref="Options"/>, <see cref="SelectedOptionId"/>), <c>freetext</c> (<see cref="Text"/>),
+/// <c>files</c> (<see cref="Slots"/> mit Anhängen). Andere Typen (Überschrift, Beschreibung, Unterschrift …) werden ignoriert.
 /// </summary>
 public sealed record ReonicChecklistItem(
     string Type,
@@ -121,15 +126,18 @@ public sealed record ReonicChecklistItem(
     string? Description,
     string? Text,
     bool MarkedIrrelevant,
-    IReadOnlyList<ReonicChecklistSubItem>? Items);
+    string? SelectedOptionId = null,
+    IReadOnlyList<ReonicChecklistOption>? Options = null,
+    IReadOnlyList<ReonicChecklistSlot>? Slots = null,
+    bool Visible = true);
 
-/// <summary>Auswahlwert (<c>radio</c>/<c>checkbox</c>) oder Foto-Anforderung (<c>image</c>).</summary>
-public sealed record ReonicChecklistSubItem(
-    string? Text,
-    bool Checked,
+public sealed record ReonicChecklistOption(string Id, string? Title);
+
+/// <summary>Foto-/Dateiplatz eines <c>files</c>-Elements.</summary>
+public sealed record ReonicChecklistSlot(
     string? Title,
     string? Description,
     bool MarkedIrrelevant,
     IReadOnlyList<ReonicAttachment>? Attachments);
 
-public sealed record ReonicAttachment(string? Type, string? Url);
+public sealed record ReonicAttachment(string? AttachmentType, string? Url);

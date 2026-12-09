@@ -8,6 +8,7 @@ using PvAutopilot.Core.Netzbetreiber;
 using PvAutopilot.Core.Notifications;
 using PvAutopilot.Core.Orders;
 using PvAutopilot.Core.Processes;
+using PvAutopilot.Core.Registry;
 using PvAutopilot.Core.Submission;
 using PvAutopilot.Infrastructure.Jobs;
 using PvAutopilot.Infrastructure.Notifications;
@@ -44,6 +45,7 @@ public static class DependencyInjection
         services.AddScoped<ISubmissionLedger, EfSubmissionLedger>();
         services.AddScoped<ICrmWriteLedger, EfCrmWriteLedger>();
         services.AddScoped<IProductDatasheetStore, EfProductDatasheetStore>();
+        services.AddScoped<IZerezUnitStore, EfZerezUnitStore>();
         services.AddScoped<INetzbetreiberResolver, PlzNetzbetreiberResolver>();
         services.AddScoped<NetzbetreiberPlzImporter>();
         services.AddScoped<IProcessScheduler, HangfireProcessScheduler>();

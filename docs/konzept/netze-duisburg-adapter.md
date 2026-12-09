@@ -17,6 +17,12 @@ Der Adapter füllt die Formulare von Netze Duisburg aus der NAB-Datenkarte und s
 
 PDFsharp ist bewusst auf **6.1.1** (MIT) festgelegt, siehe [konfiguration.md](../konfiguration.md#netzbetreiber-netzbetreibercode).
 
+## Mantelbogen und Unterschrift
+
+**Mantelbogen für steuerbare Verbrauchseinrichtungen** (Netze Duisburg, Stand 01/2024; Vorlage in `docs/context/netze-duisburg-formulare/`, eingebettet in `Forms/Templates/`). Er wird mit der Netzanmeldung erzeugt (`Mantelbogen_steuerbare_Verbrauchseinrichtung.pdf`), wenn `Wallbox.LeistungKw > Netzbetreiber:NetzeDuisburg:MantelbogenWallboxKw` (Default 4,2). Felder: Objekt = Anlagenadresse; Anschlussnutzer/-nehmer = Anlagenbetreiber (Betreiberadresse); separater Zähler = ja; gewünschtes Messkonzept = „MK 2“; Fachunternehmen = **Fachplaner** mit den Errichterdaten; Bemerkung = Wallbox (Hersteller, Modell, kW, Anzahl, ZEREZ-ID). Ort/Datum bleiben leer. Portal: Upload-Zeile ist Platzhalter (`NetzeDuisburgSelectors.Upload.Formulare[Mantelbogen] = None`); sie gehört nicht zu `CanSubmit`, der Versand bricht aber beim Upload ab, solange sie fehlt.
+
+**Unterschriftsbild** des Errichters (`Errichter__UnterschriftBildPfad` oder `…Base64`, nie im Repo) wird mit PDFsharp **nur in die Unterschriftsfelder von Errichter/Installateur/Fachplaner** gelegt (`Forms/NetzeDuisburgSignatures.cs`): E.3 (Unterschrift Errichter), E.8 (Unterschrift Anlagenerrichter), Zählerantrag (Installateur, Seite 1), Mantelbogen (Seite 2, Beauftragter/Fachplaner). **Nicht** in die des Anschlussnehmers/Anlagenbetreibers; E.1 und E.2 haben keine Errichter-Unterschrift. Die Rechtecke sind aus den Feldern bzw. Linien der Vorlagen geschätzt und vor Go-live optisch zu prüfen. Fehlt das Bild, bleiben die Felder leer (Warnung beim Start).
+
 ## Paket je Einreichungsart
 
 | Einreichung | Formulare | Anhänge aus der Datenkarte |
@@ -159,7 +165,7 @@ Ein Antrag je **gewechseltem** Zähler der Datenkarte (Tausch, Ausbau, Neusetzun
 |---|---|
 | Auftrag (Radio) | aus `Zaehler.Wechseltyp`: Tausch Zweirichtungszähler → 4 Zählerwechsel · Kaskaden-Umbau → 4 Zählerwechsel (Annahme, kein eigener Auftrag) · Ausbau → 3 Zählerausbau · Neusetzung → 2 Zählereinbau · kein Zähler gewechselt → 1 Fertigmeldung/Inbetriebsetzung |
 | Auszuwechselnder Zähler / Zählernummer Ausbau | `Zaehlernummer` beim Zählerwechsel bzw. Ausbau |
-| Bemerkungen des Installateurs (`Stromlieferant`) | nur bei der Fertigmeldung: „Hauptzähler <Hauptzählernummer>“ (das Formular hat dort kein Feld für die Zählernummer) |
+| Bemerkungen des Installateurs (`Stromlieferant`) | immer „PV-Anlage <kWp> kWp – Netzanmeldung Erzeugungsanlage“; bei der Fertigmeldung zusätzlich „; Hauptzähler <Hauptzählernummer>“ (das Formular hat dort kein Feld für die Zählernummer). Dasselbe im Kommentarfeld des Portals (Selektor `Anlage.Kommentar` noch Platzhalter) |
 | Grundstückseigentümer | Betreiber-Name |
 | Zählerstandort Straße / PLZ, Ort | Anlagenadresse |
 | Lage der Verbrauchsstelle | `LageVerbrauchsstelle`, `BezeichnungVerbrauchsstelle` (Fertigmeldung: leer) |
@@ -230,7 +236,7 @@ Referenz der Klickstrecke: [AufzeichnungAnmeldungDuisburg.cs](../context/netze-d
 - Absenden: Fehler vor dem Klick (Playwright-Fehler, `TimeoutException`, Abbruch, fehlende Selektoren) → `SubmissionNotSentException` (`IsSafelyNotClicked`); alles andere bleibt „unklar“.
 - Timeouts zentral in `NetzeDuisburgSelectors` (Aktion 30 s, UI5-Busy 15 s, Absenden-Button 15 s).
 
-**Screenshots** nach dem Ausfüllen, nach dem Upload, nach Entwurf/Absenden und bei Fehlern, nur wenn `Netzbetreiber:NetzeDuisburg:ScreenshotDirectory` gesetzt ist (Volume). Sie enthalten Kundendaten: nie ins Log, nie in Fehlermeldungen; dort steht nur die Screenshot-ID (Zeit, Einreichungsschlüssel, Schritt). Sie gehen derzeit auch nicht als Anhang in die Alarm-Mail.
+**Screenshots** je Portalseite nach dem Ausfüllen (`…-seite-1-anlage`, `-seite-2-personen`, `-seite-3-upload`, Dateiname enthält Einreichungsschlüssel und Seitennummer), nach dem Upload, nach Entwurf/Absenden und bei Fehlern, nur wenn `Netzbetreiber:NetzeDuisburg:ScreenshotDirectory` gesetzt ist (Volume). Sie enthalten Kundendaten: nie ins Log, nie in Fehlermeldungen; dort steht nur die Screenshot-ID (Zeit, Einreichungsschlüssel, Schritt). Sie gehen derzeit auch nicht als Anhang in die Alarm-Mail.
 
 **Feldzuordnung Portal ← Datenkarte** (`NetzeDuisburgPortalFields`, Beschlüsse 06.12. und 08.12.2026):
 
@@ -283,7 +289,7 @@ Referenz der Klickstrecke: [AufzeichnungAnmeldungDuisburg.cs](../context/netze-d
   - Messkonzept MK 3 für „Kaskade“ und „Drehstrom“ für dreiphasige WR (E.2).
   - Bedeutung „Kaskaden-Umbau“ (heute: Zählerwechsel mit Zweirichtungszähler).
   - Zählerantrag: MK 8, MK 1/MK 3, Ausbau/Erweiterung (siehe Abschnitt Zählerantrag); Anhänge zur Inbetriebnahme (z. B. Installateurausweis, wenn nicht bei ND eingetragen).
-  - Wallbox > 4,2 kW Ladeleistung → Mantelbogen (separater Zähler, MK 2, Fachplaner Michael, Unterschrift) – noch nicht umgesetzt.
+  - Wallbox > 4,2 kW Ladeleistung → Mantelbogen: umgesetzt (siehe Abschnitt „Mantelbogen und Unterschrift“); offen: Portal-Upload-Zeile, Anlage Ladeeinrichtungen (nur zusammen mit dem Mantelbogen gültig, nicht befüllt).
   - E.2 „Inselbetrieb vorgesehen = ja“ (Dataflow) auch bei Anlagen ohne Speicher bzw. Notstrom?
   - E.8 „Drosselung auf 70 % im Umrichter“ vs. E.3 dauerhafte Begrenzung auf 60 %.
 - Portal (Beschluss 09.11.: immer Portal): Nachaufnahme laut Checkliste (danach `CanSubmit`); manueller DryRun mit Martin gegen das echte Portal (Endungs-Selektoren, Anrede Pflicht?); Inbetriebnahme/Fertigmeldung über das Portal; Aufräumen alter Screenshots; Lageplan-Adapter.

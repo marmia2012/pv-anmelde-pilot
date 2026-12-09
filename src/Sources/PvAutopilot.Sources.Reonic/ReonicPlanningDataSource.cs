@@ -12,7 +12,8 @@ namespace PvAutopilot.Sources.Reonic;
 /// <list type="number">
 /// <item>Projekt → Hauptzählernummer (<c>meterNumber</c>); Signaturanfragen → die gegebene (Auftragsübernahme), sonst die jüngste mit Status <c>signed</c> (<c>signedVariantId</c>)</item>
 /// <item>unterschriebene Variante → Positionen; je Position die angebotene Komponentenversion aus dem Katalog</item>
-/// <item>Checkliste „Netzanmeldung“ → Vor-Ort-Angaben, Fotos, Schaltplan</item>
+/// <item>Checkliste „Beratung“ (<see cref="ReonicOptions.ChecklistTemplateId"/>) → Vor-Ort-Angaben, Fotos, Schaltplan-Fallback</item>
+/// <item>ZEREZ-ID je Wechselrichter/Speicher aus dem konfigurierten Feld der Komponente (<see cref="ReonicOptions.ZerezId"/>)</item>
 /// </list>
 /// Fehlende Daten werden als <see cref="PlanningData.Problems"/> gemeldet (fachlich, kein Retry).
 /// </summary>
@@ -30,14 +31,13 @@ public sealed class ReonicPlanningDataSource(
         var problems = new List<string>();
 
         var components = await LoadSignedVariantAsync(project, signatureRequestId, problems, ct);
-        var componentData = ComponentMapper.Map(components);
+        var componentData = ComponentMapper.Map(components, new ZerezIdExtractor(options.Value.ZerezId));
         problems.AddRange(componentData.Problems);
 
-        var stage = options.Value.ChecklistStage;
-        var checklist = await api.GetChecklistAsync(project.Id, stage, ct);
+        var checklist = await api.GetChecklistAsync(project.Id, options.Value.ChecklistTemplateId, ct);
         ChecklistData? checklistData = null;
         if (checklist is null)
-            problems.Add($"Reonic: keine Checkliste in Phase „{stage}“");
+            problems.Add("Reonic: Checkliste „Beratung“ nicht im Projekt");
         else
         {
             checklistData = ChecklistMapper.Map(ChecklistValues.Parse(checklist, NetzanmeldungChecklist.TitleFallback));
@@ -60,6 +60,8 @@ public sealed class ReonicPlanningDataSource(
             Wallbox = componentData.Wallbox,
             Messkonzept = checklistData?.Messkonzept,
             MesskonzeptBemerkung = checklistData?.MesskonzeptBemerkung,
+            Einspeiseart = checklistData?.Einspeiseart,
+            WaermepumpeZaehlernummer = checklistData?.WaermepumpeZaehlernummer,
             Dokumente = [.. checklistData?.Dokumente ?? [], .. componentData.Datenblaetter],
             Problems = problems,
         };

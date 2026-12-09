@@ -24,9 +24,10 @@ public static partial class ChecklistText
 }
 
 /// <summary>
-/// Werte einer Reonic-Checkliste, adressiert über technische Schlüssel. Der Schlüssel steht als <c>[key: …]</c>
-/// in der Beschreibung eines Felds (bei Bild-Feldern: der einzelnen Foto-Anforderung); ohne Schlüssel greift
-/// der Titel-Fallback. Als irrelevant markierte Felder gelten als leer.
+/// Werte einer Reonic-Checkliste, adressiert über technische Schlüssel. Der Schlüssel steht als <c>[key: …]</c> in der Beschreibung
+/// eines Elements; ohne Schlüssel greift der Titel-Fallback. Verborgene Blöcke, Segmente und Elemente (<c>visible = false</c>, durch
+/// eine Bedingung ausgeblendet) und als irrelevant markierte Felder gelten als nicht vorhanden bzw. leer. Ausgewertet werden
+/// <c>selection</c> (gewählter Optionstitel), <c>freetext</c> und die Plätze (<c>slots</c>) von <c>files</c>.
 /// </summary>
 public sealed partial class ChecklistValues
 {
@@ -57,26 +58,35 @@ public sealed partial class ChecklistValues
         {
             if (KeyFromDescription(field.Description) is not null)
                 continue;
-            if (titleFallback.GetValueOrDefault(ChecklistText.Normalize(field.Title)) is { } key && !explicitKeys.Contains(key))
+            var key = field.Titles.Select(t => titleFallback.GetValueOrDefault(ChecklistText.Normalize(t))).FirstOrDefault(k => k is not null);
+            if (key is not null && !explicitKeys.Contains(key))
                 values.Read(key, field);
         }
         return values;
     }
 
-    /// <summary>Ein adressierbares Feld: ein Auswahl-/Freitext-Element oder eine einzelne Foto-Anforderung.</summary>
-    private sealed record Field(string Type, string? Title, string? Description, bool Irrelevant, ReonicChecklistItem Item,
-        ReonicChecklistSubItem? Request);
+    /// <summary>Ein adressierbares Feld: Auswahl, Freitext oder ein einzelner Platz eines <c>files</c>-Elements.</summary>
+    private sealed record Field(
+        string Type, IReadOnlyList<string?> Titles, string? Description, bool Irrelevant, ReonicChecklistItem Item, ReonicChecklistSlot? Slot);
 
     private static IEnumerable<Field> Fields(ReonicChecklist checklist)
     {
-        foreach (var item in checklist.Blocks.SelectMany(b => b.Segments).SelectMany(s => s.Items))
+        foreach (var block in checklist.Blocks.Where(b => b.Visible))
+        foreach (var segment in block.Segments.Where(s => s.Visible))
+        foreach (var item in segment.Items.Where(i => i.Visible))
         {
-            if (item.Type is "radio" or "freetext")
-                yield return new Field(item.Type, item.Title, item.Description, item.MarkedIrrelevant, item, null);
-            else if (item.Type == "image")
-                foreach (var request in item.Items ?? [])
-                    yield return new Field(item.Type, request.Title, request.Description,
-                        item.MarkedIrrelevant || request.MarkedIrrelevant, item, request);
+            switch (item.Type)
+            {
+                case "selection" or "freetext":
+                    yield return new Field(item.Type, [item.Title], item.Description, item.MarkedIrrelevant, item, null);
+                    break;
+                case "files":
+                    // Der Titel steht je nach Checkliste am Element oder am Platz: erst der Platz, dann das Element.
+                    foreach (var slot in item.Slots ?? [])
+                        yield return new Field(item.Type, [slot.Title, item.Title], slot.Description,
+                            item.MarkedIrrelevant || slot.MarkedIrrelevant, item, slot);
+                    break;
+            }
         }
     }
 
@@ -92,16 +102,17 @@ public sealed partial class ChecklistValues
 
         switch (field.Type)
         {
-            case "radio":
-                if (field.Item.Items?.FirstOrDefault(i => i.Checked)?.Text is { } selected)
-                    _choices[key] = selected.Trim();
+            case "selection":
+                var selected = field.Item.Options?.FirstOrDefault(o => o.Id == field.Item.SelectedOptionId && field.Item.SelectedOptionId is not null);
+                if (!string.IsNullOrWhiteSpace(selected?.Title))
+                    _choices[key] = selected.Title.Trim();
                 break;
             case "freetext":
                 if (!string.IsNullOrWhiteSpace(field.Item.Text))
                     _texts[key] = field.Item.Text.Trim();
                 break;
-            case "image":
-                var files = (field.Request!.Attachments ?? []).Where(a => !string.IsNullOrWhiteSpace(a.Url)).ToList();
+            case "files":
+                var files = (field.Slot!.Attachments ?? []).Where(a => !string.IsNullOrWhiteSpace(a.Url)).ToList();
                 if (files.Count > 0)
                     _attachments[key] = files;
                 break;
@@ -114,7 +125,7 @@ public sealed partial class ChecklistValues
 
     public IReadOnlyList<ReonicAttachment> Attachments(string key) => _attachments.GetValueOrDefault(key) ?? [];
 
-    /// <summary>Gibt es das Feld in der Checkliste überhaupt (auch leer)?</summary>
+    /// <summary>Gibt es das Feld in der Checkliste (sichtbar, auch leer oder als irrelevant markiert)?</summary>
     public bool Contains(string key) => _found.Contains(key);
 
     private static string? KeyFromDescription(string? description)

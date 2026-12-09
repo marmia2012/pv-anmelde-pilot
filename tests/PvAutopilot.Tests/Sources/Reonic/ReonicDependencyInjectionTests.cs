@@ -16,6 +16,7 @@ public class ReonicDependencyInjectionTests
     {
         if (withApiKey)
             settings.TryAdd("Reonic:ApiKey", "rnc_v3_test");
+        settings.TryAdd("Reonic:ChecklistTemplateId", "tpl-1");
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var handler = new CapturingHandler();
         var services = new ServiceCollection();
@@ -83,12 +84,12 @@ public class ReonicDependencyInjectionTests
     [Fact]
     public void Options_are_bound()
     {
-        var (provider, _) = Build(new() { ["Reonic:ChecklistStage"] = "installation" });
+        var (provider, _) = Build(new() { ["Reonic:ChecklistTemplateId"] = "11111111-2222-3333-4444-555555555555" });
         using var __ = provider;
 
         var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ReonicOptions>>().Value;
 
-        Assert.Equal("installation", options.ChecklistStage);
+        Assert.Equal("11111111-2222-3333-4444-555555555555", options.ChecklistTemplateId);
         Assert.True(options.BypassCache);
     }
 
@@ -118,7 +119,7 @@ public class ReonicDependencyInjectionTests
         using var _ = provider;
 
         await provider.GetRequiredService<ReonicApiClient>().GetComponentVersionAsync("c1", "v1", default);
-        await provider.GetRequiredService<ReonicApiClient>().GetChecklistAsync("p1", "offer", default);
+        await provider.GetRequiredService<ReonicApiClient>().GetChecklistAsync("p1", "tpl-1", default);
 
         Assert.False(handler.Requests[0].Headers.Contains("Reonic-Cache-Control"));
         Assert.Equal("no-cache", Assert.Single(handler.Requests[1].Headers.GetValues("Reonic-Cache-Control")));

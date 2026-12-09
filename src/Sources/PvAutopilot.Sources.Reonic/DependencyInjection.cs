@@ -6,6 +6,7 @@ using PvAutopilot.Core.Http;
 using PvAutopilot.Core.Orders;
 using PvAutopilot.Core.Sources;
 using PvAutopilot.Sources.Reonic.Api;
+using PvAutopilot.Sources.Reonic.Mapping;
 using PvAutopilot.Sources.Reonic.Webhooks;
 
 namespace PvAutopilot.Sources.Reonic;
@@ -18,6 +19,9 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(ReonicOptions.SectionName))
             .Validate(o => !string.IsNullOrWhiteSpace(o.ApiKey), "Reonic:ApiKey fehlt (Umgebungsvariable Reonic__ApiKey).")
             .Validate(o => o.BaseUrl.AbsoluteUri.EndsWith('/'), "Reonic:BaseUrl muss mit / enden, sonst fällt /v3 aus relativen Pfaden.")
+            .Validate(o => !string.IsNullOrWhiteSpace(o.ChecklistTemplateId), "Reonic:ChecklistTemplateId fehlt (ID der Checklisten-Vorlage „Beratung“, instance.json).")
+            .Validate(o => ZerezIdExtractor.IsValidPattern(o.ZerezId.Pattern), "Reonic:ZerezId:Pattern ist kein gültiger regulärer Ausdruck.")
+            .Validate(o => Enum.IsDefined(o.ZerezId.Field), "Reonic:ZerezId:Field muss articleNumber, gtin, description oder technicalInfo sein.")
             .ValidateOnStart();
 
         services.AddTransient<ExponentialBackoffHandler>(_ => new ExponentialBackoffHandler());

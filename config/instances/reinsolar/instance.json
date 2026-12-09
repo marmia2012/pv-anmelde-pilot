@@ -148,6 +148,22 @@
     }
   },
 
+  "Reonic": {
+    "_comment": "Checkliste „Beratung“ (Version 15) und ZEREZ-ID-Feld. ChecklistTemplateId ist Pflicht (ohne sie startet der Host nicht). ZerezId: Feld der Reonic-Komponente, in dem Michael die ZEREZ-ID pflegt (articleNumber | gtin | description | technicalInfo); Pattern optional (Regex, Gruppe id).",
+    "ChecklistTemplateId": "0b10b277-5aed-4193-9f74-a91155c959f1",
+    "ZerezId": {
+      "Field": "articleNumber",
+      "Pattern": ""
+    }
+  },
+
+  "Netzbetreiber": {
+    "NetzeDuisburg": {
+      "_comment": "Mantelbogen (steuerbare Verbrauchseinrichtung) ab dieser Wallbox-Leistung in kW; Default 4,2.",
+      "MantelbogenWallboxKw": 4.2
+    }
+  },
+
   "Errichter": {
     "_comment": "Anlagenerrichter für alle Vorgänge (Installateurverzeichnis). Je Deal über HubSpot:Properties ErrichterFirma/-Ort/… überschreibbar.",
     "Firma": "reinsolar Gmbh",

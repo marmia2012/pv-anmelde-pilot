@@ -101,16 +101,39 @@ public sealed class PlaywrightNetzeDuisburgPortalSession : NetzeDuisburgPortalSe
         await SelectOptionAsync(S.Anlage.Einspeisung.Resolve(_page), anlage.Einspeisung, "Anlage.Einspeisung");
         await FillTextAsync(S.Anlage.Erzeugungsleistung.Resolve(_page), anlage.Erzeugungsleistung, "Anlage.Erzeugungsleistung");
         await SelectOptionAsync(S.Anlage.Messkonzept.Resolve(_page), anlage.Messkonzept, "Anlage.Messkonzept");
+        if (S.Anlage.Kommentar.IsSet && !string.IsNullOrWhiteSpace(anlage.Kommentar))
+            await FillTextAsync(S.Anlage.Kommentar.Resolve(_page), anlage.Kommentar, "Anlage.Kommentar");
+        await PageScreenshotAsync(1, "anlage");
         await NextPageAsync(S.Personen.AnschlussnehmerTabelle, WaitForSelectorState.Visible, ct);
 
         // 2. Personen-Dialoge: Bearbeiten → Felder → Übernehmen
         await EditPersonAsync(S.Personen.AnschlussnehmerTabelle, application.Anschlussnehmer, null, "Anschlussnehmer", ct);
         await EditPersonAsync(S.Personen.AnlagenbetreiberTabelle, application.Anlagenbetreiber, null, "Anlagenbetreiber", ct);
         await EditPersonAsync(S.Personen.ErrichterTabelle, application.Errichter.Ansprechpartner, application.Errichter, "Errichter", ct);
+        await PageScreenshotAsync(2, "personen");
 
         // 3. Zur Upload-Seite (Datei-Inputs sind in UI5 oft unsichtbar → nur im DOM erwarten)
         await NextPageAsync(S.Upload.Bereich, WaitForSelectorState.Attached, ct);
+        await PageScreenshotAsync(3, "upload");
         _logger.LogDebug("Portal Netze Duisburg: Seiten ausgefüllt ({RunId})", _runId);
+    }
+
+    /// <summary>
+    /// Screenshot der Portalseite <paramref name="number"/> nach dem Ausfüllen (nur mit <c>ScreenshotDirectory</c>); der Dateiname
+    /// enthält Lauf-ID und Seitennummer. Best effort: ein Fehler stoppt den Antrag nicht.
+    /// </summary>
+    private async Task PageScreenshotAsync(int number, string name)
+    {
+        try
+        {
+            var id = await CaptureScreenshotAsync($"seite-{number}-{name}", CancellationToken.None);
+            if (id is not null)
+                _logger.LogDebug("Portal Netze Duisburg: Screenshot {ScreenshotId} (Seite {Seite})", id, number);
+        }
+        catch (Exception ex) when (ex is PlaywrightException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("Portal Netze Duisburg: Screenshot Seite {Seite} fehlgeschlagen ({ExceptionType})", number, ex.GetType().Name);
+        }
     }
 
     public override bool CanUpload(PortalUpload upload) => S.UploadFor(upload.Form, upload.Kind).IsSet;

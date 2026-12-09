@@ -1,4 +1,5 @@
 using PvAutopilot.Core.DataCard;
+using PvAutopilot.Core.Logging;
 
 namespace PvAutopilot.Core.Sources;
 
@@ -68,6 +69,13 @@ public sealed record PlanningData
     public Wallbox? Wallbox { get; init; }
     public string? Messkonzept { get; init; }
     public string? MesskonzeptBemerkung { get; init; }
+
+    /// <summary>Aus dem Messkonzept abgeleitet (MK 1 = Volleinspeisung, sonst Teileinspeisung); führend vor der CRM-Eigenschaft.</summary>
+    public Einspeiseart? Einspeiseart { get; init; }
+
+    /// <summary>Vorhandene Zählernummer der Wärmepumpe (Kaskade); nur gesetzt, wenn die Planung sie nennt.</summary>
+    [PersonalData] public string? WaermepumpeZaehlernummer { get; init; }
+
     public IReadOnlyList<DocumentRef> Dokumente { get; init; } = [];
 
     /// <summary>

@@ -11,7 +11,8 @@ Das Dokument für Michael ist [reonic-checkliste.md](reonic-checkliste.md). Der 
 | Wp, AC-Leistung, Phasen, Kapazität, Ladeleistung | Katalog, **angebotene** Komponentenversion (`componentVersionId`) | 4.1 |
 | Datenblätter | Katalog `datasheetUrl` | 4.1 / 4.7 |
 | Hauptzählernummer | Projektfeld `meterNumber` | 4.3 |
-| Kaskade, Zähler 1–4, Neuerrichtung/Erweiterung, Messkonzept, Fotos, Schaltplan | Checkliste Phase `offer` (Konzept #2–33, #67) | Abschnitt 2 |
+| Kaskade, Bestandszähler 1–4, Neuerrichtung/Erweiterung, Messkonzept, Fotos, Schaltplan | Checkliste „Beratung“ (Vorlage `Reonic:ChecklistTemplateId`, Segment „Netzanmeldung – Zähler und Messkonzept“), seit Termin 5 (09.12.2026) | siehe „Checkliste Beratung“ unten |
+| ZEREZ-ID je Wechselrichter/Speicher (Wallbox optional) | Komponentenfeld laut `Reonic:ZerezId:Field`/`Pattern` (Default `articleNumber`) | siehe „ZEREZ-ID“ unten |
 | Formularwerte aus Datenblättern (kVA, Kopplung, nutzbare kWh, Inselnetz …) | noch nicht umgesetzt (Produktstamm + KI) | 4.7 |
 
 Damit entfallen in der Checkliste #1, #34–66 und #68–71. Die Checkliste ist in `Checklist/NetzanmeldungChecklist.cs` beschrieben (Keys, Titel-Fallback, Auswahlwerte).
@@ -21,7 +22,26 @@ Damit entfallen in der Checkliste #1, #34–66 und #68–71. Die Checkliste ist 
 1. `GET /residentialProjects/{id}` → `meterNumber`
 2. `GET /residentialProjects/{id}/signatureRequests` → jüngste Anfrage mit Status `signed` (gemeinsame Auswahl mit der Auftragsübernahme, `Mapping/SignatureSelector`); dann `GET /residentialProjects/{id}/variants/{signedVariantId}`. Die Hauptvariante (`primaryOfferVariantId`) wird nicht mehr gelesen; ohne unterschriebenes Angebot: Problem „Reonic: kein unterschriebenes Angebot“, kein Fallback
 3. je eindeutiger Komponentenversion **relevanter Typen** `GET /components/{componentId}/versions/{versionId}` (Module, WR, Mikro-WR, All-in-one, Speicher, Wallbox; Montage, Kabel, Optimierer usw. werden nicht geladen)
-4. `GET /checklists/{id}?stage=<Reonic:ChecklistStage>`
+4. `GET /checklists/{id}/{Reonic:ChecklistTemplateId}` (Antwort `{ "data": … }`). Der frühere Endpunkt `GET /checklists/{id}?stage=…` ist bei Reonic seit 04.12.2026 veraltet (Abschaltung 31.03.2027) und liefert die alten Typen `radio`/`image`; `Reonic:ChecklistStage` entfällt.
+
+## Checkliste Beratung (Vorlage Version 15, Termin 5)
+
+Typen: `selection` (`selectedOptionId` + `options[{id,title}]`), `freetext` (`text`), `files` (`slots[].attachments[{attachmentType,url}]`). Blöcke, Segmente und Items haben `visible`; **`visible=false` wird ignoriert** (durch Bedingung ausgeblendet). Zuordnung über den Titel (`NetzanmeldungChecklist.TitleFallback`; ein `[key: …]` in der Beschreibung hat weiter Vorrang). Fehlt die Vorlage im Projekt (404), ist das ein fachliches Problem „Checkliste „Beratung“ nicht im Projekt“.
+
+| Frage | Datenkarte |
+|---|---|
+| Bestandszähler 1–4: Nummer, „Was versorgt er derzeit?“, „Genaue Bezeichnung“ | `Zaehler` (Nummer, Lage, Bezeichnung); Einbauort und Bauform fehlen in der Checkliste: **leer, kein Problem** |
+| „Was passiert mit dem bisherigen Zähler?“ | „Bleibt bestehen“ = kein Wechsel, „Wird gewechselt“ = Tausch gegen Zweirichtungszähler, „Wird abgemeldet und ausgebaut“ = Ausbau, „Noch zu prüfen“ = fachliches Problem |
+| „Gibt es noch weitere Netzbetreiberzähler?“ / Freitext „Weitere Zähler“ / „mehr als 4“ | fachliches Problem: manuelle Prüfung, **kein automatischer Versand** |
+| „Wie viele Netzbetreiberzähler sind aktuell vorhanden?“ | wird nicht verlangt (die Zählerliste ergibt sich aus den sichtbaren Bestandszählern) |
+| Kaskadenschaltung, Zählernummer der Wärmepumpe | `Kaskadenschaltung`; Wärmepumpen-Zähler Pflicht bei Kaskade, sofern die Frage sichtbar ist |
+| Neuerrichtung / „Erweiterung einer bestehenden Anlage“ | `Installationsart`; Erweiterung = Bestandsanlage |
+| Geplantes Messkonzept (MK1 / MK2 / MK8, Bemerkung bei „Sonstiges“) | `Messkonzept` (kanonischer Wert); **Einspeiseart wird daraus abgeleitet**: MK1 = Volleinspeisung, sonst Teileinspeisung. Weicht sie von der HubSpot-Einspeiseart ab, ist das ein fachliches Problem („Widerspruch“) |
+| Fotos (Hauptzähler, Zählerschrank, HAK), Übersichtsschaltplan | `Dokumente`; nur verlangt, wenn der Platz in der Checkliste existiert |
+
+## ZEREZ-ID
+
+`ZerezIdExtractor` liest die ID aus `Reonic:ZerezId:Field` (Katalogversion bzw. Position der Variante) und löst sie optional per `Reonic:ZerezId:Pattern` heraus. Fehlt sie bei Wechselrichter oder Speicher: fachliches Problem „… ohne ZEREZ-ID (Feld an der Komponente prüfen)“; bei der Wallbox optional. Die ID steht in `WechselrichterPosition`/`Batteriespeicher`/`Wallbox.ZerezId`; die Werte dazu liest `PvAutopilot.Sources.Zerez` ([datenblatt-werte.md](datenblatt-werte.md)).
 
 Alle Requests mit `X-Authorization`. `Reonic-Cache-Control: no-cache` nur für Projekt, Variante und Checkliste; Komponentenversionen sind unveränderlich und dürfen aus dem Reonic-Cache kommen (schont das „uncached“-Limit). Backoff bei 429/5xx: 2/4/8/16 s, längeres `Retry-After` gewinnt, höchstens 60 s je Wartezeit; das HttpClient-Timeout liegt über der Summe. Fehlt `Reonic__ApiKey` oder endet `BaseUrl` nicht auf `/`, startet der Host nicht.
 

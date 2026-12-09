@@ -40,6 +40,14 @@ public sealed class NetzeDuisburgOptions
     public string ScreenshotDirectory { get; set; } = string.Empty;
 
     /// <summary>
+    /// Wallbox-Leistung in kW, ab der (echt größer) der Mantelbogen für steuerbare Verbrauchseinrichtungen (§ 14a EnWG) der
+    /// Netzanmeldung beiliegt. Default 4,2 kW.
+    /// </summary>
+    public decimal MantelbogenWallboxKw { get; set; } = DefaultMantelbogenWallboxKw;
+
+    public const decimal DefaultMantelbogenWallboxKw = 4.2m;
+
+    /// <summary>
     /// Pflichtanhänge der Netzanmeldung: fehlt einer, ist das ein fachliches Problem. Nicht gesetzt =
     /// <see cref="DefaultRequiredAttachments"/>. Bewusst ohne Default-Liste in der Property, weil der
     /// Configuration-Binder konfigurierte Einträge an eine vorbelegte Liste anhängen statt sie ersetzen würde.
@@ -112,6 +120,8 @@ public sealed class NetzeDuisburgAdapter(
                 documents.Add(forms.CreateE2(card));
                 if (card.Speicher is not null)
                     documents.Add(forms.CreateE3(card, present));
+                if (MantelbogenNoetig(card))
+                    documents.Add(forms.CreateMantelbogen(card));
                 LogMissingOptionalAttachments(present);
                 break;
 
@@ -135,6 +145,10 @@ public sealed class NetzeDuisburgAdapter(
         // Datenkarte mitgeben: Der Portal-Kanal füllt die Portalseiten daraus.
         return Task.FromResult(new ApplicationPackage(process.Id, kind, Code, documents, attachments, DataCard: card));
     }
+
+    /// <summary>Mantelbogen nötig: Wallbox-Leistung echt über der Schwelle `Netzbetreiber:NetzeDuisburg:MantelbogenWallboxKw`.</summary>
+    internal bool MantelbogenNoetig(NabDataCard card) =>
+        card.Wallbox is { } wallbox && wallbox.LeistungKw > options.Value.MantelbogenWallboxKw;
 
     private List<string> ValidateNetzanmeldung(NabDataCard card)
     {
@@ -185,11 +199,7 @@ public sealed class NetzeDuisburgAdapter(
                 or ZaehlerwechselTyp.Ausbau or ZaehlerwechselTyp.UmbauKaskade;
             if (nummerNoetig && string.IsNullOrWhiteSpace(zaehler.Zaehlernummer))
                 problems.Add($"Zähler {i + 1}: Zählernummer fehlt.");
-
-            var neuerZaehler = zaehler.Wechseltyp is ZaehlerwechselTyp.TauschZweirichtungszaehler
-                or ZaehlerwechselTyp.Neusetzung or ZaehlerwechselTyp.UmbauKaskade;
-            if (neuerZaehler && zaehler.Bauform is null)
-                problems.Add($"Zähler {i + 1}: Zählerbauform (3-Punkt oder eHZ) fehlt.");
+            // Bauform/Einbauort stehen nicht mehr in der Reonic-Checkliste: leer lassen, kein Problem (Beschluss Termin 5).
         }
         return problems;
     }

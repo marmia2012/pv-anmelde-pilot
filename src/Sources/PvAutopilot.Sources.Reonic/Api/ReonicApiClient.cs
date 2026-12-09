@@ -25,8 +25,9 @@ public sealed class ReonicApiClient(HttpClient http)
     public Task<ReonicComponent?> GetComponentVersionAsync(string componentId, string versionId, CancellationToken ct) =>
         GetOrNullAsync<ReonicComponent>($"components/{Escape(componentId)}/versions/{Escape(versionId)}", ct);
 
-    public Task<ReonicChecklist?> GetChecklistAsync(string projectId, string stage, CancellationToken ct) =>
-        GetOrNullAsync<ReonicChecklist>($"checklists/{Escape(projectId)}?stage={Escape(stage)}", ct);
+    /// <returns>Die Checkliste der Vorlage im Projekt; <c>null</c>, wenn das Projekt sie nicht hat (404).</returns>
+    public async Task<ReonicChecklist?> GetChecklistAsync(string projectId, string checklistTemplateId, CancellationToken ct) =>
+        (await GetOrNullAsync<ReonicChecklistResponse>($"checklists/{Escape(projectId)}/{Escape(checklistTemplateId)}", ct))?.Data;
 
     /// <returns><c>null</c> bei 404 (fachlich: nicht vorhanden). Andere Fehler werfen und werden vom Job wiederholt.</returns>
     private async Task<T?> GetOrNullAsync<T>(string path, CancellationToken ct) where T : class
