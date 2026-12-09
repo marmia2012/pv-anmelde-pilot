@@ -9,7 +9,7 @@
 | Baustein | Entscheidung |
 |---|---|
 | Prozesssteuerung | Eigene State-Machine (Postgres) + Hangfire-Jobs; idempotent, ereignisgesteuert |
-| Trigger | HubSpot-Webhook auf die Deal-Stage (`dealstage`, Deal-Pipeline: Termine an Kunde gesendet & unterschriebene Vollmacht zurück). Objekttyp konfigurierbar (`HubSpot:ObjectTypeId`, Default Deal `0-3`), falls reinsolar später HubSpot-Projekte nutzt (Klärung 06.11.) |
+| Trigger | HubSpot-Webhook auf die Deal-Stage (`dealstage`, Umsetzungs-Pipeline: „Termine an Kunde gesendet“, Stage `1439058114`; früher „… & unterschriebene Vollmacht zurück“). Objekttyp konfigurierbar (`HubSpot:ObjectTypeId`, Default Deal `0-3`), falls reinsolar später HubSpot-Projekte nutzt (Klärung 06.11.) |
 | NB-Anbindung | Reiner Code-Adapter je Netzbetreiber |
 | NB-Ermittlung | PLZ-Tabelle in der Prozess-DB, pflegbar per Admin-Endpoint/CSV |
 | Einreichung | Vollautomatisch; Go-live in drei Stufen: Dry-Run auf Staging → Einreichung mit Prüfschritt vor dem Absenden → live. **Seit 06.12. (Entscheidung Martin, bewusste Abweichung von „DryRun ohne externen Kontakt“):** Im Dry-Run läuft der Versandkanal als Probelauf mit – das Portal Netze Duisburg wird bis vor „Absenden“ ausgefüllt und bleibt als Entwurf stehen, sofern das Portal das kann; Absenden ist im Dry-Run per Code gesperrt, doppelte Entwürfe bei Wiederholung werden in Kauf genommen. Details: `docs/konzept/prozesssteuerung.md` |

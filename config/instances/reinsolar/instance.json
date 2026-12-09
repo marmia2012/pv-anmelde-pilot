@@ -1,24 +1,21 @@
 {
-  "_comment": "Instanz reinsolar: kundenspezifische, NICHT geheime Konfiguration. Secrets nur über Umgebungsvariablen (siehe .env.example). Leere Werte vor dem ersten Lauf füllen.",
+  "_comment": "Instanz reinsolar: kundenspezifische, NICHT geheime Konfiguration. Nur Werte, die vom Code-Default abweichen oder kundenspezifisch zu füllen sind (Defaults: docs/konfiguration.md). Secrets nur über Umgebungsvariablen (siehe .env.example). Leere Werte vor dem ersten Lauf füllen.",
 
   "Instance": {
     "Name": "reinsolar"
   },
 
   "HubSpot": {
-    "_comment": "Objekttyp (Deal = 0-3), Trigger-Stage und Property-Namen aus dem HubSpot-Portal von reinsolar. Interne Namen und Optionswerte liefert GET /admin/hubspot/structure.",
-    "ObjectTypeId": "0-3",
-    "AuditLevel": "Info",
+    "_comment": "Objekttyp (Default Deal = 0-3), Trigger-Stage und Property-Namen aus dem HubSpot-Portal von reinsolar. Interne Namen und Optionswerte liefert GET /admin/hubspot/structure.",
     "DefaultTaskOwnerId": "",
-    "VollmachtFileNamePattern": "Vollmacht",
     "_commentEinspeiseartValues": "Interner Optionswert der Einspeiseart-Property → Teileinspeisung | Volleinspeisung, z. B. { \"voll\": \"Volleinspeisung\", \"ueberschuss\": \"Teileinspeisung\" }. Leer am Deal = Teileinspeisung. Kein _comment im Objekt selbst (würde als Optionswert gelesen).",
     "EinspeiseartValues": {},
     "TriggerRules": [
       {
-        "_comment": "Start: Deal-Stage „Termine an Kunde gesendet & unterschriebene Vollmacht zurück“. Stage-ID aus der Deal-Pipeline eintragen (GET /admin/hubspot/structure).",
+        "_comment": "Start: Deal-Stage „Termine an Kunde gesendet“ (Pipeline „Umsetzungs-Pipeline“ 110365658; Stage-IDs sind portalweit eindeutig, ein Pipeline-Filter ist nicht nötig). Die Vollmacht wird weiter über den PDF-Anhang geprüft.",
         "Kind": "Start",
         "PropertyName": "dealstage",
-        "Values": []
+        "Values": [ "1439058114" ]
       },
       {
         "_comment": "Freigaben im Modus Review: je Stufe eine eigene Property (Checkbox), damit eine stehengebliebene Freigabe nicht die nächste Stufe freigibt. HubSpot meldet nur Änderungen: eine noch gesetzte Checkbox erst zurücksetzen, dann neu setzen. Alternative (empfohlen): Datum-/Zeitstempel-Property mit leeren Values, dann löst jedes Setzen aus.",
@@ -87,26 +84,22 @@
         "Kind": "MastrCredentialsProvided",
         "PropertyName": "",
         "Values": []
-      },
-      {
-        "_comment": "Storno: Stage-ID „storniert“ der Deal-Pipeline eintragen. Ohne Values bleibt die Regel inaktiv.",
-        "Kind": "Cancelled",
-        "PropertyName": "dealstage",
-        "Values": []
       }
     ],
-    "Properties": {
-      "KundeAnrede": "",
-      "KundeVorname": "",
-      "KundeNachname": "",
-      "KundeEmail": "",
-      "KundeTelefon": "",
+    "_commentContactProperties": "Kundendaten stehen beim reinsolar am verknüpften Kontakt, nicht am Deal (Kunde*-Schlüssel gehören entweder hierher oder nach Properties). HubSpot-Standardnamen, noch nicht verifiziert (Scope crm.objects.contacts.read fehlt); nach dem Scope per GET /admin/hubspot/structure prüfen. Kein _comment im Objekt selbst (würde als Schlüssel validiert).",
+    "ContactProperties": {
+      "KundeAnrede": "salutation",
+      "KundeVorname": "firstname",
+      "KundeNachname": "lastname",
+      "KundeEmail": "email",
+      "KundeTelefon": "phone",
       "KundeIban": "",
-      "KundeStrasse": "",
+      "KundeStrasse": "address",
       "KundeHausnummer": "",
-      "KundePlz": "",
-      "KundeOrt": "",
-      "KundeAdresse": "",
+      "KundePlz": "zip",
+      "KundeOrt": "city"
+    },
+    "Properties": {
       "BetreiberVorname": "",
       "BetreiberNachname": "",
       "AnlageStrasse": "",
@@ -114,12 +107,12 @@
       "AnlagePlz": "",
       "AnlageOrt": "",
       "AnlageAdresse": "",
-      "ReonicProjectId": "",
+      "ReonicProjectId": "reonic_projekt_id",
       "Einspeiseart": "",
       "NhSicherungAmpere": "",
       "BestandsanlageVorhanden": "",
-      "TerminElektroinstallation": "",
-      "TerminDachmontage": "",
+      "TerminElektroinstallation": "elektroinstallation",
+      "TerminDachmontage": "dachmontage",
       "ErrichterFirma": "",
       "ErrichterOrt": "",
       "ErrichterEintragungsnummer": "",
@@ -133,7 +126,7 @@
       "MastrNummerAnlage": "",
       "MastrNummerSpeicher": "",
       "AuftragUnterschriftsdatum": "",
-      "AuftragKwp": "",
+      "AuftragKwp": "pv_gesamtleistung_kwp",
       "AuftragModule": "",
       "AuftragWechselrichter": "",
       "AuftragWrLeistungKw": "",
@@ -156,14 +149,7 @@
     "PlzOrt": "",
     "Telefon": "",
     "Email": "",
-    "_commentAnsprechpartner": "Strasse im Format „Straße Hausnummer“, PlzOrt im Format „PLZ Ort“ (Portal Netze Duisburg). Ansprechperson = Name einer natürlichen Person: hier leer lassen und per ENV setzen (Errichter__AnsprechpartnerAnrede/-Vorname/-Nachname), ENV hat Vorrang.",
-    "AnsprechpartnerAnrede": "",
-    "AnsprechpartnerVorname": "",
-    "AnsprechpartnerNachname": ""
-  },
-
-  "Reonic": {
-    "ChecklistStage": "offer"
+    "_commentFormat": "Strasse im Format „Straße Hausnummer“, PlzOrt im Format „PLZ Ort“ (Portal Netze Duisburg). Die Ansprechperson (Name einer natürlichen Person) steht nicht hier, sondern nur in ENV: Errichter__AnsprechpartnerAnrede/-Vorname/-Nachname."
   },
 
   "SharePoint": {
@@ -171,19 +157,6 @@
     "SiteId": "",
     "DriveId": "",
     "ProductRootPath": "",
-    "_commentDocumentPatterns": "Dokumentart → reguläre Ausdrücke für den Dateinamen (Groß-/Kleinschreibung egal). Hier stehen die Standardmuster; eine hier genannte Art ersetzt ihren Standard. Datenblatt bewusst ohne Muster: das Datenblatt kommt aus Reonic (keine Doppelanhänge).",
-    "DocumentPatterns": {
-      "Einheitenzertifikat": [ "einheiten[-_ ]?zertifikat", "(?<![a-z0-9])EZE(?![a-z0-9])" ],
-      "NaSchutzZertifikat": [ "na[-_ ]?schutz.*zertifikat", "zertifikat.*na[-_ ]?schutz" ],
-      "NaSchutzPruefbericht": [ "na[-_ ]?schutz.*pr(ü|ue|u)fbericht", "pr(ü|ue|u)fbericht.*na[-_ ]?schutz" ]
-    }
-  },
-
-  "Netzbetreiber": {
-    "NetzeDuisburg": {
-      "_comment": "Antragsweg: Beschluss 09.11.2026 – immer Portal.",
-      "Channel": "Portal",
-      "MailRecipient": ""
-    }
+    "_commentDocumentPatterns": "Dateinamen-Muster je Dokumentart: Standard im Code (SharePointOptions.DefaultDocumentPatterns). Nur wenn reinsolar andere Dateinamen hat, hier DocumentPatterns: { \"<Dokumentart>\": [ \"<Regex>\" ] } eintragen; eine genannte Art ersetzt ihren Standard."
   }
 }

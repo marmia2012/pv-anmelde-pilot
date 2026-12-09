@@ -67,7 +67,7 @@ Jede externe Einreichung durchläuft dieselben vier Zustände. Das beschreibt `S
 
 | Ereignis | Quelle heute | Quelle später | Fakt am Vorgang |
 |---|---|---|---|
-| Start | Deal-Stage „Vollmacht zurück“ (`dealstage`) | | legt den Vorgang an |
+| Start | Deal-Stage (`dealstage`); reinsolar: „Termine an Kunde gesendet“ (`1439058114`) | | legt den Vorgang an; fehlen Daten (z. B. Vollmacht-PDF), Aufgabe und Warten in `Created` bis zum nächsten Lauf (Watchdog) |
 | ReviewApproved (je Stufe) | HubSpot-Property je Stufe | | Freigabe der Stufe (nur wenn sie gerade auf Freigabe wartet) |
 | EinspeisezusageReceived | HubSpot-Property (Datum) oder Admin | Postfach + KI-Klassifizierung | Datum, ggf. Vorgangsnummer des Netzbetreibers |
 | RueckfrageReceived | HubSpot-Property oder Admin | Postfach + KI | Rückfrage offen seit |
@@ -75,7 +75,7 @@ Jede externe Einreichung durchläuft dieselben vier Zustände. Das beschreibt `S
 | InbetriebnahmeReported | HubSpot-Property Inbetriebnahmedatum | | Inbetriebnahmedatum |
 | ZaehlerwechselCompleted | HubSpot-Property (Datum) oder Admin | Postfach | Zählerwechseldatum |
 | MastrCredentialsProvided | HubSpot-Property (Webformular) | | keiner; nur ein neuer Lauf |
-| Cancelled | Deal-Stage „storniert“ (`dealstage`) | | Storno angefordert |
+| Cancelled | Deal-Stage „storniert“ (`dealstage`); **reinsolar: keine Storno-Stage, Regel entfernt** (08.12.), Storno nur per Admin-Endpunkt | | Storno angefordert |
 
 Welche Property welches Ereignis auslöst, ist pro Instanz konfiguriert (`HubSpot:TriggerRules`). Der Webhook nimmt Property-Änderungen am Deal an (`deal.propertyChange` bzw. `object.propertyChange` mit `objectTypeId` `0-3`); Ereignisse anderer Objekte werden ignoriert.
 

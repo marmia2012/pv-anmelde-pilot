@@ -10,10 +10,10 @@ Die Quellen werden in dieser Reihenfolge geladen, **spätere überschreiben frü
 
 | # | Quelle | Inhalt | Im Repo? |
 |---|---|---|---|
-| 1 | `src/PvAutopilot.Host/appsettings.json` | produktweite Defaults (DryRun, MaStR-Testsystem, Log-Level) | ja |
-| 2 | `src/PvAutopilot.Host/appsettings.<Umgebung>.json` | Abweichungen je Umgebung: `Development`, `Staging`, `Production` | ja |
-| 3 | `config/instances/<instanz>/instance.json` | kundenspezifisch, **nicht geheim**: HubSpot-Properties, Pipeline-Stages, Trigger-Regeln, SharePoint-IDs, Netzbetreiber-Kanal. Wird nur geladen, wenn `Instance__ConfigFile` gesetzt ist | ja |
-| 4 | `src/PvAutopilot.Host/appsettings.Local.json` | lokale Secrets für die Entwicklung | **nein** (git-ignoriert) |
+| 1 | `src/PvAutopilot.Host/appsettings.json` | nur, was vom Code-Default abweicht und für alle Kunden gilt (heute: Log-Level). Die Defaults selbst (DryRun, MaStR-Testsystem, Kanal Portal …) stehen in den Options-Klassen und in den Tabellen unten | ja |
+| 2 | `src/PvAutopilot.Host/appsettings.<Umgebung>.json` | Abweichungen je Umgebung: `Development` (lokale DB, MaStR-Browser sichtbar), `Staging` (`ContinueAfterDryRun`). Für `Production` gibt es keine Datei: dort gelten die Code-Defaults plus ENV. Im Solution Explorer und im VS-Code-Explorer unter `appsettings.json` eingehängt | ja |
+| 3 | `config/instances/<instanz>/instance.json` | kundenspezifisch, **nicht geheim**: HubSpot-Properties, Pipeline-Stages, Trigger-Regeln, SharePoint-IDs, Errichter; nur Werte, die vom Code-Default abweichen. Wird nur geladen, wenn `Instance__ConfigFile` gesetzt ist | ja |
+| 4 | `src/PvAutopilot.Host/appsettings.Local.json` | lokaler Ersatz für die Umgebungsvariablen (Secrets) bei der Entwicklung. Schlüssel wie in [.env.example](../config/instances/reinsolar/.env.example), `__` als Verschachtelung, z. B. `{ "HubSpot": { "AccessToken": "…" } }` | **nein** (git-ignoriert) |
 | 5 | Umgebungsvariablen | alle Secrets und Umgebungsschalter; auf Railway als Service-Variablen | **nein** |
 | 6 | Kommandozeile | z. B. `--Submission:Mode=Review` für Einzeltests | – |
 
@@ -21,7 +21,7 @@ Faustregeln:
 
 - **Geheim** (Token, Keys, Passwörter, Connection-String) → nur Umgebungsvariable bzw. lokal `appsettings.Local.json`. Nie in eine JSON-Datei im Repo.
 - **Kundenspezifisch, nicht geheim** → `instance.json` der Instanz.
-- **Für alle Kunden gleich** → `appsettings.json`; je Umgebung abweichend → `appsettings.<Umgebung>.json`.
+- **Für alle Kunden gleich** → Default in der Options-Klasse; nur abweichende Werte in `appsettings.json`, je Umgebung abweichend → `appsettings.<Umgebung>.json`. Leere Platzhalter gehören nicht in die appsettings.
 - **Schreibweise:** In Umgebungsvariablen ersetzt `__` (doppelter Unterstrich) den Doppelpunkt der Verschachtelung: `Reonic:ApiKey` → `Reonic__ApiKey`, Listen per Index: `HubSpot__TriggerRules__0__Values__0`.
 
 ### Umgebungen
@@ -36,7 +36,7 @@ Faustregeln:
 
 1. Instanzordner `config/instances/<name>/` anlegen (Vorlage: `reinsolar`), `instance.json` mit HubSpot-IDs füllen (Abschnitt 4).
 2. Railway-Service anlegen, Variablen aus [.env.example](../config/instances/reinsolar/.env.example) setzen – mindestens:
-   `ASPNETCORE_ENVIRONMENT`, `Instance__Name`, `Instance__ConfigFile`, `ConnectionStrings__Autopilot`, `Admin__ApiKey`, `HubSpot__AccessToken`, `HubSpot__ClientSecret`, `Reonic__ApiKey`.
+   `ASPNETCORE_ENVIRONMENT`, `Instance__ConfigFile`, `ConnectionStrings__Autopilot`, `Admin__ApiKey`, `HubSpot__AccessToken`, `HubSpot__ClientSecret`, `Reonic__ApiKey`.
 3. `Submission__Mode` bewusst setzen (Default `DryRun`).
 4. Nach dem Deploy das Start-Log auf Warnungen zu inaktiven Trigger-Regeln prüfen.
 5. PLZ-Tabelle per `PUT /admin/netzbetreiber-plz` hochladen (siehe [README](../README.md#admin-endpunkte)).
@@ -51,7 +51,7 @@ Spalte **Start**: ✗ = Host startet ohne gültigen Wert nicht.
 | Schlüssel (ENV-Schreibweise) | Wo | Default | Wirkung | Start |
 |---|---|---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | ENV | `Production` | wählt `appsettings.<Umgebung>.json`; `Production` sperrt `ContinueAfterDryRun` | |
-| `Instance__Name` | ENV / INST | – | Instanzname, wird an jeden Logeintrag gehängt (`Instance`); ohne Wert `unbekannt` | |
+| `Instance:Name` | INST | – | Instanzname, wird an jeden Logeintrag gehängt (`Instance`); ohne Wert `unbekannt` | |
 | `Instance__ConfigFile` | ENV | – | Pfad zur `instance.json` (relativ zum Content-Root oder absolut). Im Container: `/app/config/instances/<name>/instance.json`. Gesetzt, aber Datei fehlt → Start bricht ab | (✗) |
 | `ASPNETCORE_HTTP_PORTS` | Dockerfile | `8080` | HTTP-Port im Container | |
 | `PLAYWRIGHT_BROWSERS_PATH` | Dockerfile | `/ms-playwright` | Ablage des beim Build installierten Chromium | |
@@ -100,14 +100,15 @@ Datenblattwerte (Produktdaten ohne Personenbezug, Konzept: [datenblatt-werte.md]
 | `HubSpot:EinspeiseartValues` | INST | leer | interner Optionswert der Einspeiseart-Property → `Teileinspeisung` / `Volleinspeisung`, z. B. `{ "voll": "Volleinspeisung" }`. Leerer Wert am Deal = `Teileinspeisung`, unbekannter Wert = fachliches Problem | |
 | `HubSpot:TriggerRules` | INST | – | welche Property-Änderung welches Prozessereignis auslöst, siehe [Abschnitt 4](#4-hubspot-trigger-regeln-hubspottriggerrules) | ✗ |
 | `HubSpot:Properties` | INST | leer | Zuordnung fachlicher Feldname → interner HubSpot-Property-Name, siehe [Abschnitt 5](#5-hubspot-property-zuordnung-hubspotproperties). Leerer Name = Feld wird weder gelesen noch geschrieben | |
+| `HubSpot:ContactProperties` | INST | leer | Kunde*-Schlüssel, die vom **verknüpften Kontakt** des Deals gelesen werden statt vom Deal (Schlüssel → interner Kontakt-Property-Name, z. B. `KundeVorname` → `firstname`). Erlaubt nur `KundeAnrede`, `KundeVorname`, `KundeNachname`, `KundeEmail`, `KundeTelefon`, `KundeIban`, `KundeStrasse`, `KundeHausnummer`, `KundePlz`, `KundeOrt`, `KundeAdresse`. Leerer Name = nicht gesetzt. Nur wenn mindestens ein Wert gesetzt ist, wird der Kontakt gelesen (Scope `crm.objects.contacts.read`); sonst kein zusätzlicher Request. Kommentare als eigener Schlüssel neben dem Objekt (z. B. `_commentContactProperties`), nicht darin. Siehe [Abschnitt 5](#5-hubspot-property-zuordnung-hubspotproperties) | ✗ bei unbekanntem/nicht erlaubtem Schlüssel und bei einem Schlüssel, der mit Wert auch in `HubSpot:Properties` steht |
 
 Start-Log: `HubSpot: Objekttyp …, WriteEnabled …, AuditLevel …` und `Zeitzone …` (ohne Secrets).
 
-Struktur des Objekttyps (Pipelines mit Stage-IDs, Properties mit internen Namen und Optionswerten) liefert `GET /admin/hubspot/structure` mit Header `X-Admin-Key` – nur Metadaten, keine Datensätze. Damit `TriggerRules`, `Properties` und `EinspeiseartValues` füllen.
+Struktur des Objekttyps (Pipelines mit Stage-IDs, Properties mit internen Namen und Optionswerten, zusätzlich `contactProperties` der Kontakte) liefert `GET /admin/hubspot/structure` mit Header `X-Admin-Key` – nur Metadaten, keine Datensätze. Fehlt der Scope `crm.objects.contacts.read` (HTTP 403), bleibt `contactProperties` leer und `contactPropertiesNote` nennt den Grund. Damit `TriggerRules`, `Properties`, `ContactProperties` und `EinspeiseartValues` füllen.
 
 Fest im Code (keine Einstellung): Ablageordner der Dateien `/pv-autopilot/<dealId>` (privat), Datenkarte als `nab-datenkarte-r<Revision>.json` (eine Datei je Vorgang und Revision, ohne `DocumentRef.Reference`). Ein dauerhaft abgelehnter Status-PATCH (4xx außer 429) löst einmal je Vorgang und Zustand einen Betreiber-Alarm aus. Idempotenz der Writes über die Tabelle `crm_writes` (Migration `CrmWrites`, läuft beim Start automatisch), siehe [hubspot-adapter.md](konzept/hubspot-adapter.md#idempotenz).
 
-Scopes der Private App: Deals, Notizen, E-Mails und Dateien lesen; mit `WriteEnabled` zusätzlich Deals, Aufgaben, Notizen und Dateien schreiben. Für die Auftragsübernahme Reonic → HubSpot zusätzlich `crm.objects.line_items.read` (fremde Artikel zählen, auch in der Vorschau) und `crm.objects.line_items.write` (Artikel anlegen). Die genaue Scope-Liste kommt mit der Aktualisierung von Michaels Anleitung (Plan, „Annahmen und offene Punkte“).
+Scopes der Private App: Deals, Notizen, E-Mails und Dateien lesen; mit `HubSpot:ContactProperties` zusätzlich `crm.objects.contacts.read` (Kundendaten vom Kontakt; ohne den Scope wirft das Lesen 403 = technischer Fehler, der Strukturendpunkt meldet stattdessen einen Hinweis); mit `WriteEnabled` zusätzlich Deals, Aufgaben, Notizen und Dateien schreiben. Für die Auftragsübernahme Reonic → HubSpot zusätzlich `crm.objects.line_items.read` (fremde Artikel zählen, auch in der Vorschau) und `crm.objects.line_items.write` (Artikel anlegen). Die genaue Scope-Liste kommt mit der Aktualisierung von Michaels Anleitung (Plan, „Annahmen und offene Punkte“).
 
 ### Anlagenerrichter (`Errichter`)
 
@@ -123,7 +124,7 @@ Errichter der Instanz für alle Vorgänge. Liefert der Deal einen eigenen Errich
 | `Errichter:PlzOrt` | INST | leer | PLZ und Ort des Errichters für die Zeile „Firma, Ort“ (E.3, E.8); leer = `Errichter:Ort`. **Format „PLZ Ort“** (z. B. `47051 Duisburg`): Das Portal braucht die fünfstellige PLZ am Anfang (Pflicht). Gilt wie `Errichter:Strasse` |
 | `Errichter:Telefon` | INST | leer | Telefon des Errichters (E.3, E.8, Feld „Telefon, E-Mail“; Portal Netze Duisburg). Gilt wie `Errichter:Strasse` |
 | `Errichter:Email` | INST | leer | E-Mail des Errichters (E.3, E.8; Portal Netze Duisburg). Gilt wie `Errichter:Strasse` |
-| `Errichter__AnsprechpartnerAnrede` | ENV | leer | Anrede der Ansprechperson des Errichters im Portal Netze Duisburg (Dialog „Anlagenerrichter“): `Herr` oder `Frau`; anderes/leer = keine Auswahl („Frau“ ist im Portal noch nicht aufgenommen). Gilt wie `Errichter:Strasse`. Kein Secret, aber Name einer natürlichen Person: **nur per ENV setzen**, nicht in `instance.json` (dort steht der Schlüssel leer; ENV hat Vorrang) |
+| `Errichter__AnsprechpartnerAnrede` | ENV | leer | Anrede der Ansprechperson des Errichters im Portal Netze Duisburg (Dialog „Anlagenerrichter“): `Herr` oder `Frau`; anderes/leer = keine Auswahl („Frau“ ist im Portal noch nicht aufgenommen). Gilt wie `Errichter:Strasse`. Kein Secret, aber Name einer natürlichen Person: **nur per ENV setzen**, nicht in `instance.json` |
 | `Errichter__AnsprechpartnerVorname` | ENV | leer | Vorname der Ansprechperson (Portal Netze Duisburg). Pflicht für das Portal: fehlt er, bricht der Portal-Lauf vor dem Login ab (Probelauf: technischer Fehler mit Mail an Martin; Versand: nicht versendet). Gilt wie `Errichter:Strasse`. Nur per ENV wie `AnsprechpartnerAnrede` |
 | `Errichter__AnsprechpartnerNachname` | ENV | leer | Nachname der Ansprechperson; Pflicht wie `AnsprechpartnerVorname`. Gilt wie `Errichter:Strasse`. Nur per ENV wie `AnsprechpartnerAnrede` |
 
@@ -158,7 +159,7 @@ Produktunterlagen (Zertifikate) je Komponente; das Datenblatt kommt aus Reonic, 
 | `SharePoint:SiteId` | INST | leer | Graph-Site-ID der Produktunterlagen (zur Dokumentation; die Abrufe laufen über `DriveId`) | |
 | `SharePoint:DriveId` | INST | leer | Graph-Drive-ID (Dokumentbibliothek). **Leer = SharePoint nicht konfiguriert**: keine Produktunterlagen von dort, einmalige Warnung beim Start | |
 | `SharePoint:ProductRootPath` | INST | leer | Wurzelordner, darunter `{Hersteller}/{Modell}/` | |
-| `SharePoint:DocumentPatterns` | INST | Standardmuster für `Einheitenzertifikat`, `NaSchutzZertifikat`, `NaSchutzPruefbericht` (siehe `instance.json`) | Dokumentart (Name aus `DocumentKind`) → Liste regulärer Ausdrücke für den Dateinamen, Groß-/Kleinschreibung egal. Eine genannte Art ersetzt ihren Standard; eine Datei bekommt höchstens eine Art. Für `Datenblatt` gibt es **keinen** Standard (kommt aus Reonic, keine Doppelanhänge) | ✗ bei unbekannter Art oder ungültigem Ausdruck |
+| `SharePoint:DocumentPatterns` | INST | Standardmuster für `Einheitenzertifikat`, `NaSchutzZertifikat`, `NaSchutzPruefbericht` (`SharePointOptions.DefaultDocumentPatterns`) | Dokumentart (Name aus `DocumentKind`) → Liste regulärer Ausdrücke für den Dateinamen, Groß-/Kleinschreibung egal. Eine genannte Art ersetzt ihren Standard; eine Datei bekommt höchstens eine Art. Für `Datenblatt` gibt es **keinen** Standard (kommt aus Reonic, keine Doppelanhänge) | ✗ bei unbekannter Art oder ungültigem Ausdruck |
 
 Verhalten: Ordner fehlt → leere Liste und Warnung `Keine Produktunterlagen in SharePoint: <Hersteller> <Modell>`. Graph 401/403 → technischer Fehler mit Hinweis auf App-Registrierung und Sites-Leserecht; 429/5xx → Backoff 2/4/8/16 s, danach technischer Fehler (Retry der Prozesssteuerung). Das Bearer-Token geht nur an `graph.microsoft.com`; lehnt Graph es mit 401 ab, wird es verworfen und die Anfrage (nur ohne Body) genau einmal mit neuem Token wiederholt. Stoppt das Auflisten eines Produktordners an der festen Grenze von 20 Seiten, obwohl Graph weitere meldet, warnt das Log (Hersteller, Modell, Seitenzahl).
 
@@ -257,13 +258,13 @@ Was für reinsolar einzutragen ist:
 
 | Regel | Was eintragen |
 |---|---|
-| `Start` | `PropertyName` `dealstage`, Stage-ID „Termine an Kunde gesendet & unterschriebene Vollmacht zurück“ der Deal-Pipeline |
+| `Start` | `PropertyName` `dealstage`, Stage-ID der Start-Stage der Deal-Pipeline. reinsolar: „Termine an Kunde gesendet“ = `1439058114` (Pipeline „Umsetzungs-Pipeline“ `110365658`); die Vollmacht wird weiter über den PDF-Anhang geprüft. Fehlen beim Start noch Daten (typisch: die Vollmacht ist noch nicht als PDF am Deal, Kontaktdaten unvollständig), entsteht eine HubSpot-Aufgabe „Daten unvollständig“ und der Vorgang bleibt in `Created`. Ein neuer PDF-Anhang oder eine Änderung am Kontakt löst keinen Webhook aus: Weiter geht es mit dem täglichen Watchdog (hängengeblieben > 1 h), sofort per `POST /admin/processes/{id}/run` oder mit einem erneuten Stage-Wechsel. |
 | `ReviewApproved` (je Stufe) | je Stufe eine eigene Checkbox- oder (empfohlen) Zeitstempel-Property |
 | `EinspeisezusageReceived`, `InbetriebnahmeReported`, `ZaehlerwechselCompleted` | jeweilige Datums-Property |
 | `RueckfrageReceived` | Checkbox „Rückfrage eingegangen“ |
 | `RueckfrageResolved` | Auswahl-Property mit zwei Optionen; interne Optionswerte (`direkt_beantwortet`, `neu_einreichen`) |
 | `MastrCredentialsProvided` | z. B. die MaStR-Benutzername-Property |
-| `Cancelled` | `PropertyName` `dealstage`, Stage-ID „storniert“ der Deal-Pipeline |
+| `Cancelled` | `PropertyName` `dealstage`, Stage-ID „storniert“ der Deal-Pipeline. **reinsolar: keine Storno-Stage, Regel entfernt** (Entscheidung Martin 08.12.); Abbruch nur manuell über den Admin-Endpunkt. Der Code bleibt für andere Instanzen |
 
 **Achtung:** HubSpot schickt einen Webhook nur, wenn sich ein Wert *ändert*, und wir setzen keine Property zurück. Eine noch gesetzte Checkbox muss erst geleert und dann neu gesetzt werden. Datum-/Zeitstempel-Properties mit leeren `Values` vermeiden das.
 
@@ -273,8 +274,8 @@ In `instance.json`: fachlicher Schlüssel → interner HubSpot-Property-Name des
 
 | Schlüssel | Richtung | Inhalt |
 |---|---|---|
-| `KundeAnrede`, `KundeVorname`, `KundeNachname`, `KundeEmail`, `KundeTelefon`, `KundeIban` | lesen | Kunde; ist zugleich Anlagenbetreiber, solange die Betreiber-Felder leer sind. IBAN ohne Leerzeichen übernommen |
-| `KundeStrasse`, `KundeHausnummer`, `KundePlz`, `KundeOrt` oder `KundeAdresse` | lesen | Kundenadresse; wird Anlagenadresse, solange die Anlage-Felder leer sind |
+| `KundeAnrede`, `KundeVorname`, `KundeNachname`, `KundeEmail`, `KundeTelefon`, `KundeIban` | lesen (Deal oder Kontakt) | Kunde; ist zugleich Anlagenbetreiber, solange die Betreiber-Felder leer sind. IBAN ohne Leerzeichen übernommen |
+| `KundeStrasse`, `KundeHausnummer`, `KundePlz`, `KundeOrt` oder `KundeAdresse` | lesen (Deal oder Kontakt) | Kundenadresse; wird Anlagenadresse, solange die Anlage-Felder leer sind |
 | `BetreiberVorname`, `BetreiberNachname` | lesen | abweichender Anlagenbetreiber. Ist eines gesetzt, gilt der Betreiber als abweichend (beide Pflicht); E-Mail, Telefon und IBAN bleiben die des Kunden, Anrede entfällt. Die Betreiberadresse (`NabDataCard.Betreiberadresse`) ist immer die Kundenadresse (keine eigenen Betreiber-Adressfelder, Entscheidung 06.11.); fehlt sie bei abweichendem Anlagenort, gilt die Anlagenadresse (kein Pflichtfeld) |
 | `AnlageStrasse`, `AnlageHausnummer`, `AnlagePlz`, `AnlageOrt` oder `AnlageAdresse` | lesen | abweichender Anlagenort |
 | `ReonicProjectId` | lesen | Verknüpfung zum Reonic-Projekt |
@@ -295,6 +296,8 @@ In `instance.json`: fachlicher Schlüssel → interner HubSpot-Property-Name des
 | `AuftragWallbox`, `AuftragWallboxKw` | schreiben | Wallbox als Text und Ladeleistung je Stück in kW (nur wenn vorhanden) |
 
 Die `Auftrag*`-Properties schreibt die Auftragsübernahme Reonic → HubSpot ([reonic-hubspot-auftrag.md](konzept/reonic-hubspot-auftrag.md)) immer am **Deal** (`0-3`, ID aus `integrations.hubspotDealId`), unabhängig von `HubSpot:ObjectTypeId`. Texte und Zahlen nur, wenn vorhanden; ein fehlender Wert überschreibt nichts. Michael legt die Properties an (Typen Datum, Zahl, Text, Checkbox); bis dahin leer = nicht geschrieben.
+
+**Kontakt als Quelle der Kunde*-Schlüssel:** Die elf `Kunde*`-Schlüssel stehen entweder in `HubSpot:Properties` (am Deal) oder in `HubSpot:ContactProperties` (am verknüpften Kontakt), nie in beiden (Startabbruch). reinsolar führt die Kundendaten am Kontakt (HubSpot-Standardnamen `salutation`, `firstname`, `lastname`, `email`, `phone`, `address`, `zip`, `city`, noch nicht verifiziert: nach Setzen des Scopes `GET /admin/hubspot/structure` prüfen). Genau ein Kontakt am Deal wird gelesen; kein Kontakt, mehrere Kontakte oder ein nicht gefundener Kontakt sind fachliche Probleme (HubSpot-Aufgabe), 401/403/5xx technische Fehler. Fallbacks und Adressregeln sind unverändert, die Anlagenadresse fällt ohne `Anlage*`-Werte auf die Kundenadresse vom Kontakt zurück. Eine Änderung am Kontakt löst keinen Webhook aus; die Daten werden beim nächsten Lauf neu gelesen (Watchdog täglich bzw. `POST /admin/processes/{id}/run`, siehe Abschnitt 4, Regel `Start`).
 
 **Adressen:** Sind getrennte Felder (Straße, Hausnummer, PLZ, Ort) gesetzt, werden sie verwendet – alle vier Pflicht, PLZ fünfstellig; eine Hausnummer im Straßenfeld („Musterstr. 12a“) wird abgetrennt, wenn das Hausnummernfeld leer ist; sind beide gesetzt → fachliches Problem. Sonst wird die einzeilige Adresse zerlegt: „Straße Nr, PLZ Ort“, auch ohne Komma, mit Zeilenumbruch, `D-` vor der PLZ oder einem Land am Ende („Deutschland“, „Germany“, „DE“, auch ohne Komma). Nicht zerlegbar → fachliches Problem.
 

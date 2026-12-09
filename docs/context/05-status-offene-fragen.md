@@ -13,7 +13,7 @@
 ### Code (Stand 06.12., 1361+ Tests grün)
 - Grundgerüst: .NET 10, Postgres/EF Core, Hangfire, Docker, Serilog mit Maskierung personenbezogener Daten, Instanz-Konfiguration (`docs/konfiguration.md`)
 - Prozesssteuerung komplett (`docs/konzept/prozesssteuerung.md`): alle Stufen von der Netzanmeldung bis MaStR, Ereignisse als Fakten, Modi DryRun/Review/Live, Versand-Ledger (nie doppelt), Watchdog, Blockiert/Storno, Admin-Endpunkte zum Simulieren von Ereignissen und zum Auflösen unklarer Versände. **Seit 06.12.: DryRun ruft den Probelauf des Versandkanals auf** (Netze Duisburg: Portal bis vor „Absenden“) – bewusste Abweichung vom Beschluss „DryRun ohne externen Kontakt“, Entscheidung Martin
-- HubSpot-Webhook (Signatur v3) und konfigurierbare Trigger-Regeln; Deal-Ereignisse (`deal.propertyChange`, Start/Storno über `dealstage`)
+- HubSpot-Webhook (Signatur v3) und konfigurierbare Trigger-Regeln; Deal-Ereignisse (`deal.propertyChange`, Start über `dealstage` (reinsolar ohne Storno-Regel); Kundendaten vom verknüpften Kontakt)
 - HubSpot-Adapter auf Deal-Basis (`docs/konzept/hubspot-adapter.md`): lesen, Struktur-Endpunkt `GET /admin/hubspot/structure`; Schreiben gebaut, aber hinter `HubSpot__WriteEnabled` (Default `false`)
 - Reonic-Adapter: **unterschriebene Variante** (jüngste Signaturanfrage `signed`; ohne Unterschrift fachlicher Fehler), Katalog, Zählernummer, Checkliste, Backoff 2/4/8/16 s
 - Netzbetreiber-Ermittlung per PLZ-Tabelle
@@ -24,7 +24,7 @@
 ### Noch nicht umgesetzt bzw. nicht nutzbar
 | Baustein | Hängt an |
 |---|---|
-| `instance.json` mit echten HubSpot-Namen (Stages, Properties) | gültiger Private-App-Token (`HubSpot:AccessToken`) |
+| Kontakt-Zuordnung verifizieren; Properties für Einspeiseart, Freigaben, Datums-Trigger, MaStR, Status, `Auftrag*` | Scope `crm.objects.contacts.read`; Michael legt die Properties an (Stand 08.12.: Start-Stage und 4 Deal-Properties zugeordnet, Kundendaten vom Kontakt) |
 | HubSpot schreiben aktivieren (`HubSpot__WriteEnabled=true`) | Freigabe der Schreibrechte, Schreib-Scopes am Token |
 | Absenden im Portal Netze Duisburg (Probelauf bis Entwurf ist umgesetzt, Absenden gesperrt) | Nachaufnahme (Optionstexte, Upload-Zeilen, Absenden, Vorgangsnummer) |
 | Inbetriebnahme/Fertigmeldung über das Portal | eigenes Feature nach der Netzanmeldung |
@@ -42,7 +42,7 @@
 
 ## In Arbeit (Martin)
 - [ ] PR #4 „Netzanmeldung Netze Duisburg komplett“ (inkl. Portal-Klickstrecke aus PR #5) prüfen und mergen; Reihenfolge bis zum ersten DryRun: `docs/plans/2026-12-08-todo-erster-lauf-duisburg.md`
-- [ ] HubSpot Private App anlegen (Lese-Scopes), Token lokal und auf Railway setzen; `instance.json` füllen
+- [x] ~~HubSpot Private App anlegen, Token lokal~~ (08.12.); offen: Scope `crm.objects.contacts.read`, Token auf Railway
 - [x] ~~Portal-Login Netze Duisburg reparieren, codegen-Aufnahme~~ (08.12.: Aufzeichnung übernommen, Probelauf bis „Speichern & beenden“ umgesetzt)
 - [ ] Nachaufnahme Portal Netze Duisburg mit Testdaten (Checkliste im Konzept „Versand über das Portal“: Optionstexte inkl. Anrede „Frau“ und Rechtsformen, Upload-Zeilen über Beschriftung, Login-Fehlermeldung, Hausnummer-Label, Speicher-Angaben, Entwurfsnummer, Absenden, Vorgangsnummer); danach Absenden freischalten (`CanSubmit`)
 - [ ] `instance.json`: `Errichter:Strasse` („Straße Hausnummer“) und `PlzOrt` („PLZ Ort“) füllen; Ansprechperson nur per ENV (`Errichter__AnsprechpartnerAnrede/-Vorname/-Nachname`); manueller DryRun gegen das Portal mit Martin

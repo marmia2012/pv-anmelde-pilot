@@ -49,6 +49,14 @@ public class HubSpotStructureReaderTests
                 new { name = "amount", label = "Betrag", type = "number", fieldType = "number", groupName = "dealinformation", options = Array.Empty<object>() },
             },
         });
+        // Der Strukturleser liest zusätzlich die Kontakt-Properties.
+        handler.Get("crm/v3/properties/contacts", new
+        {
+            results = new object[]
+            {
+                new { name = "firstname", label = "Vorname", type = "string", fieldType = "text", groupName = "contactinformation", options = Array.Empty<object>() },
+            },
+        });
     }
 
     [Fact]

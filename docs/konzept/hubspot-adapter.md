@@ -1,11 +1,11 @@
 # HubSpot-Adapter: Deal lesen, nach HubSpot schreiben
 
-Stand: 06.11.2026 · intern. Code: `src/Sources/PvAutopilot.Sources.HubSpot/`. Plan: [2026-11-06-hubspot-deal-adapter.md](../plans/2026-11-06-hubspot-deal-adapter.md). Einstellungen: [konfiguration.md](../konfiguration.md#hubspot-hubspot).
+Stand: 08.12.2026 · intern. Code: `src/Sources/PvAutopilot.Sources.HubSpot/`. Plan: [2026-11-06-hubspot-deal-adapter.md](../plans/2026-11-06-hubspot-deal-adapter.md). Einstellungen: [konfiguration.md](../konfiguration.md#hubspot-hubspot).
 
 ## Grundsätze
 
 - CRM-Objekt ist der **Deal** (`HubSpot:ObjectTypeId` = `0-3`). Der Objekttyp bleibt konfigurierbar, falls reinsolar später HubSpot-Projekte oder ein Custom Object nutzt.
-- Property-Namen, Stage-IDs und Optionswerte kommen ausschließlich aus `instance.json` (`HubSpot:Properties`, `TriggerRules`, `EinspeiseartValues`). Im Code stehen nur HubSpot-eigene Properties (`hubspot_owner_id`, `hs_attachment_ids`, `hs_timestamp`, `hs_note_body`, `hs_task_*`).
+- Property-Namen, Stage-IDs und Optionswerte kommen ausschließlich aus `instance.json` (`HubSpot:Properties` für den Deal, `HubSpot:ContactProperties` für den verknüpften Kontakt, `TriggerRules`, `EinspeiseartValues`). Im Code stehen nur HubSpot-eigene Properties (`hubspot_owner_id`, `hs_attachment_ids`, `hs_timestamp`, `hs_note_body`, `hs_task_*`).
 - Ein typisierter Client (`Api/HubSpotApiClient`) für Lesen und Schreiben; Bearer-Token, Backoff 2/4/8/16 s und Timeout wie bei Reonic. GET, PATCH, Batch-Read und der Verknüpfungs-PUT (idempotent) werden bei 429 und 5xx wiederholt; **anlegende POSTs** (Aufgabe, Notiz, Datei-Upload) nur bei 429 (`ExponentialBackoffHandler.RateLimitOnly`) – bei 429 legt HubSpot nichts an, ein 5xx geht an den Job-Retry.
 - **Geschrieben wird nur mit `HubSpot__WriteEnabled=true`** (Default `false`, Memory „HubSpot nur lesend“). Ohne den Schalter schreibt kein Sink etwas, es entsteht nur ein Debug-Log je übersprungenem Write. Lesen ist davon unabhängig.
 
@@ -14,9 +14,22 @@ Stand: 06.11.2026 · intern. Code: `src/Sources/PvAutopilot.Sources.HubSpot/`. P
 | Was | Klasse | Requests |
 |---|---|---|
 | CRM-Daten der NAB-Datenkarte | `HubSpotCrmProjectSource` + `Mapping/DealMapper` | `GET crm/v3/objects/{type}/{id}?properties=…` (alle konfigurierten Namen) |
+| Kundendaten vom Kontakt (nur wenn `HubSpot:ContactProperties` gesetzt) | `HubSpotCrmProjectSource` | `GET crm/v4/objects/{type}/{id}/associations/contacts` → bei genau einem Kontakt `GET crm/v3/objects/contacts/{id}?properties=…`; Scope `crm.objects.contacts.read` |
 | EVU-Vollmacht | `Documents/VollmachtFinder` | `GET crm/v4/objects/{type}/{id}/associations/notes` bzw. `/emails` → `POST crm/v3/objects/{notes,emails}/batch/read` (`hs_attachment_ids`, `hs_timestamp`) → `GET files/v3/files/{id}` |
-| Struktur (Admin) | `HubSpotStructureReader` | `GET crm/v3/pipelines/{type}`, `GET crm/v3/properties/{type}` – nur Metadaten |
+| Struktur (Admin) | `HubSpotStructureReader` | `GET crm/v3/pipelines/{type}`, `GET crm/v3/properties/{type}`, `GET crm/v3/properties/contacts` – nur Metadaten; bei 403 auf die Kontakt-Properties ein Hinweis statt eines Fehlers |
 | MaStR-Login | `HubSpotMastrCredentialStore.GetAsync` | `GET crm/v3/objects/{type}/{id}?properties=<MastrBenutzername>,<MastrPasswort>` |
+
+### Kundendaten vom Kontakt
+
+reinsolar führt die Kundendaten nicht am Deal, sondern am verknüpften Kontakt. Welche `Kunde*`-Schlüssel vom Kontakt kommen, steht in `HubSpot:ContactProperties`; ein Schlüssel steht entweder dort oder in `HubSpot:Properties`. Der `DealMapper` löst jeden fachlichen Schlüssel über `DealMapper.ResolveValue` auf (Kontakt, wenn in `ContactProperties`, sonst Deal); Fallbacks, Adressregeln und Problemtexte bleiben gleich.
+
+| Kontakte am Deal | Verhalten |
+|---|---|
+| keiner | fachliches Problem „HubSpot: kein Kontakt am Deal (Kundendaten fehlen)“ |
+| genau einer | Kontakt wird gelesen; fehlt er (404): Problem „HubSpot: verknüpfter Kontakt nicht gefunden“ |
+| mehrere | Problem „HubSpot: mehrere Kontakte am Deal ({n}), Kunde unklar – genau einen Kontakt verknüpfen“; kein Kontaktabruf |
+
+In allen Problemfällen fehlen die Kunde*-Werte, der `DealMapper` meldet zusätzlich seine Lücken. 401/403/5xx (typisch: Scope `crm.objects.contacts.read` fehlt) sind technische Fehler (`HttpRequestException`, Retry, dann „blockiert“). Ohne `ContactProperties` entfällt der Kontaktabruf komplett. Log: nur Deal-/Kontakt-ID und Anzahlen, nie Werte.
 
 ## Schreiben
 
@@ -123,8 +136,8 @@ Beschluss Termin 3 (26.10.): Passwort nach erfolgreicher Registrierung löschen.
 
 ## Offen
 
-- Interne Property-Namen und Stage-IDs fehlen bis zum Token (Struktur-Endpunkt); bis dahin leer in `instance.json`.
-- Scopes in Michaels Anleitung: Deals, Notizen, E-Mails, Aufgaben, Dateien statt Projekte/Kontakte; für die Auftragsübernahme zusätzlich `crm.objects.line_items.read` / `.write`.
+- reinsolar (08.12.): Start-Stage und vier Deal-Properties zugeordnet, Kundendaten vom Kontakt (Standardnamen, erst nach Scope `crm.objects.contacts.read` verifizierbar); die übrigen Properties legt Michael an, bis dahin leer in `instance.json`.
+- Scopes in Michaels Anleitung: Deals, Kontakte (nur lesen, `crm.objects.contacts.read`), Notizen, E-Mails, Aufgaben, Dateien; für die Auftragsübernahme zusätzlich `crm.objects.line_items.read` / `.write`.
 - **Endzustände holen keinen gescheiterten Status nach:** Scheitert der PATCH beim Wechsel nach `Completed` oder `Cancelled` (transient), läuft der Vorgang nicht mehr; HubSpot zeigt den vorigen Status, bis jemand eingreift (nur Warning im Log).
 - **Kein erneuter Alarm nach gescheitertem Alarm:** Scheitert die Alarm-Mail beim Blockieren, wird das nur geloggt (Error); eine zweite Retry-Kette alarmiert nicht erneut, weil der Vorgang schon blockiert ist. Erinnerung nur über den Watchdog (Frist `Blocked`, 1 Tag), und dessen Aufgabe braucht ein erreichbares HubSpot.
 - **Umlaute im Multipart-Dateinamen** (z. B. „Zählerantrag.pdf“) gegen echtes HubSpot prüfen: .NET schreibt zusätzlich `filename*` (RFC 5987); ob die Files API den Namen korrekt übernimmt, ist ungetestet.
