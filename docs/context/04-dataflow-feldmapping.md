@@ -28,7 +28,7 @@ Quelle: Miro-Board „Dataflow Reinsolar“ (Stand 17.10.2026) + Kickoff 07.10.2
 - Datenblätter, Einheitenzertifikat, NA-Schutz-Zertifikat (je Produkt)
 
 ## 2. Hauptprozess
-1. **Trigger:** HubSpot-Projekt-Pipeline „Termine an Kunde gesendet & unterschriebene Vollmacht zurück“
+1. **Trigger:** HubSpot-Deal, Umsetzungs-Pipeline, Stage „Termine an Kunde gesendet“ (früher „… & unterschriebene Vollmacht zurück“; Vollmacht wird über den PDF-Anhang geprüft)
 2. **Starte Anmeldeprozess**
 3. **NAB-Datenkarte aggregieren** aus HubSpot, Reonic, SharePoint
 4. **NAB-Karte speichern** in Prozess-DB + HubSpot

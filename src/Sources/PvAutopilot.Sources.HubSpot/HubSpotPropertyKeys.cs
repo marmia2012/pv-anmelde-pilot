@@ -71,6 +71,13 @@ public static class HubSpotPropertyKeys
     public const string ErrichterEintragungsnummer = nameof(ErrichterEintragungsnummer);
     public const string ErrichterNetzbetreiber = nameof(ErrichterNetzbetreiber);
 
+    /// <summary>Schlüssel, die in <see cref="HubSpotOptions.ContactProperties"/> (Kontakt statt Deal) stehen dürfen.</summary>
+    public static readonly IReadOnlyList<string> ContactKeys =
+    [
+        KundeAnrede, KundeVorname, KundeNachname, KundeEmail, KundeTelefon, KundeIban,
+        KundeStrasse, KundeHausnummer, KundePlz, KundeOrt, KundeAdresse,
+    ];
+
     /// <summary>Alle Schlüssel, die beim Lesen des Deals für die NAB-Datenkarte abgefragt werden.</summary>
     public static readonly IReadOnlyList<string> DataCardKeys =
     [

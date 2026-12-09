@@ -12,10 +12,10 @@
     "EinspeiseartValues": {},
     "TriggerRules": [
       {
-        "_comment": "Start: Deal-Stage „Termine an Kunde gesendet & unterschriebene Vollmacht zurück“. Stage-ID aus der Deal-Pipeline eintragen (GET /admin/hubspot/structure).",
+        "_comment": "Start: Deal-Stage „Termine an Kunde gesendet“ (Pipeline „Umsetzungs-Pipeline“ 110365658; Stage-IDs sind portalweit eindeutig, ein Pipeline-Filter ist nicht nötig). Die Vollmacht wird weiter über den PDF-Anhang geprüft.",
         "Kind": "Start",
         "PropertyName": "dealstage",
-        "Values": []
+        "Values": [ "1439058114" ]
       },
       {
         "_comment": "Freigaben im Modus Review: je Stufe eine eigene Property (Checkbox), damit eine stehengebliebene Freigabe nicht die nächste Stufe freigibt. HubSpot meldet nur Änderungen: eine noch gesetzte Checkbox erst zurücksetzen, dann neu setzen. Alternative (empfohlen): Datum-/Zeitstempel-Property mit leeren Values, dann löst jedes Setzen aus.",
@@ -84,26 +84,22 @@
         "Kind": "MastrCredentialsProvided",
         "PropertyName": "",
         "Values": []
-      },
-      {
-        "_comment": "Storno: Stage-ID „storniert“ der Deal-Pipeline eintragen. Ohne Values bleibt die Regel inaktiv.",
-        "Kind": "Cancelled",
-        "PropertyName": "dealstage",
-        "Values": []
       }
     ],
-    "Properties": {
-      "KundeAnrede": "",
-      "KundeVorname": "",
-      "KundeNachname": "",
-      "KundeEmail": "",
-      "KundeTelefon": "",
+    "_commentContactProperties": "Kundendaten stehen beim reinsolar am verknüpften Kontakt, nicht am Deal (Kunde*-Schlüssel gehören entweder hierher oder nach Properties). HubSpot-Standardnamen, noch nicht verifiziert (Scope crm.objects.contacts.read fehlt); nach dem Scope per GET /admin/hubspot/structure prüfen. Kein _comment im Objekt selbst (würde als Schlüssel validiert).",
+    "ContactProperties": {
+      "KundeAnrede": "salutation",
+      "KundeVorname": "firstname",
+      "KundeNachname": "lastname",
+      "KundeEmail": "email",
+      "KundeTelefon": "phone",
       "KundeIban": "",
-      "KundeStrasse": "",
+      "KundeStrasse": "address",
       "KundeHausnummer": "",
-      "KundePlz": "",
-      "KundeOrt": "",
-      "KundeAdresse": "",
+      "KundePlz": "zip",
+      "KundeOrt": "city"
+    },
+    "Properties": {
       "BetreiberVorname": "",
       "BetreiberNachname": "",
       "AnlageStrasse": "",
@@ -111,12 +107,12 @@
       "AnlagePlz": "",
       "AnlageOrt": "",
       "AnlageAdresse": "",
-      "ReonicProjectId": "",
+      "ReonicProjectId": "reonic_projekt_id",
       "Einspeiseart": "",
       "NhSicherungAmpere": "",
       "BestandsanlageVorhanden": "",
-      "TerminElektroinstallation": "",
-      "TerminDachmontage": "",
+      "TerminElektroinstallation": "elektroinstallation",
+      "TerminDachmontage": "dachmontage",
       "ErrichterFirma": "",
       "ErrichterOrt": "",
       "ErrichterEintragungsnummer": "",
@@ -130,7 +126,7 @@
       "MastrNummerAnlage": "",
       "MastrNummerSpeicher": "",
       "AuftragUnterschriftsdatum": "",
-      "AuftragKwp": "",
+      "AuftragKwp": "pv_gesamtleistung_kwp",
       "AuftragModule": "",
       "AuftragWechselrichter": "",
       "AuftragWrLeistungKw": "",
