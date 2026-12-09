@@ -150,14 +150,14 @@
 
   "Errichter": {
     "_comment": "Anlagenerrichter für alle Vorgänge (Installateurverzeichnis). Je Deal über HubSpot:Properties ErrichterFirma/-Ort/… überschreibbar.",
-    "Firma": "",
-    "Ort": "",
+    "Firma": "reinsolar Gmbh",
+    "Ort": "Homberg-Ruhrort-Baerl",
     "Eintragungsnummer": "",
     "EingetragenBeiNetzbetreiber": "",
-    "Strasse": "",
-    "PlzOrt": "",
-    "Telefon": "",
-    "Email": "",
+    "Strasse": "Hegstieg 22",
+    "PlzOrt": "47199 Homberg-Ruhrort-Baerl",
+    "Telefon": "028416574020",
+    "Email": "netzanmeldung@reinsolar.de",
     "_commentFormat": "Strasse im Format „Straße Hausnummer“, PlzOrt im Format „PLZ Ort“ (Portal Netze Duisburg). Die Ansprechperson (Name einer natürlichen Person) steht nicht hier, sondern nur in ENV: Errichter__AnsprechpartnerAnrede/-Vorname/-Nachname."
   },
 
