@@ -19,7 +19,7 @@ Stand 08.12.: Der Token ist eingetragen, die Struktur ist gelesen. Die Zuordnung
 
 Offen:
 
-- [ ] Scope **`crm.objects.contacts.read`** am Token ergänzen. Optional: `crm.objects.owners.read`.
+- [ ] Scope **`crm.objects.contacts.read`** am Token ergänzen. Optional: `crm.objects.owners.read`. Stand 09.12.: laut Martin ergänzt, die API liefert aber weiter 403 für Kontakte. In der App prüfen, ob die Änderung übernommen ist und der Token in `appsettings.Local.json` zu dieser App gehört.
 - [ ] Danach prüft Claude per `GET /admin/hubspot/structure` die Namen der Kontakt-Properties (`salutation`, `firstname`, `lastname`, `email`, `phone`, `address`, `zip`, `city`). Zu klären ist auch, ob reinsolar die Nummer in `phone` oder in `mobilephone` pflegt.
 - [ ] Properties, die Michael noch anlegen muss, stehen in Block 6. Bis dahin bleiben die Felder leer, und die zugehörigen Trigger sind inaktiv.
 - [ ] Zur Kenntnis: Die Start-Stage kann vor dem Eingang der Vollmacht liegen. Dann gibt es eine Aufgabe  Werte der Instanz (Martin)
@@ -76,7 +76,7 @@ Den Stand erst deployen, wenn die Variablen gesetzt sind. Sonst bricht der Start
   - Status, Netzbetreiber, Fehlertext
   - `Auftrag*` außer kWp (Unterschriftsdatum, Module, Wechselrichter, WR-Leistung, Speicher, Wallbox)
   - IBAN (am Kontakt oder am Deal)
-- [ ] Michael fragen: Wofür sind die vorhandenen `nab__*`-Properties gedacht (Datenkarte, Status, fehlende Daten)?
+- [ ] `nab__*`-Properties (Datenkarte, Status, fehlende Daten): laut Martin (09.12.) vermutlich die Felder, in denen Michael seine NAB-Datenkarte bisher von Hand pflegt. Der Autopilot nutzt sie nicht. Mit Michael klären, ob sie nach dem Go-live wegfallen oder ob der Autopilot seine Datenkarte dort ablegen soll.
 - [ ] HubSpot-Formular für den MaStR-Login
 - [ ] **Graph-App-Registrierung** mit Leserecht auf die SharePoint-Site (`Graph__TenantId/ClientId/ClientSecret`) und `SharePoint:DriveId`
 - [ ] SharePoint-Ordnerstruktur zeigen. Die Dateimuster für Einheitenzertifikat, NA-Schutz-Zertifikat und Prüfbericht sind geraten und müssen in `SharePoint:DocumentPatterns` abgeglichen werden.
