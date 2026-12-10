@@ -190,6 +190,26 @@
       "BoardId": "",
       "ColumnId": "",
       "Stage": "installation"
+    },
+    "_commentBeratung": "Checkliste „Beratung“ (Version 15) und ZEREZ-ID-Feld. ChecklistTemplateId ist Pflicht (ohne sie startet der Host nicht). ZerezId: Feld der Reonic-Komponente, in dem Michael die ZEREZ-ID pflegt (articleNumber | gtin | description | technicalInfo); Pattern optional (Regex, Gruppe id).",
+    "ChecklistTemplateId": "0b10b277-5aed-4193-9f74-a91155c959f1",
+    "ZerezId": {
+      "Field": "articleNumber",
+      "Pattern": ""
+    },
+    "_commentWriteEnabled": "Schreiben nach Reonic: (1) PDF-Export der Baustellendokumentation (Rückfall für nicht einbettbare Schaltplan-Bilder, Scope checklists:write) und (2) Projekt nach der Unterschrift nach „Auftrag erhalten“ verschieben (Scope projects:write). Default false; je Umgebung per Reonic__WriteEnabled=true freigeben (ENV überschreibt instance.json), vorerst nur für Testprojekte.",
+    "WriteEnabled": false,
+    "Schaltplan": {
+      "_comment": "Schaltplan aus der Checkliste „Baustellendokumentation“: ID der Vorlage eintragen (leer = aus, nur der Schaltplan-Platz der Beratung). Die hochgeladene Datei wird direkt geladen; der PDF-Export ist nur Rückfall. PageMarker: Text im Titel des Schaltplan-Platzes (und auf den Export-Seiten).",
+      "ChecklistTemplateId": "",
+      "PageMarker": "Schaltplan"
+    }
+  },
+
+  "Netzbetreiber": {
+    "NetzeDuisburg": {
+      "_comment": "Mantelbogen (steuerbare Verbrauchseinrichtung) ab dieser Wallbox-Leistung in kW; Default 4,2.",
+      "MantelbogenWallboxKw": 4.2
     }
   },
 

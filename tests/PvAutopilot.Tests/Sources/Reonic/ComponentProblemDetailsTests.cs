@@ -78,7 +78,7 @@ public class ComponentProblemDetailsTests
         routes.Json[$"residentialProjects/{ProjectId}/variants/{VariantId}"] = variantJson;
         routes.Json[$"residentialProjects/{ProjectId}/signatureRequests"] =
             $$"""{ "data": [ { "id": "sig-1", "status": "signed", "signedVariantId": "{{VariantId}}", "signedPdfUrl": "https://files.example/a.pdf", "signedAt": "2026-11-09T10:00:00Z" } ] }""";
-        routes.Json[$"checklists/{ProjectId}"] = Checklist();
+        routes.Json[ChecklistPath(ProjectId)] = Checklist();
         foreach (var (path, json) in components)
             routes.Json[path] = json;
         return routes;

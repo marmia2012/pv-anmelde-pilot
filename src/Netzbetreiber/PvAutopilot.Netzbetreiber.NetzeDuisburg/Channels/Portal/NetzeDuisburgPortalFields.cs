@@ -47,7 +47,8 @@ public sealed record PortalAnlage(
     [property: PersonalData] string Zaehlernummer,
     string Einspeisung,
     string Erzeugungsleistung,
-    string Messkonzept)
+    string Messkonzept,
+    string? Kommentar = null)
 {
     public override string ToString() => nameof(PortalAnlage);
 }
@@ -161,7 +162,9 @@ internal static class NetzeDuisburgPortalFields
             erzeugungsleistung,
             NetzeDuisburgMesskonzepte.Nummer(card.Messkonzept) is { } nummer
                 ? Option(NetzeDuisburgSelectors.Optionen.Messkonzept, nummer)
-                : string.Empty);
+                : string.Empty,
+            // Kommentarfeld des Portals (Selektor: Nachaufnahme): derselbe Hinweis wie in „Bemerkungen des Installateurs“.
+            NetzeDuisburgFormGenerator.InstallateurBemerkung(card, fertigmeldung: false));
 
         var kunde = card.Anlagenbetreiber;
         var betreiber = new PortalPerson(

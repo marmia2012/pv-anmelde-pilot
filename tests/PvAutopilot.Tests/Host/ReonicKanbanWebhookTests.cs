@@ -194,6 +194,7 @@ public class OrderFlowConfigTests
         services.AddReonic(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Reonic:ApiKey"] = "rnc_v3_test",
+            ["Reonic:ChecklistTemplateId"] = "tpl-beratung",
             ["Reonic:AuftragErhalten:BoardId"] = board,
             ["Reonic:AuftragErhalten:ColumnId"] = column,
         }).Build());
@@ -210,6 +211,7 @@ public class OrderFlowConfigTests
         services.AddReonic(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Reonic:ApiKey"] = "rnc_v3_test",
+            ["Reonic:ChecklistTemplateId"] = "tpl-beratung",
             ["Reonic:OfferWebUrlTemplate"] = "http://angebot.example/{projectId}",
         }).Build());
         using var provider = services.BuildServiceProvider();
@@ -220,6 +222,7 @@ public class OrderFlowConfigTests
     private static Action ReonicOptionsWith(Dictionary<string, string?> values)
     {
         values["Reonic:ApiKey"] = "rnc_v3_test";
+        values["Reonic:ChecklistTemplateId"] = "tpl-beratung";
         var services = new ServiceCollection();
         services.AddReonic(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
         return () =>
