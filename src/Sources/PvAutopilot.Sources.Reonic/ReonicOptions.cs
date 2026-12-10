@@ -43,7 +43,10 @@ public sealed class ReonicOptions
     /// </summary>
     public string OfferWebUrlTemplate { get; set; } = string.Empty;
 
-    /// <summary>Kanban-Spalte „Auftrag erhalten“: dorthin verschiebt der Autopilot ein Projekt nach der Unterschrift. Leer = aus.</summary>
+    /// <summary>
+    /// Kanban-Spalte „Auftrag erhalten“: dorthin verschiebt der Autopilot ein Projekt nach der Unterschrift. Leer = aus.
+    /// <see cref="ReonicKanbanColumn.Stage"/> ist die Phase des Ziel-Boards (Default <c>installation</c>).
+    /// </summary>
     public ReonicKanbanColumn AuftragErhalten { get; set; } = new();
 }
 
@@ -53,8 +56,17 @@ public sealed class ReonicKanbanColumn
     public string BoardId { get; set; } = string.Empty;
     public string ColumnId { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Phase des Boards (<c>projectStage</c> aus <c>GET /kanbanBoards</c>: <c>request</c>, <c>offer</c>, <c>installation</c>,
+    /// <c>finished</c>), Default <c>installation</c>. Eine Platzierung in einer anderen Phase verschiebt das Projekt in diese Phase (Reonic-Semantik).
+    /// </summary>
+    public string Stage { get; set; } = Api.ReonicProject.StageInstallation;
+
     public bool IsConfigured => !string.IsNullOrWhiteSpace(BoardId) && !string.IsNullOrWhiteSpace(ColumnId);
 
     /// <summary>Beide oder keiner gesetzt (Startprüfung).</summary>
     public bool IsConsistent => string.IsNullOrWhiteSpace(BoardId) == string.IsNullOrWhiteSpace(ColumnId);
+
+    /// <summary>Nicht konfiguriert oder eine bekannte Phase (Startprüfung).</summary>
+    public bool HasKnownStage => !IsConfigured || Api.ReonicProject.StageRank(Stage) >= 0;
 }

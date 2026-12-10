@@ -185,10 +185,11 @@
     "DetailplanungFertigColumnId": "",
     "_commentOfferWebUrlTemplate": "URL-Vorlage des externen Angebotslinks („Finalisieren → Web“) mit {tenantId}, {projectId}, {variantId}; Muster liest Martin am Testprojekt ab. Leer = kein externer Link (Warnung).",
     "OfferWebUrlTemplate": "",
-    "_commentAuftragErhalten": "Kanban-Spalte „Auftrag erhalten“ (BoardId und ColumnId aus GET /kanbanBoards); folgen. Beide leer = keine Verschiebung; nur einer gesetzt = Startfehler.",
+    "_commentAuftragErhalten": "Kanban-Spalte „Auftrag erhalten“ (BoardId und ColumnId aus GET /kanbanBoards); folgen. Beide leer = keine Verschiebung; nur einer gesetzt = Startfehler. Stage = Phase des Boards (projectStage aus GET /kanbanBoards), bei reinsolar installation.",
     "AuftragErhalten": {
       "BoardId": "",
-      "ColumnId": ""
+      "ColumnId": "",
+      "Stage": "installation"
     }
   },
 

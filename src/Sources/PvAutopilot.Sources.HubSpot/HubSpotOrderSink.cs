@@ -48,10 +48,14 @@ public sealed class HubSpotOrderSink(
     public const string OfferLinksWriteType = "Angebotslinks";
 
     /// <summary>Von HubSpot vorgegebene Property des Deals (kein Kundenfeld): Stage in der Pipeline.</summary>
-    public const string DealStageProperty = "dealstage";
+    public const string DealStageProperty = HubSpotOptionsValidator.DealStageProperty;
 
     public static string OrderReceivedPatchAlertKey(string signatureRequestId) => $"alert:order-received-patch:{signatureRequestId}";
     public static string OfferLinksPatchAlertKey(string dealId) => $"alert:offer-links-patch:{dealId}";
+
+    public bool OfferLinksConfigured =>
+        options.Value.PropertyName(HubSpotPropertyKeys.ReonicAngebotExtern) is not null
+        || options.Value.PropertyName(HubSpotPropertyKeys.ReonicAngebotIntern) is not null;
 
     public const string SecondSignatureTaskTitle = "Zweite Unterschrift in Reonic – Auftrag nicht übernommen";
     public const string ForeignItemsTaskTitle = "Artikel am Deal prüfen (nicht vom PV Autopilot)";
@@ -329,6 +333,29 @@ public sealed class HubSpotOrderSink(
                 + $"des Deals) und die Zuordnung ReonicProjectId prüfen: {string.Join(", ", propertyNames)}. "
                 + RetryHint(planningProjectId, signatureRequestId),
                 ct);
+
+            // Kombinierter PATCH abgelehnt (z. B. Projekt-ID-Property falsch oder falscher Typ): die Stage allein trotzdem setzen,
+            // damit eine fehlerhafte Zuordnung die Pipeline nicht blockiert. Der Alarm oben bleibt. Nicht bei 404 (Deal fehlt).
+            if (result.StageChanged && properties.Count > 1 && statusCode != 404)
+                return await StageOnlyAsync(dealId, targetStage!, signatureRequestId, ct);
+            return new OrderReceivedResult { Rejected = true };
+        }
+    }
+
+    /// <summary>Zweiter Versuch nach abgelehntem kombiniertem PATCH: nur <c>dealstage</c>. Erneut 4xx → abgelehnt (kein zweiter Alarm).</summary>
+    private async Task<OrderReceivedResult> StageOnlyAsync(string dealId, string targetStage, string signatureRequestId, CancellationToken ct)
+    {
+        try
+        {
+            await api.UpdateObjectAsync(DealObjectTypeId, dealId, new Dictionary<string, string> { [DealStageProperty] = targetStage }, ct);
+            logger.LogInformation("HubSpot-{WriteType} für Deal {DealId} (Signatur {SignatureRequestId}): nur Stage {DealStage} geschrieben",
+                OrderReceivedWriteType, dealId, signatureRequestId, targetStage);
+            return new OrderReceivedResult { Written = true, StageChanged = true, Rejected = true };
+        }
+        catch (HttpRequestException ex) when (IsPermanentValidation(ex.StatusCode))
+        {
+            logger.LogError("HubSpot-{WriteType} für Deal {DealId} (Signatur {SignatureRequestId}): auch nur die Stage abgelehnt, HTTP {StatusCode}",
+                OrderReceivedWriteType, dealId, signatureRequestId, (int)ex.StatusCode!.Value);
             return new OrderReceivedResult { Rejected = true };
         }
     }

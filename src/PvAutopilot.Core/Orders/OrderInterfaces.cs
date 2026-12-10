@@ -51,12 +51,18 @@ public interface ICrmOrderSink
     /// <c>null</c> = Link nicht vorhanden, die Property bleibt unverändert.
     /// </summary>
     Task<OfferLinksOutcome> PublishOfferLinksAsync(string dealId, string? externalUrl, string? internalUrl, CancellationToken ct);
+
+    /// <summary>Mindestens eine Link-Property ist zugeordnet; sonst liest der Dienst die Planungssoftware gar nicht erst.</summary>
+    bool OfferLinksConfigured { get; }
 }
 
 /// <summary>Plant die Übertragung eines Auftrags als Hintergrund-Job ein (Instanz: Hangfire).</summary>
 public interface IOrderTransferScheduler
 {
     void Enqueue(string planningProjectId, string? signatureRequestId);
+
+    /// <summary>Unterschrift zurückgezogen: Job, der am Deal eine Aufgabe anlegt (kein automatisches Zurücksetzen).</summary>
+    void EnqueueSignatureWithdrawn(string planningProjectId, string signatureRequestId);
 }
 
 /// <summary>
@@ -139,6 +145,9 @@ public sealed record OrderTransferResult
 
     /// <summary>Projekt-ID der Planungssoftware am Deal eingetragen bzw. (Vorschau) würde eingetragen.</summary>
     public bool PlanningProjectIdSet { get; init; }
+
+    /// <summary>Das CRM hat „Auftrag erhalten“ am Deal dauerhaft abgelehnt (der Sink alarmiert einmal je Signatur).</summary>
+    public bool OrderReceivedRejected { get; init; }
 
     /// <summary>Fachliche Probleme (Produktnamen erlaubt, keine Werte).</summary>
     public IReadOnlyList<string> Problems { get; init; } = [];

@@ -11,7 +11,8 @@ namespace PvAutopilot.Sources.Reonic;
 /// <item><b>extern</b> (Web-Ansicht für den Kunden): die API hat kein Feld, deshalb aus <see cref="ReonicOptions.OfferWebUrlTemplate"/>
 /// mit <c>{tenantId}</c> (Segment nach <c>/public/</c> in <c>customerPortalUrl</c>), <c>{projectId}</c>, <c>{variantId}</c>
 /// (<c>primaryOfferVariantId</c>). Vorlage leer oder ein benötigter Wert fehlt → kein externer Link, Warnung.</item>
-/// <item><b>intern</b>: <c>GET /links?type=residentialOffer&amp;id={projectId}</c>; 404 → kein interner Link.</item>
+/// <item><b>intern</b>: <c>GET /links?type=residentialOffer&amp;id={projectId}</c>; 404 → kein interner Link; 401/403 → kein interner Link,
+/// <see cref="OfferLinks.InternalLinkDenied"/> (einmal Alarm), der externe Link bleibt.</item>
 /// </list>
 /// Links erscheinen nie im Log, nur ob sie vorhanden sind.
 /// </summary>
@@ -36,12 +37,24 @@ public sealed class ReonicOfferLinkSource(
         var dealId = string.IsNullOrWhiteSpace(project.Integrations?.HubspotDealId) ? null : project.Integrations!.HubspotDealId!.Trim();
         var external = ExternalUrl(project);
 
-        var link = await api.GetResidentialOfferLinkAsync(project.Id, ct);
+        // 401/403 (z. B. Scope links:read fehlt): kein interner Link, der externe wird trotzdem geschrieben; der Dienst alarmiert einmal.
+        ReonicLink? link = null;
+        var denied = false;
+        try
+        {
+            link = await api.GetResidentialOfferLinkAsync(project.Id, ct);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+        {
+            denied = true;
+            logger.LogWarning("Reonic-Projekt {ReonicProjectId}: interner Angebotslink nicht lesbar (GET /links HTTP {StatusCode})",
+                project.Id, (int)ex.StatusCode!.Value);
+        }
         var internalUrl = string.IsNullOrWhiteSpace(link?.Url) ? null : link!.Url!.Trim();
-        if (internalUrl is null)
+        if (internalUrl is null && !denied)
             logger.LogWarning("Reonic-Projekt {ReonicProjectId}: kein interner Angebotslink (GET /links)", project.Id);
 
-        return new OfferLinks(project.Id, dealId, external, internalUrl);
+        return new OfferLinks(project.Id, dealId, external, internalUrl) { InternalLinkDenied = denied };
     }
 
     private string? ExternalUrl(ReonicProject project)

@@ -80,9 +80,11 @@ public class ReonicProjectBoardTests
     private IEnumerable<SeenRequest> Posts => _http.Requests.Where(r => r.Method == HttpMethod.Post);
 
     [Fact]
-    public async Task Project_in_offer_stage_is_moved_with_one_post_of_the_target_placement_and_other_boards_are_kept()
+    public async Task Project_in_offer_on_an_offer_board_is_moved_with_only_the_target_placement_on_the_installation_board()
     {
-        _project = ReonicOrderFlowFixtures.Project("offer", $"[ {ReonicOrderFlowFixtures.Placement(ReonicOrderFlowFixtures.BoardId, "col-angebot")}, {ReonicOrderFlowFixtures.Placement("board-other", "col-x")} ]");
+        // Zwei Boards in zwei Phasen: Angebots-Board (offer) und Ziel-Board (installation). Reonic verlangt eine Phase je Liste;
+        // die Zielplatzierung verschiebt das Projekt in die Phase des Ziel-Boards, die Angebots-Platzierung darf nicht mit.
+        _project = ReonicOrderFlowFixtures.Project("offer", $"[ {ReonicOrderFlowFixtures.Placement("board-angebote", "col-angebot")} ]");
 
         var result = await MoveAsync();
 
@@ -92,7 +94,55 @@ public class ReonicProjectBoardTests
         Assert.Equal(["kanbanPlacements"], body.EnumerateObject().Select(p => p.Name));
         var placements = body.GetProperty("kanbanPlacements").EnumerateArray()
             .Select(p => (p.GetProperty("boardId").GetString(), p.GetProperty("columnId").GetString())).ToList();
-        Assert.Equal([("board-other", "col-x"), (ReonicOrderFlowFixtures.BoardId, ReonicOrderFlowFixtures.ColumnId)], placements);
+        Assert.Equal([(ReonicOrderFlowFixtures.BoardId, ReonicOrderFlowFixtures.ColumnId)], placements);
+    }
+
+    [Fact]
+    public async Task Target_board_in_the_offer_stage_replaces_the_placement_of_the_same_stage()
+    {
+        _options.AuftragErhalten.Stage = "offer";
+        _project = ReonicOrderFlowFixtures.Project("offer", $"[ {ReonicOrderFlowFixtures.Placement(ReonicOrderFlowFixtures.BoardId, "col-angebot")} ]");
+
+        Assert.Equal(PlanningMoveOutcome.Moved, (await MoveAsync()).Outcome);
+        var placements = JsonDocument.Parse(Assert.Single(Posts).Body!).RootElement.GetProperty("kanbanPlacements").EnumerateArray()
+            .Select(p => p.GetProperty("columnId").GetString()).ToList();
+        Assert.Equal([ReonicOrderFlowFixtures.ColumnId], placements);
+    }
+
+    [Fact]
+    public async Task Project_in_a_stage_after_the_target_board_stage_is_not_moved_back()
+    {
+        _options.AuftragErhalten.Stage = "request";
+        _project = ReonicOrderFlowFixtures.Project("offer");
+
+        Assert.Equal(PlanningMoveOutcome.LaterStage, (await MoveAsync()).Outcome);
+        Assert.Empty(Posts);
+    }
+
+    [Fact]
+    public async Task State_before_the_write_is_always_read_without_cache_even_when_bypass_cache_is_off()
+    {
+        _options.BypassCache = false;
+        var headers = new List<string?>();
+        var capture = new HeaderCapture(headers) { InnerHandler = _http };
+        var bypass = new CacheBypassHandler(Options.Create(_options)) { InnerHandler = capture };
+        var api = new ReonicApiClient(new HttpClient(bypass) { BaseAddress = new Uri(ReonicOrderFlowFixtures.BaseUrl) });
+
+        await new ReonicProjectBoard(api, Options.Create(_options), _log).MoveToOrderReceivedAsync(ReonicOrderFlowFixtures.ProjectId, default);
+
+        Assert.Equal("no-cache", headers[0]);
+        // Andere Lesezugriffe folgen weiter Reonic:BypassCache.
+        await api.GetVariantAsync(ReonicOrderFlowFixtures.ProjectId, "v", default);
+        Assert.Null(headers[^1]);
+    }
+
+    private sealed class HeaderCapture(List<string?> headers) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            headers.Add(request.Headers.TryGetValues("Reonic-Cache-Control", out var v) ? string.Join(",", v) : null);
+            return base.SendAsync(request, ct);
+        }
     }
 
     [Fact]
@@ -115,15 +165,22 @@ public class ReonicProjectBoardTests
         Assert.Empty(Posts);
     }
 
-    [Theory]
-    [InlineData("request")]
-    [InlineData(null)]
-    public async Task Project_in_an_earlier_or_unknown_stage_is_moved(string? stage)
+    [Fact]
+    public async Task Project_in_an_earlier_stage_is_moved()
     {
-        _project = ReonicOrderFlowFixtures.Project(stage);
+        _project = ReonicOrderFlowFixtures.Project("request");
 
         Assert.Equal(PlanningMoveOutcome.Moved, (await MoveAsync()).Outcome);
         Assert.Single(Posts);
+    }
+
+    [Fact]
+    public async Task Project_with_unknown_stage_is_not_moved()
+    {
+        _project = ReonicOrderFlowFixtures.Project(null);
+
+        Assert.Equal(PlanningMoveOutcome.LaterStage, (await MoveAsync()).Outcome);
+        Assert.Empty(Posts);
     }
 
     [Fact]
@@ -208,6 +265,7 @@ public class ReonicOfferLinkSourceTests
     private readonly CapturingLogger<ReonicOfferLinkSource> _log = new();
     private string _project = ReonicOrderFlowFixtures.Project();
     private bool _linkFound = true;
+    private HttpStatusCode? _linkStatus;
     private readonly FakeHttp _http;
 
     public ReonicOfferLinkSourceTests()
@@ -215,6 +273,7 @@ public class ReonicOfferLinkSourceTests
         _http = new FakeHttp(r => ReonicOrderFlowFixtures.Path(r) switch
         {
             $"residentialProjects/{ReonicOrderFlowFixtures.ProjectId}" => FakeHttp.Json(_project),
+            "links" when _linkStatus is { } status => new HttpResponseMessage(status),
             "links" when _linkFound => FakeHttp.Json($$"""{ "url": "{{InternalUrl}}" }"""),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound),
         });
@@ -260,6 +319,28 @@ public class ReonicOfferLinkSourceTests
 
         Assert.NotNull(links!.ExternalUrl);
         Assert.Null(links.InternalUrl);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task Links_access_denied_gives_the_external_link_and_marks_the_internal_link_as_denied(HttpStatusCode status)
+    {
+        _linkStatus = status;
+
+        var links = await GetAsync();
+
+        Assert.NotNull(links!.ExternalUrl);
+        Assert.Null(links.InternalUrl);
+        Assert.True(links.InternalLinkDenied);
+    }
+
+    [Fact]
+    public async Task Links_server_error_still_throws_for_a_job_retry()
+    {
+        _linkStatus = HttpStatusCode.InternalServerError;
+
+        await Assert.ThrowsAsync<HttpRequestException>(GetAsync);
     }
 
     [Fact]

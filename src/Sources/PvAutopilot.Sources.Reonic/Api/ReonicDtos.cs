@@ -22,6 +22,13 @@ public sealed record ReonicProject(
 {
     public const string StageInstallation = "installation";
     public const string StageFinished = "finished";
+
+    /// <summary>Phasen in Reihenfolge des Lebenszyklus (<c>projectStage</c> in Reonic).</summary>
+    public static readonly IReadOnlyList<string> Stages = ["request", "offer", StageInstallation, StageFinished];
+
+    /// <summary>Position der Phase im Lebenszyklus (0 = <c>request</c>), <c>-1</c> bei leerer oder unbekannter Phase.</summary>
+    public static int StageRank(string? stage) =>
+        stage is null ? -1 : Stages.ToList().FindIndex(s => string.Equals(s, stage.Trim(), StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>Platzierung eines Projekts auf einem Kanban-Board (<c>kanbanPlacements[]</c>, lesen und schreiben).</summary>

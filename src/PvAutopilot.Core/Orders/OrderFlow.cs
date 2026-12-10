@@ -8,6 +8,9 @@ namespace PvAutopilot.Core.Orders;
 /// </summary>
 public sealed class OrderTransferOptions
 {
+    // Bewusst in Core, obwohl der Abschnitt unter „Reonic“ liegt: die Schalter lesen der Übernahme-Dienst (Core) und beide Adapter
+    // (Reonic-Quelle, HubSpot-Sink). Läge die Klasse im Reonic-Adapter, hinge der HubSpot-Adapter vom Reonic-Adapter ab. Der Pfad
+    // bleibt unter „Reonic“, weil die Übernahme von der Unterschrift in Reonic ausgeht (Instanz-Konfiguration, Termin 5).
     public const string SectionName = "Reonic:OrderTransfer";
 
     /// <summary>Positionen als Artikel (Line Items) an den Deal. <c>false</c>: keine Artikel-Aufrufe, keine Preisprobleme.</summary>
@@ -76,7 +79,14 @@ public sealed record OfferLinks(
     string PlanningProjectId,
     string? CrmDealId,
     [property: PersonalData] string? ExternalUrl,
-    [property: PersonalData] string? InternalUrl);
+    [property: PersonalData] string? InternalUrl)
+{
+    /// <summary>
+    /// Der interne Link war nicht lesbar, weil die Quelle den Zugriff verweigert (401/403, z. B. fehlender Scope
+    /// <c>links:read</c>). Der externe Link bleibt davon unberührt; der Dienst alarmiert einmal.
+    /// </summary>
+    public bool InternalLinkDenied { get; init; }
+}
 
 /// <summary>Quelle der Angebotslinks (Instanz reinsolar: Reonic, nur lesend).</summary>
 public interface IOfferLinkSource

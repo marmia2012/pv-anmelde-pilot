@@ -13,8 +13,10 @@ public sealed class ReonicApiClient(HttpClient http)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public Task<ReonicProject?> GetProjectAsync(string projectId, CancellationToken ct) =>
-        GetOrNullAsync<ReonicProject>($"residentialProjects/{Escape(projectId)}", ct);
+    /// <param name="fresh">Immer ohne Reonic-Cache lesen (<c>Reonic-Cache-Control: no-cache</c>), unabhängig von
+    /// <see cref="ReonicOptions.BypassCache"/>: für den Zustand direkt vor einem Schreibzugriff.</param>
+    public Task<ReonicProject?> GetProjectAsync(string projectId, CancellationToken ct, bool fresh = false) =>
+        GetOrNullAsync<ReonicProject>($"residentialProjects/{Escape(projectId)}", ct, fresh);
 
     public Task<ReonicVariant?> GetVariantAsync(string projectId, string variantId, CancellationToken ct) =>
         GetOrNullAsync<ReonicVariant>($"residentialProjects/{Escape(projectId)}/variants/{Escape(variantId)}", ct);
@@ -61,9 +63,12 @@ public sealed class ReonicApiClient(HttpClient http)
     }
 
     /// <returns><c>null</c> bei 404 (fachlich: nicht vorhanden). Andere Fehler werfen und werden vom Job wiederholt.</returns>
-    private async Task<T?> GetOrNullAsync<T>(string path, CancellationToken ct) where T : class
+    private async Task<T?> GetOrNullAsync<T>(string path, CancellationToken ct, bool fresh = false) where T : class
     {
-        using var response = await http.GetAsync(path, ct);
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        if (fresh)
+            request.Options.Set(CacheBypassHandler.ForceNoCache, true);
+        using var response = await http.SendAsync(request, ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
             return null;
 

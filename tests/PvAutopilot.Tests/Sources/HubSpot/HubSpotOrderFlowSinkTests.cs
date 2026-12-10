@@ -27,6 +27,7 @@ public class HubSpotOrderFlowSinkTests
     private readonly PvAutopilot.Tests.Core.OrderAlertRecorder _alert = new();
     private readonly OrderTransferOptions _transfer = new();
     private HttpStatusCode? _patchStatus;
+    private Func<RecordedRequest, HttpStatusCode?>? _patchFor;
 
     public HubSpotOrderFlowSinkTests()
     {
@@ -34,8 +35,8 @@ public class HubSpotOrderFlowSinkTests
         _rig.Options.OrderReceivedDealStage = Received;
         _rig.Options.OrderReceivedFromStages = [Offered, "stage-verhandlung"];
         SetDeal(Offered, null);
-        _rig.Handler.Map(HttpMethod.Patch, $"crm/v3/objects/0-3/{Deal}", _ =>
-            _patchStatus is { } status ? HubSpotHandler.Status(status) : HubSpotHandler.Json(new { id = Deal }));
+        _rig.Handler.Map(HttpMethod.Patch, $"crm/v3/objects/0-3/{Deal}", r =>
+            (_patchFor?.Invoke(r) ?? _patchStatus) is { } status ? HubSpotHandler.Status(status) : HubSpotHandler.Json(new { id = Deal }));
         _rig.Handler.Map(HttpMethod.Post, "crm/v3/objects/line_items", _ => HubSpotHandler.Json(new { id = "L1" }));
         _rig.Handler.Map(HttpMethod.Get, $"crm/v4/objects/0-3/{Deal}/associations/line_items", _ => HubSpotHandler.Json(new { results = Array.Empty<object>() }));
     }
@@ -155,6 +156,49 @@ public class HubSpotOrderFlowSinkTests
         Assert.Contains(Deal, alert.Subject);
         Assert.Contains("order-sync?signatureRequestId=sig-1", alert.Body);
         Assert.Contains("alert:order-received-patch:sig-1", _ledger.Records.Keys);
+    }
+
+    [Fact]
+    public async Task Rejected_combined_patch_is_retried_with_the_stage_alone_and_still_alerts()
+    {
+        _patchFor = r => Props(r).ContainsKey("reonic_project_id") ? HttpStatusCode.BadRequest : null;
+
+        var result = await MarkAsync();
+
+        Assert.Equal(new OrderReceivedResult { Written = true, StageChanged = true, Rejected = true }, result);
+        Assert.Equal(2, Patches.Count());
+        Assert.Equal(new Dictionary<string, string> { ["dealstage"] = Received }, Props(Patches.Last()));
+        Assert.Single(_alert.Sent);
+    }
+
+    [Fact]
+    public async Task Rejected_stage_only_patch_is_not_retried()
+    {
+        SetDeal(Offered, Project);
+        _patchStatus = HttpStatusCode.BadRequest;
+
+        Assert.Equal(new OrderReceivedResult { Rejected = true }, await MarkAsync());
+        Assert.Single(Patches);
+    }
+
+    [Fact]
+    public async Task Rejected_combined_patch_without_stage_change_is_not_retried()
+    {
+        SetDeal(Received, null);
+        _patchStatus = HttpStatusCode.BadRequest;
+
+        Assert.True((await MarkAsync()).Rejected);
+        Assert.Single(Patches);
+    }
+
+    [Fact]
+    public async Task Offer_links_count_as_configured_when_one_link_property_is_mapped()
+    {
+        Assert.True(Sink().OfferLinksConfigured);
+        _rig.Options.Properties[K.ReonicAngebotExtern] = "";
+        Assert.True(Sink().OfferLinksConfigured);
+        _rig.Options.Properties[K.ReonicAngebotIntern] = " ";
+        Assert.False(Sink().OfferLinksConfigured);
     }
 
     [Theory]

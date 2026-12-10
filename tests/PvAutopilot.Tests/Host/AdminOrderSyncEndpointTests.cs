@@ -121,7 +121,7 @@ public sealed class AdminOrderSyncEndpointTests : IAsyncLifetime
         Assert.Equal(
             new[]
             {
-                "crmProjectId", "dealStageChanged", "foreignLineItems", "lineItemCount", "nabCardComplete", "nabCardWritten", "pdfStored", "planningMove",
+                "crmProjectId", "dealStageChanged", "foreignLineItems", "lineItemCount", "nabCardComplete", "nabCardWritten", "orderReceivedRejected", "pdfStored", "planningMove",
                 "planningProjectId", "planningProjectIdSet", "problems",
                 "propertiesRejected", "propertyNames", "signatureRequestId", "skipReason", "written",
             },

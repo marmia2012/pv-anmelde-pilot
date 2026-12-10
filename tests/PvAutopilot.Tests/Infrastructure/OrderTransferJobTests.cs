@@ -190,6 +190,48 @@ public class OrderTransferJobTests
         Assert.Equal(Sig, job.Args[1]);
     }
 
+    // Zurückgezogene Unterschrift
+
+    [Fact]
+    public async Task Withdrawn_signature_run_takes_the_order_lock_and_creates_the_task()
+    {
+        GoodOrder();
+        _source.Order = _source.Order! with { IsSigned = false };
+
+        await Job().RunSignatureWithdrawnCoreAsync(Project, Sig, 0, default);
+
+        Assert.Equal(OrderTransferJob.LockId(Project), Assert.Single(_lock.Ids));
+        Assert.Equal([OrderTransferService.SignatureWithdrawnTaskKey(Sig)], _tasks.Keys);
+        Assert.Empty(_sink.Published);
+        Assert.Equal((1, 1), (_lock.Acquired, _lock.Released));
+    }
+
+    [Fact]
+    public async Task Withdrawn_signature_run_reschedules_itself_when_busy()
+    {
+        _lock.Busy = true;
+
+        await Job().RunSignatureWithdrawnCoreAsync(Project, Sig, 0, default);
+
+        Assert.Empty(_source.Reads);
+        var (job, _) = Assert.Single(_jobs.Created);
+        Assert.Equal(nameof(OrderTransferJob.RunSignatureWithdrawnAsync), job.Method.Name);
+        Assert.Equal(Project, job.Args[0]);
+        Assert.Equal(Sig, job.Args[1]);
+    }
+
+    [Fact]
+    public async Task Withdrawn_signature_run_alerts_on_the_last_retry()
+    {
+        _source.ThrowOnRead = new HttpRequestException("HTTP 503");
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => Job().RunSignatureWithdrawnCoreAsync(Project, Sig, 0, default));
+        Assert.Empty(_alert.Sent);
+
+        await Job().RunSignatureWithdrawnCoreAsync(Project, Sig, OrderTransferJob.MaxRetries, default);
+        Assert.Contains("Zurückgezogene Unterschrift", Assert.Single(_alert.Sent).Subject);
+    }
+
     private sealed class RecordingLock : IProcessRunLock
     {
         public bool Busy { get; set; }

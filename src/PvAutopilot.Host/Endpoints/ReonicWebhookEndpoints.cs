@@ -8,7 +8,8 @@ namespace PvAutopilot.Host.Endpoints;
 
 /// <summary>
 /// <c>POST /webhooks/reonic</c>: Reonic meldet Ereignisse. Ausgewertet werden <c>residentialOffer_signed</c>
-/// (→ Job „Auftragsübernahme“) und <c>project_kanbanColumnChanged</c> eines Wohnprojekts in die Spalte
+/// (→ Job „Auftragsübernahme“), <c>residentialOffer_signatureWithdrawn</c> (→ Job, der eine Aufgabe am Deal anlegt) und
+/// <c>project_kanbanColumnChanged</c> eines Wohnprojekts in die Spalte
 /// <c>Reonic:DetailplanungFertigColumnId</c> (→ Job „Angebotslinks“, Dedupe über <c>X-Reonic-Event-Id</c> im Job).
 /// Signatur ungültig oder Secret leer → 401, ungültiges JSON → 400, sonst sofort 200.
 /// Geloggt werden nur Event-Typ, Event-ID, Projekt-ID, Signatur-ID und Spalten-ID, nie der Body.
@@ -158,7 +159,15 @@ public static class ReonicWebhookEndpoints
                 return Results.Ok();
 
             case ReonicWebhookParser.SignatureWithdrawn:
-                logger.LogInformation("Reonic-Webhook {ReonicEventType} {ReonicEventId} für Projekt {ReonicProjectId}, Signatur {SignatureRequestId} nicht ausgewertet",
+                if (evt.ProjectId is null || evt.SignatureRequestId is null)
+                {
+                    logger.LogWarning("Reonic-Webhook {ReonicEventType} {ReonicEventId} abgelehnt: projectId oder signatureRequestId fehlt",
+                        evt.Type, eventId);
+                    return Results.BadRequest();
+                }
+                // Kein automatisches Zurücksetzen: nur eine Aufgabe am Deal (idempotent je Signatur).
+                scheduler.EnqueueSignatureWithdrawn(evt.ProjectId, evt.SignatureRequestId);
+                logger.LogInformation("Reonic-Webhook {ReonicEventType} {ReonicEventId}: Aufgabe zur zurückgezogenen Unterschrift für Projekt {ReonicProjectId}, Signatur {SignatureRequestId} eingeplant",
                     evt.Type, eventId, evt.ProjectId, evt.SignatureRequestId);
                 return Results.Ok();
 

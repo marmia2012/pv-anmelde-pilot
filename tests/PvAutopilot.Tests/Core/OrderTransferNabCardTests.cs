@@ -259,6 +259,8 @@ public class OrderTransferNabCardTests
         public Task<OrderReceivedResult> MarkOrderReceivedAsync(string dealId, string planningProjectId, string signatureRequestId, CancellationToken ct) =>
             Task.FromResult(new OrderReceivedResult());
 
+        public bool OfferLinksConfigured => true;
+
         public Task<OfferLinksOutcome> PublishOfferLinksAsync(string dealId, string? externalUrl, string? internalUrl, CancellationToken ct) =>
             Task.FromResult(OfferLinksOutcome.Unchanged);
     }

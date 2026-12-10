@@ -23,11 +23,26 @@ public sealed class OfferLinksService(
     public static string NoDealAlertKey(string projectId) => $"alert:offer-links:{projectId}:no-deal";
     public static string DealNotFoundAlertKey(string projectId) => $"alert:offer-links:{projectId}:deal-not-found";
 
+    /// <summary>Einmal je Instanz: der Zugriff auf den internen Link fehlt (Scope), nicht je Projekt.</summary>
+    public const string InternalLinkDeniedAlertKey = "alert:offer-links:internal-denied";
+
     public async Task<OfferLinksOutcome> PublishAsync(string planningProjectId, CancellationToken ct)
     {
+        // Ohne zugeordnete Link-Property gibt es nichts zu schreiben: Reonic gar nicht erst lesen.
+        if (!sink.OfferLinksConfigured)
+        {
+            logger.LogDebug("Angebotslinks für Reonic-Projekt {ReonicProjectId} übersprungen: keine ReonicAngebot*-Property zugeordnet", planningProjectId);
+            return OfferLinksOutcome.NotConfigured;
+        }
+
         logger.LogInformation("Angebotslinks für Reonic-Projekt {ReonicProjectId} gestartet", planningProjectId);
 
         var links = await source.GetOfferLinksAsync(planningProjectId, ct);
+        if (links is { InternalLinkDenied: true })
+            await AlertOnceAsync(InternalLinkDeniedAlertKey,
+                "Angebotslinks: interner Reonic-Link nicht lesbar (Zugriff verweigert)",
+                $"GET /links für Reonic-Projekt {planningProjectId} lieferte 401/403. Der API-Key braucht den Scope links:read. "
+                + "Bis dahin schreibt der Autopilot nur den externen Angebotslink. Dieser Alarm kommt einmal.", ct);
         if (links is null)
         {
             logger.LogWarning("Angebotslinks: Reonic-Projekt {ReonicProjectId} nicht gefunden", planningProjectId);

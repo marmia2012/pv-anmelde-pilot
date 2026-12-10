@@ -174,7 +174,8 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
     ];
 
     /// <summary>
-    /// Properties, die die Auftragsübernahme (<see cref="HubSpotOrderSink"/>) immer am Deal (<c>0-3</c>) schreibt. Nur ein Echo,
+    /// Properties, die die Auftragsübernahme (<see cref="HubSpotOrderSink"/>) immer am Deal (<c>0-3</c>) schreibt – auch die
+    /// Reonic-Projekt-ID („Auftrag erhalten“) und die Angebotslinks (<c>ReonicAngebot*</c>). Nur ein Echo,
     /// wenn das Arbeitsobjekt selbst der Deal ist (dann hören die Trigger-Regeln auf Deal-Properties).
     /// </summary>
     private static readonly string[] OrderSinkKeys =
@@ -185,6 +186,7 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
         HubSpotPropertyKeys.AuftragWallbox, HubSpotPropertyKeys.AuftragWallboxKw,
         HubSpotPropertyKeys.NabDatenkarte, HubSpotPropertyKeys.NabStatus, HubSpotPropertyKeys.NabFehlendeDaten,
         HubSpotPropertyKeys.NabZuletztAktualisiert,
+        HubSpotPropertyKeys.ReonicProjectId, HubSpotPropertyKeys.ReonicAngebotExtern, HubSpotPropertyKeys.ReonicAngebotIntern,
     ];
 
     /// <summary>
@@ -192,7 +194,8 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
     /// die eigene Änderung per Webhook zurück und der Autopilot löst sich selbst aus. Geschrieben werden die Optionswerte aus
     /// <see cref="HubSpotOptions.StatusProperties"/> und in <c>Properties:Status</c> jeder Zustandsname (Vergleich je Wert), dazu
     /// freier Inhalt in <c>Properties:Fehlertext</c>, <c>:Netzbetreiber</c>, <c>:MastrNummerAnlage</c>, <c>:MastrNummerSpeicher</c> und –
-    /// nur bei <c>ObjectTypeId</c> <c>0-3</c> – die <c>Auftrag*</c>/<c>Nab*</c>-Properties der Auftragsübernahme: jede aktive Regel
+    /// nur bei <c>ObjectTypeId</c> <c>0-3</c> – die <c>Auftrag*</c>/<c>Nab*</c>-Properties der Auftragsübernahme, <c>ReonicProjectId</c> und
+    /// <c>ReonicAngebot*</c>: jede aktive Regel
     /// darauf ist ein Konflikt. Eine aktive Regel ohne Values (auch eine Datumsregel) löst bei jedem Wert aus und kollidiert deshalb mit
     /// jeder geschriebenen Property. Regeln mit nur leeren Values meldet die eigene Prüfung (kein Echo).
     /// Vergleich wie im Webhook (<see cref="HubSpotTriggerEvaluator.ValueMatches"/>: getrimmt, ohne Groß-/Kleinschreibung, Teilwerte bei „a;b“).

@@ -217,6 +217,65 @@ public class OrderFlowConfigTests
         Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<ReonicOptions>>().Value);
     }
 
+    private static Action ReonicOptionsWith(Dictionary<string, string?> values)
+    {
+        values["Reonic:ApiKey"] = "rnc_v3_test";
+        var services = new ServiceCollection();
+        services.AddReonic(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
+        return () =>
+        {
+            using var provider = services.BuildServiceProvider();
+            _ = provider.GetRequiredService<IOptions<ReonicOptions>>().Value;
+        };
+    }
+
+    [Fact]
+    public void Target_board_stage_must_be_a_known_stage_and_defaults_to_installation()
+    {
+        var column = new Dictionary<string, string?> { ["Reonic:AuftragErhalten:BoardId"] = "board-1", ["Reonic:AuftragErhalten:ColumnId"] = "col-1" };
+        ReonicOptionsWith(new(column))();
+        Assert.Equal("installation", new ReonicOptions().AuftragErhalten.Stage);
+
+        var ex = Assert.Throws<OptionsValidationException>(ReonicOptionsWith(new(column) { ["Reonic:AuftragErhalten:Stage"] = "montage" }));
+        Assert.Contains("AuftragErhalten:Stage", ex.Message);
+        ReonicOptionsWith(new(column) { ["Reonic:AuftragErhalten:Stage"] = "offer" })();
+    }
+
+    [Fact]
+    public void Detailplanung_column_equal_to_the_order_received_column_is_a_start_error()
+    {
+        var ex = Assert.Throws<OptionsValidationException>(ReonicOptionsWith(new()
+        {
+            ["Reonic:AuftragErhalten:BoardId"] = "board-1",
+            ["Reonic:AuftragErhalten:ColumnId"] = "col-1",
+            ["Reonic:DetailplanungFertigColumnId"] = " COL-1 ",
+        }));
+        Assert.Contains("DetailplanungFertigColumnId", ex.Message);
+
+        ReonicOptionsWith(new()
+        {
+            ["Reonic:AuftragErhalten:BoardId"] = "board-1",
+            ["Reonic:AuftragErhalten:ColumnId"] = "col-1",
+            ["Reonic:DetailplanungFertigColumnId"] = "col-2",
+        })();
+    }
+
+    [Theory]
+    [InlineData("ReonicProjectId")]
+    [InlineData("ReonicAngebotExtern")]
+    [InlineData("ReonicAngebotIntern")]
+    public void Trigger_rule_on_a_property_the_order_flow_writes_is_an_echo_error_only_when_the_object_is_the_deal(string key)
+    {
+        var o = HubSpotRig.DefaultOptions();
+        var property = HubSpotRig.PropertyName(key);
+        o.TriggerRules.Add(new() { Kind = ProcessTriggerKind.Start, PropertyName = property, Values = ["irgendwas"] });
+
+        Assert.Contains(HubSpotOptionsValidator.Errors(o), e => e.Contains("Echo-Schleife") && e.Contains(property));
+
+        o.ObjectTypeId = "0-970";
+        Assert.DoesNotContain(HubSpotOptionsValidator.Errors(o), e => e.Contains("Echo-Schleife") && e.Contains(property));
+    }
+
     [Fact]
     public void Defaults_switch_everything_on_but_reonic_writes_off()
     {

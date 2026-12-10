@@ -36,23 +36,27 @@ Für die Auftragsübernahme nach HubSpot ([reonic-hubspot-auftrag.md](reonic-hub
 
 **Download `signedPdfUrl`** über `Api/ReonicFileDownloader`: eigener benannter HttpClient (`reonic-signed-files`) **ohne** `X-Authorization` und ohne Basis-URL – der API-Key darf nicht an den Host der signierten URL gehen. Nur `https`, höchstens 20 MB; 403/404/410, zu groß oder keine https-URL → `null` (fachlich). `signedPdfUrl` ist `[PersonalData]` und erscheint nie in Log oder Fehlermeldungen.
 
-**Webhook** `POST /webhooks/reonic` (`Webhooks/ReonicWebhookValidator`, `ReonicWebhookParser`): HMAC-SHA256 mit `Reonic__WebhookSecret` über `${timestamp}.${rawBody}`, ±5 min. Ausgewertet werden `residentialOffer_signed` (Auftragsübernahme) und `project_kanbanColumnChanged` (nur `projectType = residential`, `newKanbanColumnId` = `Reonic:DetailplanungFertigColumnId` → Angebotslinks); Widerruf und alle anderen Typen werden ignoriert. Reonic kann Ereignisse doppelt und in beliebiger Reihenfolge zustellen: Der Job „Angebotslinks“ dedupliziert über `X-Reonic-Event-Id` (Ledger `reonic-event:<id>`), die Auftragsübernahme über die Signatur-ID.
+**Webhook** `POST /webhooks/reonic` (`Webhooks/ReonicWebhookValidator`, `ReonicWebhookParser`): HMAC-SHA256 mit `Reonic__WebhookSecret` über `${timestamp}.${rawBody}`, ±5 min. Ausgewertet werden `residentialOffer_signed` (Auftragsübernahme) und `project_kanbanColumnChanged` (nur `projectType = residential`, `newKanbanColumnId` = `Reonic:DetailplanungFertigColumnId` → Angebotslinks); `residentialOffer_signatureWithdrawn` (→ Job, der eine Aufgabe am Deal anlegt, idempotent je Signatur, kein Zurücksetzen); alle anderen Typen werden ignoriert. Reonic kann Ereignisse doppelt und in beliebiger Reihenfolge zustellen: Der Job „Angebotslinks“ dedupliziert über `X-Reonic-Event-Id` (Ledger `reonic-event:<id>`), die Auftragsübernahme über die Signatur-ID.
 
 **Schalter `Reonic:OrderTransfer`** (`OrderTransferOptions`, Core): Mit `LineItems=false` meldet die Quelle keine fehlenden Bruttopreise, mit `SignedPdf=false` kein fehlendes `signedPdfUrl` (reinsolar: beide aus).
 
 ## Ablauf Sales → Projekt (Termin 5)
 
-**Angebotslinks** (`ReonicOfferLinkSource`, nur GET): `GET /residentialProjects/{id}` (`integrations.hubspotDealId`, `customerPortalUrl`, `primaryOfferVariantId`) und `GET /links?type=residentialOffer&id={id}` (Scope `links:read`, interner Link; 404 → keiner). Der externe Link (Web-Ansicht „Finalisieren → Web“) hat kein API-Feld und entsteht aus `Reonic:OfferWebUrlTemplate` mit `{tenantId}` (Segment nach `/public/` in `customerPortalUrl`), `{projectId}`, `{variantId}` (URL-kodiert). Vorlage leer oder ein benötigter Wert fehlt → kein externer Link, Warnung. `customerPortalUrl` und beide Links sind `[PersonalData]` und erscheinen nie im Log.
+**Angebotslinks** (`ReonicOfferLinkSource`, nur GET): `GET /residentialProjects/{id}` (`integrations.hubspotDealId`, `customerPortalUrl`, `primaryOfferVariantId`) und `GET /links?type=residentialOffer&id={id}` (Scope `links:read`, interner Link; 404 → keiner; 401/403 → keiner, `InternalLinkDenied`, der Dienst alarmiert einmal, der externe Link wird trotzdem geschrieben). Der externe Link (Web-Ansicht „Finalisieren → Web“) hat kein API-Feld und entsteht aus `Reonic:OfferWebUrlTemplate` mit `{tenantId}` (Segment nach `/public/` in `customerPortalUrl`), `{projectId}`, `{variantId}` (URL-kodiert). Vorlage leer oder ein benötigter Wert fehlt → kein externer Link, Warnung. `customerPortalUrl` und beide Links sind `[PersonalData]` und erscheinen nie im Log.
 
-**Verschieben nach „Auftrag erhalten“** (`ReonicProjectBoard`, `IPlanningProjectBoard`): einziger Schreibpfad des Adapters, `ReonicApiClient.UpdateKanbanPlacementsAsync` = `POST /residentialProjects/{id}/update` mit `kanbanPlacements` (Scope `projects:write`, nie zusammen mit `stage`). Vorher wird das Projekt gelesen:
+**Verschieben nach „Auftrag erhalten“** (`ReonicProjectBoard`, `IPlanningProjectBoard`): einziger Schreibpfad des Adapters, `ReonicApiClient.UpdateKanbanPlacementsAsync` = `POST /residentialProjects/{id}/update` mit `kanbanPlacements` (Scope `projects:write`, nie zusammen mit `stage`). Vorher wird das Projekt gelesen, immer ohne Reonic-Cache (`Reonic-Cache-Control: no-cache` auch mit `Reonic:BypassCache=false`, Request-Option `CacheBypassHandler.ForceNoCache`).
+
+Reonic-Semantik von `kanbanPlacements` (Spezifikation 3.25.0): die Liste **ersetzt alle** Platzierungen, alle Einträge müssen **in derselben Phase** liegen, nur Installationsprojekte dürfen auf mehreren Boards stehen, und eine Platzierung in einer anderen Phase **verschiebt das Projekt in diese Phase**. „Auftrag erhalten“ liegt bei reinsolar auf einem Board der Phase `installation`, das Projekt steht bei der Unterschrift in `offer`. Die Phase des Ziel-Boards steht in `Reonic:AuftragErhalten:Stage` (Default `installation`; Konfiguration statt `GET /kanbanBoards`, weil sich die Phase eines Boards nicht ändert, kein Scope `workspace:read` und kein weiterer Request nötig ist).
 
 | Zustand | Aktion |
 |---|---|
 | `Reonic:AuftragErhalten` leer | nichts (`NotConfigured`), kein Request |
 | schon in der Zielspalte | nichts (`AlreadyThere`) |
-| Phase `installation` (andere Spalte) oder `finished` | nichts (`LaterStage`), nie zurück |
-| sonst (`request`, `offer`, leer), ohne `Reonic:WriteEnabled` | nur Info-Log (`WriteDisabled`) |
-| sonst | `POST` mit den bisherigen Platzierungen anderer Boards plus der Zielspalte (Replace-Semantik) → `Moved` |
+| Phase `installation` (andere Spalte) oder `finished`, eine Phase nach `Reonic:AuftragErhalten:Stage`, leere oder unbekannte Phase | nichts (`LaterStage`), nie zurück |
+| sonst (`request`, `offer`), ohne `Reonic:WriteEnabled` | nur Info-Log (`WriteDisabled`) |
+| sonst | `POST` mit **nur der Zielplatzierung** → `Moved`; bei anderer Phase wechselt das Projekt in die Phase des Ziel-Boards |
+
+Warum nur die Zielplatzierung: Steht das Projekt in einer früheren Phase, gehören seine Platzierungen zu dieser Phase und dürfen nicht in dieselbe Liste (Reonic: 400). Steht es in derselben Phase, kann das außerhalb von `installation` nur ein Board sein, das durch die Zielplatzierung ersetzt wird; ein Projekt in `installation` wird nie verschoben. Platzierungen anderer Boards derselben Phase mitzuschicken, kommt damit nicht vor.
 
 Der `POST` wird vom Backoff-Handler nur bei 429 wiederholt (2/4/8/16 s, `RateLimitOnly`); 5xx und 429 nach dem Backoff werfen (Job-Retry, der Zustand wird erneut gelesen), andere 4xx (auch 401/403) gelten als dauerhaft abgelehnt (`Rejected`, einmal Alarm je Signatur im `OrderTransferService`). Logs nur mit Projekt-, Board-, Spalten-ID und Phase.
 

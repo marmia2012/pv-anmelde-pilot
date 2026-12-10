@@ -125,6 +125,96 @@ public class OrderTransferOrderReceivedTests
         Assert.NotNull(Assert.Single(_sink.Published).Pdf);
     }
 
+    [Fact]
+    public async Task Without_line_items_a_variant_without_positions_does_not_block_order_received()
+    {
+        _switches.LineItems = false;
+        _source.Order = _source.Order! with { Positions = [] };
+
+        var result = await TransferAsync();
+
+        Assert.Equal([Project], _board.Moves);
+        Assert.Equal([(Deal, Project, Sig)], _sink.Received);
+        Assert.Single(_sink.Published);
+        Assert.DoesNotContain(result.Problems, p => p.Contains("Positionen"));
+        Assert.Empty(_sink.Tasks.Calls);
+    }
+
+    [Fact]
+    public async Task With_line_items_a_variant_without_positions_still_blocks_and_creates_a_task()
+    {
+        _source.Order = _source.Order! with { Positions = [] };
+
+        var result = await TransferAsync();
+
+        Assert.Equal(OrderSkipReasons.VariantMissing, result.SkipReason);
+        Assert.Empty(_board.Moves);
+        Assert.Empty(_sink.Received);
+        Assert.Single(_sink.Tasks.Calls);
+    }
+
+    [Fact]
+    public async Task Deal_missing_at_order_received_alerts_once_and_skips_the_nab_card()
+    {
+        _sink.ReceivedResult = new OrderReceivedResult { DealNotFound = true };
+
+        var result = await TransferAsync();
+        await TransferAsync();
+
+        Assert.Equal(OrderSkipReasons.DealNotFound, result.SkipReason);
+        Assert.Empty(_sink.NabCards);
+        var alert = Assert.Single(_alert.Sent);
+        Assert.Contains(Deal, alert.Subject);
+        Assert.Contains(_log.Messages, m => m.StartsWith("Warning") && m.Contains("„Auftrag erhalten“ nicht gefunden"));
+    }
+
+    [Fact]
+    public async Task Rejected_order_received_is_in_the_result_and_the_log_and_the_transfer_continues()
+    {
+        _sink.ReceivedResult = new OrderReceivedResult { Rejected = true };
+
+        var result = await TransferAsync();
+
+        Assert.True(result.OrderReceivedRejected);
+        Assert.Null(result.SkipReason);
+        Assert.Single(_sink.NabCards);
+        Assert.Contains(_log.Messages, m => m.StartsWith("Warning") && m.Contains("abgelehnt"));
+    }
+
+    [Fact]
+    public async Task Withdrawn_signature_creates_one_task_per_signature_on_the_deal_and_rolls_nothing_back()
+    {
+        _source.Order = _source.Order! with { IsSigned = false };
+
+        Assert.True(await Service().SignatureWithdrawnAsync(Project, Sig, default));
+
+        var task = Assert.Single(_sink.Tasks.Calls);
+        Assert.Equal(Deal, task.CrmProjectId);
+        Assert.Equal(OrderTransferService.SignatureWithdrawnTaskKey(Sig), task.Key);
+        Assert.Equal(OrderTransferService.SignatureWithdrawnTaskTitle, task.Title);
+        Assert.Empty(_board.Moves);
+        Assert.Empty(_sink.Received);
+        Assert.Empty(_sink.Published);
+        Assert.Empty(_source.Downloads);
+        Assert.Equal([(Project, (string?)Sig)], _source.Reads);
+    }
+
+    [Fact]
+    public async Task Withdrawn_signature_without_deal_or_with_missing_deal_alerts_once()
+    {
+        _source.Order = _source.Order! with { CrmProjectId = null };
+        Assert.False(await Service().SignatureWithdrawnAsync(Project, Sig, default));
+        Assert.False(await Service().SignatureWithdrawnAsync(Project, Sig, default));
+        Assert.Single(_alert.Sent);
+
+        _source.Order = _source.Order with { CrmProjectId = Deal };
+        _sink.DealExists = false;
+        Assert.False(await Service().SignatureWithdrawnAsync(Project, Sig, default));
+        Assert.False(await Service().SignatureWithdrawnAsync(Project, Sig, default));
+        Assert.Equal(2, _alert.Sent.Count);
+        Assert.Empty(_sink.Tasks.Calls);
+    }
+
     private sealed class DocumentRefFactory
     {
         public PvAutopilot.Core.DataCard.DocumentRef Create() =>
@@ -176,6 +266,30 @@ public class OfferLinksTests
         Assert.Equal([("4711", (string?)"https://extern.example/a", (string?)"https://intern.example/b")], _sink.OfferLinks);
         Assert.Empty(_alert.Sent);
         Assert.DoesNotContain("example", _log.All);
+    }
+
+    [Fact]
+    public async Task Without_mapped_link_property_reonic_is_not_read()
+    {
+        _sink.OfferLinksConfigured = false;
+
+        Assert.Equal(OfferLinksOutcome.NotConfigured, await Service().PublishAsync(Project, default));
+        Assert.Equal(0, _source.Reads);
+        Assert.Empty(_sink.OfferLinks);
+    }
+
+    [Fact]
+    public async Task Denied_internal_link_alerts_once_and_the_external_link_is_still_written()
+    {
+        _source.Links = _source.Links! with { InternalUrl = null, InternalLinkDenied = true };
+
+        Assert.Equal(OfferLinksOutcome.Written, await Service().PublishAsync(Project, default));
+        await Service().PublishAsync(Project, default);
+
+        var alert = Assert.Single(_alert.Sent);
+        Assert.Contains("links:read", alert.Body);
+        Assert.Contains(OfferLinksService.InternalLinkDeniedAlertKey, _ledger.Records.Keys);
+        Assert.All(_sink.OfferLinks, l => Assert.Equal(("4711", (string?)"https://extern.example/a", (string?)null), l));
     }
 
     [Fact]

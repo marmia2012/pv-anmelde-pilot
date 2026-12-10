@@ -73,6 +73,7 @@ internal sealed class FakeOrderSink : ICrmOrderSink
     /// <summary>Geschriebene Angebotslinks; <see cref="OfferLinksResult"/> = Rückgabe des Sinks.</summary>
     public List<(string DealId, string? External, string? Internal)> OfferLinks { get; } = [];
     public OfferLinksOutcome OfferLinksResult { get; set; } = OfferLinksOutcome.Written;
+    public bool OfferLinksConfigured { get; set; } = true;
 
     public Task<OfferLinksOutcome> PublishOfferLinksAsync(string dealId, string? externalUrl, string? internalUrl, CancellationToken ct)
     {

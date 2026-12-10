@@ -49,6 +49,59 @@ public sealed class OrderTransferService(
     public static string ProblemsTaskKey(string? signatureRequestId) => $"order-problems:{SignatureOrNone(signatureRequestId)}";
     public static string NotSignedTaskKey(string projectId, string? signatureRequestId) => $"order-not-signed:{projectId}:{SignatureOrNone(signatureRequestId)}";
     public static string PlanningMoveAlertKey(string signatureRequestId) => $"alert:reonic-move:{signatureRequestId}";
+    public static string SignatureWithdrawnTaskKey(string signatureRequestId) => $"order-signature-withdrawn:{signatureRequestId}";
+
+    public const string SignatureWithdrawnTaskTitle = "Unterschrift in Reonic zurückgezogen – Auftrag prüfen";
+
+    /// <summary>
+    /// Unterschrift in der Planungssoftware zurückgezogen: fachliche Aufgabe am Deal, idempotent je Signatur (Aufgaben-Schlüssel
+    /// <see cref="SignatureWithdrawnTaskKey"/>). Kein automatisches Zurücksetzen: Artikel, Auftragsdaten, Deal-Stage und Spalte
+    /// bleiben, ein Mensch entscheidet. Projekt bzw. Deal fehlt → einmal Alarm wie bei der Übernahme.
+    /// </summary>
+    /// <returns><c>true</c>, wenn die Aufgabe angelegt wurde bzw. (ohne Schreibfreigabe) angelegt würde.</returns>
+    public async Task<bool> SignatureWithdrawnAsync(string planningProjectId, string signatureRequestId, CancellationToken ct)
+    {
+        var signature = signatureRequestId.Trim();
+        logger.LogInformation("Zurückgezogene Unterschrift für Reonic-Projekt {ReonicProjectId} (Signatur {SignatureRequestId}) gestartet",
+            planningProjectId, signature);
+
+        // Nur für die Deal-ID; die Signatur ist nicht mehr unterschrieben, Positionen werden nicht gebraucht.
+        var order = await source.GetSignedOrderAsync(planningProjectId, signature, ct);
+        if (order is null)
+        {
+            logger.LogWarning("Zurückgezogene Unterschrift: Reonic-Projekt {ReonicProjectId} nicht gefunden", planningProjectId);
+            await AlertOnceAsync(NotFoundAlertKey(planningProjectId),
+                $"Auftragsübernahme: Reonic-Projekt {planningProjectId} nicht gefunden",
+                $"Reonic meldete eine zurückgezogene Unterschrift (Signatur {signature}) für Projekt {planningProjectId}, das Projekt ist aber nicht lesbar.",
+                ct);
+            return false;
+        }
+
+        var dealId = string.IsNullOrWhiteSpace(order.CrmProjectId) ? null : order.CrmProjectId.Trim();
+        if (dealId is null)
+        {
+            logger.LogWarning("Zurückgezogene Unterschrift für Reonic-Projekt {ReonicProjectId}: keine HubSpot-Deal-ID am Projekt", planningProjectId);
+            await AlertOnceAsync(NoDealAlertKey(planningProjectId, signature),
+                $"Auftragsübernahme: Reonic-Projekt {planningProjectId} ohne HubSpot-Deal",
+                $"In Reonic wurde die Unterschrift {signature} am Projekt {planningProjectId} zurückgezogen; am Projekt ist kein HubSpot-Deal verknüpft "
+                + "(integrations.hubspotDealId). Bitte Deal von Hand prüfen.",
+                ct);
+            return false;
+        }
+
+        var created = await sink.CreateOrderTaskAsync(dealId, SignatureWithdrawnTaskKey(signature), SignatureWithdrawnTaskTitle,
+            "In Reonic wurde die Unterschrift zum Angebot zurückgezogen. Der Autopilot hat nichts zurückgenommen: übernommene Daten, "
+            + "Deal-Stage und die Spalte in Reonic bleiben unverändert. Bitte prüfen und gegebenenfalls von Hand zurücksetzen.", ct);
+        if (!created)
+        {
+            await DealNotFoundAsync(planningProjectId, signature, dealId, new OrderTransferResult { PlanningProjectId = planningProjectId }, ct);
+            return false;
+        }
+
+        logger.LogInformation("Zurückgezogene Unterschrift für Reonic-Projekt {ReonicProjectId} (Signatur {SignatureRequestId}): Aufgabe am Deal {DealId}",
+            planningProjectId, signature, dealId);
+        return true;
+    }
 
     /// <param name="signatureRequestId">Signaturanfrage aus dem Webhook bzw. Admin-Aufruf; <c>null</c> = die jüngste unterschriebene.</param>
     /// <exception cref="SignatureNotVisibleException">
@@ -124,7 +177,9 @@ public sealed class OrderTransferService(
             return End(Result(OrderSkipReasons.NotSigned));
         }
 
-        if (order.VariantId is null || order.Positions.Count == 0)
+        // Ohne Artikelübernahme (Reonic:OrderTransfer:LineItems=false) braucht die Übernahme keine Positionen: eine Variante ohne
+        // Positionen blockiert „Auftrag erhalten“ dann nicht.
+        if (order.VariantId is null || (order.Positions.Count == 0 && options.Value.LineItems))
         {
             // Ohne Positionen würden nur leere Werte geschrieben und die Unterschrift als übertragen markiert.
             if (order.VariantId is not null)
@@ -159,14 +214,26 @@ public sealed class OrderTransferService(
 
         // „Auftrag erhalten“ in Planungssoftware und CRM, jeweils mit eigener Schreibfreigabe.
         var (move, received) = await MarkOrderReceivedAsync(planningProjectId, dealId, signature, ct);
+        var withReceived = Result(null, published) with
+        {
+            PlanningMove = move.Outcome.ToString(), DealStageChanged = received.StageChanged,
+            PlanningProjectIdSet = received.PlanningProjectIdSet, OrderReceivedRejected = received.Rejected,
+        };
+        // Deal zwischen Übertragung und Stage-Schritt verschwunden: wie in den anderen Pfaden Alarm, keine NAB-Karte.
+        if (received.DealNotFound)
+        {
+            logger.LogWarning("Auftragsübernahme für Reonic-Projekt {ReonicProjectId}: Deal {DealId} beim Schritt „Auftrag erhalten“ nicht gefunden",
+                planningProjectId, dealId);
+            return End(await DealNotFoundAsync(planningProjectId, signature, dealId, withReceived, ct));
+        }
+        // Abgelehnt: Error-Log und Alarm (einmal je Signatur) kommen vom Sink; die Übernahme läuft weiter.
+        if (received.Rejected)
+            logger.LogWarning("Auftragsübernahme für Reonic-Projekt {ReonicProjectId}: „Auftrag erhalten“ am Deal {DealId} abgelehnt (Signatur {SignatureRequestId})",
+                planningProjectId, dealId, signature);
 
         // Übertragen bzw. Vorschau ohne Schreibfreigabe: Karte erzeugen (der Sink schreibt nur mit Freigabe).
         var (cardWritten, cardComplete) = await PublishNabCardAsync(planningProjectId, dealId, signature, ct);
-        return End(Result(null, published) with
-        {
-            NabCardWritten = cardWritten, NabCardComplete = cardComplete,
-            PlanningMove = move.Outcome.ToString(), DealStageChanged = received.StageChanged, PlanningProjectIdSet = received.PlanningProjectIdSet,
-        });
+        return End(withReceived with { NabCardWritten = cardWritten, NabCardComplete = cardComplete });
     }
 
     /// <summary>
@@ -257,10 +324,12 @@ public sealed class OrderTransferService(
             "Auftragsübernahme für Reonic-Projekt {ReonicProjectId} beendet: Signatur {SignatureRequestId}, Deal {DealId}, geschrieben {Written} "
             + "({SkipReason}), {LineItemCount} Artikel, {PropertyCount} Properties, Properties abgelehnt {PropertiesRejected}, PDF {PdfStored}, "
             + "{ForeignLineItems} fremde Artikel, {ProblemCount} Probleme, NAB-Karte geschrieben {NabCardWritten} (vollständig {NabCardComplete}), "
-            + "Reonic-Verschiebung {PlanningMove}, Deal-Stage gesetzt {DealStageChanged}, Projekt-ID gesetzt {PlanningProjectIdSet}",
+            + "Reonic-Verschiebung {PlanningMove}, Deal-Stage gesetzt {DealStageChanged}, Projekt-ID gesetzt {PlanningProjectIdSet}, "
+            + "„Auftrag erhalten“ abgelehnt {OrderReceivedRejected}",
             result.PlanningProjectId, result.SignatureRequestId, result.CrmProjectId, result.Written, result.SkipReason,
             result.LineItemCount, result.PropertyNames.Count, result.PropertiesRejected, result.PdfStored, result.ForeignLineItems, result.Problems.Count,
-            result.NabCardWritten, result.NabCardComplete, result.PlanningMove, result.DealStageChanged, result.PlanningProjectIdSet);
+            result.NabCardWritten, result.NabCardComplete, result.PlanningMove, result.DealStageChanged, result.PlanningProjectIdSet,
+            result.OrderReceivedRejected);
         return result;
     }
 
