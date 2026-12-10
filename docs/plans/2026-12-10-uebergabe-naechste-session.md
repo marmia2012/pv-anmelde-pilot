@@ -4,19 +4,19 @@ Einstieg für die nächste Session. Zuerst lesen, dann `docs/context/05-status-o
 
 ## Wo der Code steht
 
-Die Beschlüsse aus Termin 5 sind in drei gestapelten PRs umgesetzt. Mergen in dieser Reihenfolge, jeweils nach dem Merge des vorigen (GitHub stellt die Basis automatisch um):
+Die Beschlüsse aus Termin 5 waren in drei gestapelten PRs umgesetzt. Am 10.12. wurde #11 (B) in `feature/reonic-order-flow` gemergt und #10 (C) in `feature/hubspot-project`. Offen ist nur noch **PR #9** (`feature/hubspot-project` → `main`). Er enthält A, B und C.
 
-| PR | Branch | Basis | Inhalt |
+| PR | Branch | Inhalt | Stand |
 |---|---|---|---|
-| #9 | `feature/hubspot-project` | `main` | A: HubSpot-Projekt als Arbeitsobjekt, StatusProperties, Notizen „PV-Pilot“, NAB-Karte aus |
-| #10 | `feature/reonic-order-flow` | `feature/hubspot-project` | C: Angebotslinks, „Auftrag erhalten“ in Reonic und am Deal, Rückzug → Aufgabe, Schalter Artikel/PDF |
-| #11 | `feature/duisburg-reonic-zerez` | `feature/reonic-order-flow` | B: Checkliste v15, Schaltplan, ZEREZ-ID, Mantelbogen, Unterschrift, Screenshots; dazu Status-Doku und Konzept Paket 8 |
+| #9 | `feature/hubspot-project` → `main` | A: HubSpot-Projekt als Arbeitsobjekt, StatusProperties, Notizen „PV-Pilot“, NAB-Karte aus | offen, enthält jetzt alles |
+| #10 | `feature/reonic-order-flow` | C: Angebotslinks, „Auftrag erhalten“ in Reonic und am Deal, Rückzug → Aufgabe, Schalter Artikel/PDF | in #9 gemergt |
+| #11 | `feature/duisburg-reonic-zerez` | B: Checkliste v15, Schaltplan, ZEREZ-ID, Mantelbogen, Unterschrift, Screenshots; dazu Status-Doku und Konzept Paket 8 | in #10 gemergt |
 
 - **Plan:** `docs/plans/2026-12-09-termin-5-umsetzung.md`. Er nennt alle Schritte, Abweichungen und Nachträge vom 10.12.
-- **Tests:** Auf #11 laufen 2049 Tests grün.
+- **Tests:** Auf #9 laufen 2050 Tests grün. Der Inhalt ist identisch mit dem getesteten Stand von #11.
 - **Qualitätssicherung:** Jedes Feature hatte ein Review (Opus) und zwei Runden Mutationsprüfung. Am Ende wird jede Mutation erkannt.
-- **Konflikte:** Zwischen A, C und B sind sie aufgelöst. B enthält einen Merge-Commit von C.
-- **Worktrees:** `C:\projects\pv-anmelde-pilot-wt-b` (B) und `C:\projects\pv-anmelde-pilot-wt-c` (C) gibt es noch. Nach dem Merge entfernen mit `git worktree remove`.
+- **Konflikte:** Zwischen A, C und B sind sie aufgelöst. A, B und C liegen jetzt zusammen auf `feature/hubspot-project`.
+- **Worktrees:** `C:\projects\pv-anmelde-pilot-wt-b` (B) und `C:\projects\pv-anmelde-pilot-wt-c` (C) gibt es noch. Sie werden nicht mehr gebraucht. Entfernen mit `git worktree remove`.
 - **Hauptverzeichnis:** `c:\projects\pv-anmelde-pilot` steht auf `feature/hubspot-project`.
 
 ## Entscheidungen von Martin (09./10.12.), die nicht im Protokoll stehen
@@ -34,7 +34,7 @@ Die Beschlüsse aus Termin 5 sind in drei gestapelten PRs umgesetzt. Mergen in d
 
 ## Nächste Schritte (Reihenfolge)
 
-1. **PRs mergen:** #9, dann #10, dann #11.
+1. **PR #9 mergen** (Martin). Er enthält A, B und C.
 2. **HubSpot:** Martin ergänzt die Scopes des Tokens für das Projekt-Objekt. Danach die Struktur nur lesend auslesen (`GET /admin/hubspot/structure` mit Projekt-Objekttyp). Damit `instance.json` füllen:
    - `ObjectTypeId`
    - Start-Stage
