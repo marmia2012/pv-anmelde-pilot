@@ -48,7 +48,7 @@ Plan: `docs/plans/2026-12-09-termin-5-umsetzung.md`.
   - Speicher = Katalogsumme.
   - Mantelbogen > 4,2 kW (Prüfung vor dem Portal).
   - Zählerantrag „PV-Anlage“.
-  - Unterschriftsbild in E.3/E.8/Zählerantrag; nicht in E.1/E.2/Mantelbogen.
+  - Unterschriftsbild in E.3/E.8/Zählerantrag/Mantelbogen (Mantelbogen: als Bevollmächtigter, 10.12.); nicht in E.1/E.2.
   - Screenshots je Portalseite lokal.
 
 ### Noch nicht umgesetzt bzw. nicht nutzbar
@@ -60,7 +60,7 @@ Plan: `docs/plans/2026-12-09-termin-5-umsetzung.md`.
 | Inbetriebnahme/Fertigmeldung über das Portal | eigenes Feature nach der Netzanmeldung |
 | ~~SharePoint-Unterlagen (Zertifikate E.6/E.7, Einheitenzertifikat)~~ | entfällt laut Termin 5 (ZEREZ-ID statt Datenblätter); prüfen, ob E.6/E.7 als Upload trotzdem nötig sind |
 | KI-Auslesen produktiv | nur noch, falls E.2/E.3 Werte brauchen, die ZEREZ nicht liefert; Key legt Martin im Projekt „PV Pilot“ an |
-| Unterschriftsbild aktivieren (E.3, E.8, Zählerantrag gebaut) | `Errichter__UnterschriftBildPfad`/`Base64` setzen; Positionen am Ausdruck prüfen. E.1 (nur Anschlussnehmer-Feld) und Mantelbogen (Feld „Anschlussnutzer/Beauftragter“) bewusst ohne Bild – mit Michael klären |
+| Unterschriftsbild aktivieren (E.3, E.8, Zählerantrag, Mantelbogen gebaut) | `Errichter__UnterschriftBildPfad`/`Base64` setzen; Positionen am Ausdruck prüfen. E.1 (nur Anschlussnehmer-Feld) bewusst ohne Bild; Mantelbogen mit Bild als Bevollmächtigter (10.12.) |
 | HubSpot-Projekt aktivieren (Code fertig, PR #9) | HubSpot-Scopes für das Projekt-Objekt; Struktur lesend auslesen und `instance.json` füllen (ObjectTypeId, Stages, StatusProperties, Label, Trigger); Umschalt-Checkliste in `docs/konfiguration.md` |
 | Checkliste „Beratung“, Schaltplan, ZEREZ-ID (Code fertig, PR B) | Testprojekt in Reonic; ZEREZ-Feld/Muster (`Reonic:ZerezId:Field`/`Pattern`); `Reonic:Schaltplan:ChecklistTemplateId` (Baustellendokumentation); prüfen, wie der Schaltplan-Platz heißt und ob Anhang-URLs ohne Key ladbar sind |
 | ZEREZ-Register lesen | Playwright-codegen-Aufnahme auf zerez.net (Martin), Selektoren in `ZerezSelectors` |
@@ -109,7 +109,7 @@ Plan: `docs/plans/2026-12-09-termin-5-umsetzung.md`.
 - [ ] HubSpot-Formular MaStR-Login testen (setzt Status „Zugangsdaten erhalten“); IBAN und Steuernummer am Projekt, Geburtsdatum am Kontakt ergänzen
 - [ ] ZEREZ-IDs der Wechselrichter und Speicher an den Reonic-Komponenten eintragen, Feld nennen – **ab dem Merge von PR B Pflicht**: fehlt die ID, wird jeder Vorgang zur Aufgabe
 - [ ] Schaltplan in der Baustellendokumentation hochladen (Platz „Schaltplan“); leerer Platz = Aufgabe
-- [ ] Klären: Unterschrift des Errichters im Mantelbogen (Feld „Anschlussnutzer/Beauftragter/Bevollmächtigter“) – deckt die EVU-Vollmacht das ab?
+- [x] ~~Klären: Unterschrift des Errichters im Mantelbogen (Feld „Anschlussnutzer/Beauftragter/Bevollmächtigter“)~~ – erledigt 10.12.: als Bevollmächtigter, Martin
 - [ ] Bei Unterschrift-Widerruf in Reonic kommt eine Aufgabe; Stage/Projekt werden nicht automatisch zurückgesetzt
 - [ ] 14.12.: Kollegen bitten, im Portal Netze Duisburg die Netzanmeldungs-Adresse zu hinterlegen (Freigaben kommen per Mail)
 - [ ] Testläufe Duisburg ab ca. 16.12. fachlich prüfen (Screenshots)

@@ -93,8 +93,8 @@ public class NetzeDuisburgMantelbogenSignatureTests
         Assert.Equal(Images(without.CreateE8(card, Heute).Content, 0) + 1, Images(with.CreateE8(card, Heute).Content, 0));
         Assert.Equal(Images(without.CreateZaehlerantrag(card, Zaehler(), 1).Content, 0) + 1,
             Images(with.CreateZaehlerantrag(card, Zaehler(), 1).Content, 0));
-        // Mantelbogen: kein Bild (Feld ist kein reines Errichterfeld).
-        Assert.Equal(Images(without.CreateMantelbogen(card).Content, 1), Images(with.CreateMantelbogen(card).Content, 1));
+        // Mantelbogen: Bild als Bevollmächtigter (Seite 2).
+        Assert.Equal(Images(without.CreateMantelbogen(card).Content, 1) + 1, Images(with.CreateMantelbogen(card).Content, 1));
 
         // Anschlussnehmer-Unterschrift (E.1) und E.2 bleiben ohne Bild.
         Assert.Equal(Images(without.CreateE1(card, [], Heute).Content, 0), Images(with.CreateE1(card, [], Heute).Content, 0));

@@ -208,7 +208,7 @@ Paket 8 („Änderungen vor der Fertigmeldung“) ist hier nur Konzept, Paket 9 
 
 ### B7 Unterschrift als Bild
 - **Quelle:** `Errichter__UnterschriftBildPfad` (Datei auf dem Volume) oder `Errichter__UnterschriftBildBase64` (ENV). Nie ins Repo.
-- **Einbettung:** PNG/JPEG mit PDFsharp **nur in die Unterschriftsfelder des Errichters/Installateurs bzw. Fachplaners** (E.3, E.8, Zählerantrag; E.1 hat nur die Anschlussnehmer-Unterschrift, der **Mantelbogen** hat nur „Anschlussnutzer/Beauftragter/Bevollmächtigter“ und bekommt bis zur Klärung mit Michael kein Bild – Review 10.12.). Die Liste der Felder steht zentral im Code. Felder des Anschlussnehmers bleiben leer (Entscheidung Martin, 09.12.).
+- **Einbettung:** PNG/JPEG mit PDFsharp **nur in die Unterschriftsfelder des Errichters/Installateurs bzw. Fachplaners** (E.3, E.8, Zählerantrag und **Mantelbogen** (Feld „Anschlussnutzer/Beauftragter/Bevollmächtigter“, Seite 2; wir unterschreiben als Bevollmächtigter, Entscheidung Martin 10.12.); E.1 hat nur die Anschlussnehmer-Unterschrift und E.2 keine, beide ohne Bild). Die Liste der Felder steht zentral im Code. Felder des Anschlussnehmers bleiben leer (Entscheidung Martin, 09.12.).
 - Fehlt das Bild → Felder leer und Warnung beim Start, kein Fehler.
 
 ### B8 Screenshots je Portalseite (DryRun, nur lokal)

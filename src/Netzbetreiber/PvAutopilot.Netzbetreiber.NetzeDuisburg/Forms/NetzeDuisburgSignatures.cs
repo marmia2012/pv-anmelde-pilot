@@ -24,9 +24,9 @@ internal static class NetzeDuisburgSignatures
         // rechts der Anschlussnutzer (bleibt leer). Die Vorlage hat dort kein Formularfeld.
         NetzeDuisburgForm.Zaehlerantrag => [new(0, 36, 64, 114, 17)],
 
-        // Mantelbogen: bewusst KEIN Bild. Das Feld heißt „Unterschrift Anschlussnutzer/Beauftragter/Bevollmächtigter“ und ist kein
-        // reines Errichterfeld (Vorgabe Martin: nur Errichter-/Installateur-/Fachplanerfelder). Mit Michael klären (Seite 2, Zeile
-        // zwischen den Linien bei y = 554 und y = 608, rechts neben „Ort, Datum“: x 204, y 572, 330 x 30).
+        // Mantelbogen, Seite 2: Feld „Unterschrift Anschlussnutzer/Beauftragter/Bevollmächtigter“. Der Errichter unterschreibt als
+        // Bevollmächtigter (Entscheidung Martin, 10.12.2026). Zeile zwischen den Linien bei y = 554 und y = 608, rechts neben „Ort, Datum“.
+        NetzeDuisburgForm.Mantelbogen => [new(1, 204, 572, 330, 30)],
 
         _ => [],
     };

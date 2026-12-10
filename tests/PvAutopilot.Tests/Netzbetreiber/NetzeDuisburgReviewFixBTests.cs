@@ -60,9 +60,9 @@ public class NetzeDuisburgReviewFixBTests
     // ---- W4 ----
 
     [Fact]
-    public void Mantelbogen_gets_no_signature_slot_and_the_others_do()
+    public void Mantelbogen_gets_the_signature_slot_as_bevollmaechtigter_and_e1_e2_do_not()
     {
-        Assert.Empty(NetzeDuisburgSignatures.For(NetzeDuisburgForm.Mantelbogen));
+        Assert.Equal(1, Assert.Single(NetzeDuisburgSignatures.For(NetzeDuisburgForm.Mantelbogen)).Page);
         Assert.Empty(NetzeDuisburgSignatures.For(NetzeDuisburgForm.E1));
         Assert.Empty(NetzeDuisburgSignatures.For(NetzeDuisburgForm.E2));
         Assert.Single(NetzeDuisburgSignatures.For(NetzeDuisburgForm.E3));
@@ -74,6 +74,7 @@ public class NetzeDuisburgReviewFixBTests
     [InlineData(NetzeDuisburgForm.E3)]
     [InlineData(NetzeDuisburgForm.E8)]
     [InlineData(NetzeDuisburgForm.Zaehlerantrag)]
+    [InlineData(NetzeDuisburgForm.Mantelbogen)]
     public void Signature_rectangle_does_not_overlap_any_other_signature_field(NetzeDuisburgForm form)
     {
         var errichterFields = new[] { F.E3.UnterschriftErrichter, F.E8.UnterschriftErrichter };
