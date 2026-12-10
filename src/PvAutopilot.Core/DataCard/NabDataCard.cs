@@ -45,6 +45,9 @@ public sealed record NabDataCard
 
     [PersonalData] public string? MesskonzeptBemerkung { get; init; }
 
+    /// <summary>Vorhandene Zählernummer der Wärmepumpe (Kaskade), aus der Reonic-Checkliste. Optional (ältere Datenkarten).</summary>
+    [PersonalData] public string? WaermepumpeZaehlernummer { get; init; }
+
     public IReadOnlyList<DocumentRef> Dokumente { get; init; } = [];
 
     public decimal GesamtleistungKwp => Module.Sum(m => m.LeistungWp * m.Anzahl) / 1000m;
@@ -104,7 +107,8 @@ public sealed record ModulPosition(string Hersteller, string Modell, decimal Lei
 /// Wechselrichter. Die Parameter ab <see cref="Datenblatt"/> sind optional (gespeicherte Datenkarten ohne sie bleiben lesbar):
 /// <see cref="Datenblatt"/> ist das Reonic-Datenblatt des Produkts, <see cref="WerteHerkunft"/> sagt, ob die Datenblattwerte
 /// per KI gelesen oder manuell korrigiert sind. <see cref="ScheinleistungKva"/> und <see cref="Phasen"/> kommen sonst aus dem
-/// Katalog; das Datenblatt füllt sie nur, wenn sie leer sind.
+/// Katalog; das Datenblatt füllt sie nur, wenn sie leer sind. <see cref="ZerezId"/> ist die ZEREZ-ID (Einheiten-Code) aus Reonic;
+/// Scheinleistung und Bemessungsstrom folgen der Rangfolge ZEREZ → Katalog → KI-Datenblatt.
 /// </summary>
 public sealed record WechselrichterPosition(
     string Hersteller,
@@ -118,13 +122,15 @@ public sealed record WechselrichterPosition(
     decimal? BemessungsstromA = null,
     decimal? Verschiebungsfaktor = null,
     decimal? UGroesserV = null,
-    DatasheetOrigin? WerteHerkunft = null);
+    DatasheetOrigin? WerteHerkunft = null,
+    string? ZerezId = null);
 
 /// <summary>
 /// <see cref="KapazitaetKwh"/> ist die Nennkapazität laut Katalog. Die Parameter ab <see cref="Datenblatt"/> sind optional und
 /// kommen aus dem Datenblatt (<see cref="NutzbareKapazitaetKwh"/> für E.3 und MaStR); <see cref="Kopplung"/> füllt das
 /// Datenblatt nur, wenn sie leer ist. <see cref="Phasen"/>, Leistungswerte und <see cref="Verschiebungsfaktor"/> gehören
-/// zum Umrichter des Speichersystems.
+/// zum Umrichter des Speichersystems. <see cref="ZerezId"/> ist die ZEREZ-ID (Einheiten-Code) aus Reonic; die Leistungs- und
+/// Stromwerte folgen der Rangfolge ZEREZ → Katalog → KI-Datenblatt.
 /// </summary>
 public sealed record Batteriespeicher(
     string Hersteller,
@@ -141,9 +147,11 @@ public sealed record Batteriespeicher(
     decimal? WirkleistungKw = null,
     decimal? BemessungsstromA = null,
     decimal? Verschiebungsfaktor = null,
-    DatasheetOrigin? WerteHerkunft = null);
+    DatasheetOrigin? WerteHerkunft = null,
+    string? ZerezId = null);
 
-public sealed record Wallbox(string Hersteller, string Modell, decimal LeistungKw, decimal Anzahl = 1);
+/// <summary><see cref="ZerezId"/>: optional (nicht jede Wallbox hat eine); wird nur übernommen, nicht im Register gelesen.</summary>
+public sealed record Wallbox(string Hersteller, string Modell, decimal LeistungKw, decimal Anzahl = 1, string? ZerezId = null);
 
 /// <summary>
 /// Verweis auf ein Dokument in einer Quelle (z. B. Reonic-Datei, SharePoint-Item, HubSpot-Datei).

@@ -16,10 +16,12 @@ public class ReonicDependencyInjectionTests
     {
         if (withApiKey)
             settings.TryAdd("Reonic:ApiKey", "rnc_v3_test");
+        settings.TryAdd("Reonic:ChecklistTemplateId", "tpl-1");
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var handler = new CapturingHandler();
         var services = new ServiceCollection();
         services.AddReonic(configuration);
+        services.AddSingleton<PvAutopilot.Core.Notifications.ICrmWriteLedger>(new HubSpot.InMemoryCrmWriteLedger());
         services.AddHttpClient<ReonicApiClient>().ConfigurePrimaryHttpMessageHandler(() => handler);
         return (services.BuildServiceProvider(), handler);
     }
@@ -83,13 +85,44 @@ public class ReonicDependencyInjectionTests
     [Fact]
     public void Options_are_bound()
     {
-        var (provider, _) = Build(new() { ["Reonic:ChecklistStage"] = "installation" });
+        var (provider, _) = Build(new() { ["Reonic:ChecklistTemplateId"] = "11111111-2222-3333-4444-555555555555" });
         using var __ = provider;
 
         var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ReonicOptions>>().Value;
 
-        Assert.Equal("installation", options.ChecklistStage);
+        Assert.Equal("11111111-2222-3333-4444-555555555555", options.ChecklistTemplateId);
         Assert.True(options.BypassCache);
+    }
+
+    [Fact]
+    public void Schaltplan_options_are_bound_and_the_content_source_is_registered()
+    {
+        var (provider, _) = Build(new()
+        {
+            ["Reonic:WriteEnabled"] = "true",
+            ["Reonic:Schaltplan:ChecklistTemplateId"] = "tpl-site",
+            ["Reonic:Schaltplan:PageMarker"] = "Übersichtsschaltplan",
+        });
+        using var __ = provider;
+        using var scope = provider.CreateScope();
+
+        var options = provider.GetRequiredService<IOptions<ReonicOptions>>().Value;
+
+        Assert.True(options.WriteEnabled);
+        Assert.Equal("tpl-site", options.Schaltplan.ChecklistTemplateId);
+        Assert.Equal("Übersichtsschaltplan", options.Schaltplan.PageMarker);
+        Assert.Contains(scope.ServiceProvider.GetServices<IDocumentContentSource>(),
+            s => s.Sources.Contains(PvAutopilot.Sources.Reonic.Schaltplan.SchaltplanExporter.DocumentSource));
+    }
+
+    [Fact]
+    public void Empty_schaltplan_marker_fails_validation()
+    {
+        var (provider, _) = Build(new() { ["Reonic:Schaltplan:PageMarker"] = " " });
+        using var __ = provider;
+
+        var error = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<ReonicOptions>>().Value);
+        Assert.Contains("Reonic:Schaltplan:PageMarker", error.Message);
     }
 
     [Fact]
@@ -118,7 +151,7 @@ public class ReonicDependencyInjectionTests
         using var _ = provider;
 
         await provider.GetRequiredService<ReonicApiClient>().GetComponentVersionAsync("c1", "v1", default);
-        await provider.GetRequiredService<ReonicApiClient>().GetChecklistAsync("p1", "offer", default);
+        await provider.GetRequiredService<ReonicApiClient>().GetChecklistAsync("p1", "tpl-1", default);
 
         Assert.False(handler.Requests[0].Headers.Contains("Reonic-Cache-Control"));
         Assert.Equal("no-cache", Assert.Single(handler.Requests[1].Headers.GetValues("Reonic-Cache-Control")));

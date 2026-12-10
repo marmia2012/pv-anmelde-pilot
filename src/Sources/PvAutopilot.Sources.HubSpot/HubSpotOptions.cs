@@ -168,6 +168,27 @@ public sealed class HubSpotOptions
     /// zugeordnet ist (Startprüfung).
     /// </summary>
     public HubSpotNabStatusValues NabStatusValues { get; set; } = new();
+
+    /// <summary>
+    /// Deal-Stage-ID „Auftrag erhalten“: nach der Unterschrift in Reonic setzt der Autopilot den Deal (<c>dealstage</c>) darauf,
+    /// aber nur aus einer Stage in <see cref="OrderReceivedFromStages"/> (nie zurück). Leer = Schritt aus.
+    /// </summary>
+    public string OrderReceivedDealStage { get; set; } = string.Empty;
+
+    /// <summary>Deal-Stage-IDs, aus denen der Deal nach „Auftrag erhalten“ verschoben werden darf (z. B. „Angebot versendet“).</summary>
+    public List<string> OrderReceivedFromStages { get; set; } = [];
+
+    /// <summary>Die Stage-ID steht in <see cref="OrderReceivedFromStages"/> (getrimmt, ohne Groß-/Kleinschreibung).</summary>
+    public bool IsOrderReceivedFromStage(string? stage) =>
+        !string.IsNullOrWhiteSpace(stage)
+        && OrderReceivedFromStages.Any(s => string.Equals(s?.Trim(), stage.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Property-Name der Reonic-Projekt-ID am Deal: aus <see cref="Properties"/>, wenn das Objekt der Deal ist, sonst aus
+    /// <see cref="DealProperties"/>. <c>null</c>, wenn nicht zugeordnet.
+    /// </summary>
+    public string? DealReonicProjectIdProperty =>
+        ObjectIsDeal ? PropertyName(HubSpotPropertyKeys.ReonicProjectId) : DealPropertyName(HubSpotPropertyKeys.ReonicProjectId);
 }
 
 /// <summary>Interne Optionswerte der Property <c>NabStatus</c> (Instanz reinsolar: <c>nab__status</c>).</summary>

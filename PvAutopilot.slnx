@@ -17,6 +17,7 @@
     <Project Path="src/Sources/PvAutopilot.Sources.HubSpot/PvAutopilot.Sources.HubSpot.csproj" />
     <Project Path="src/Sources/PvAutopilot.Sources.Reonic/PvAutopilot.Sources.Reonic.csproj" />
     <Project Path="src/Sources/PvAutopilot.Sources.SharePoint/PvAutopilot.Sources.SharePoint.csproj" />
+    <Project Path="src/Sources/PvAutopilot.Sources.Zerez/PvAutopilot.Sources.Zerez.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PvAutopilot.Tests/PvAutopilot.Tests.csproj" />

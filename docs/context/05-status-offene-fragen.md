@@ -1,4 +1,4 @@
-# 05 – Status, To-dos, offene Fragen (Stand 09.12.2026, nach Termin 5)
+# 05 – Status, To-dos, offene Fragen (Stand 10.12.2026, nach Termin 5)
 
 > **Termin 5 (09.12.) ändert die Richtung in vier Punkten.** Protokoll: `meetings/2026-12-09-termin-5-review.md`, Änderungsübersicht: `docs/plans/2026-12-09-aenderungen-termin-5.md`.
 > 1. Arbeitsobjekt ist das **HubSpot-Projekt** (Projektpipeline), nicht mehr der Deal. Die Umsetzungs-Pipeline fällt weg.
@@ -28,6 +28,29 @@
 - Netze-Duisburg-Adapter (`docs/konzept/netze-duisburg-adapter.md`): Formulare E.1, E.2, E.3, E.8 und Zählerantrag; 25-kW-Grenze auf **kWp**; Kundenadresse bei Anschlussnehmer/Anlagenbetreiber (E.1); Errichter-Kontakt aus der Instanz; **Kanal Portal** (Default) mit Klickstrecke aus der codegen-Aufzeichnung: Probelauf bis „Speichern & beenden“, Absenden gesperrt bis zur Nachaufnahme, doppelte Absenden-Sperre
 - Datenblätter (`docs/konzept/datenblatt-werte.md`): Dokumentabruf je Quelle, SharePoint-Adapter (Graph, Dateinamen-Muster), KI-Auslesen des Reonic-Datenblatts (OpenAI, Structured Outputs), Cache je Produkt + Hash mit Admin-Korrektur; Werte in E.2/E.3/E.8
 
+### Code Termin 5 (10.12., 2049 Tests grün; PRs #9 → #10 → B, in dieser Reihenfolge mergen)
+Plan: `docs/plans/2026-12-09-termin-5-umsetzung.md`.
+- **A, PR #9 – HubSpot-Projekt als Arbeitsobjekt:**
+  - Werte vom verknüpften Deal (`DealProperties`), Kontakt per Association-Label.
+  - Status auf mehreren Karten-Properties (`StatusProperties`, eigener PATCH, überschreibt keine menschlichen Auslöser), Echo-Startprüfung.
+  - Notizen „PV-Pilot“ mit Versand-Notiz; Steuernummer und Geburtsdatum.
+  - NAB-Karte und `Auftrag*` für reinsolar aus.
+  - Umschalten auf das Projekt per Konfiguration, Checkliste in `docs/konfiguration.md`.
+- **C, PR #10 – Reonic-Ablauf:**
+  - „Detailplanung fertig“ → Angebotslinks (extern/intern) an den Deal.
+  - Unterschrift → Reonic-Projekt nach „Auftrag erhalten“ (nur Zielplatzierung, nie zurück) und Deal-Stage vorwärts.
+  - Rückzug der Unterschrift → Aufgabe; Schalter für Artikel/PDF (reinsolar aus).
+  - Schreibt nur mit `Reonic__WriteEnabled`/`HubSpot__WriteEnabled`.
+- **B – Duisburg-Daten:**
+  - Checkliste „Beratung“ v15 über `GET /checklists/{projectId}/{templateId}`.
+  - Schaltplan direkt aus dem Platz der Baustellendokumentation (Export mit Seitenschnitt nur Rückfall).
+  - ZEREZ-ID aus Reonic plus Register-Cache; Playwright-Leser inaktiv bis zur codegen-Aufnahme. Vorrang ZEREZ → Katalog → KI.
+  - Speicher = Katalogsumme.
+  - Mantelbogen > 4,2 kW (Prüfung vor dem Portal).
+  - Zählerantrag „PV-Anlage“.
+  - Unterschriftsbild in E.3/E.8/Zählerantrag/Mantelbogen (Mantelbogen: als Bevollmächtigter, 10.12.); nicht in E.1/E.2.
+  - Screenshots je Portalseite lokal.
+
 ### Noch nicht umgesetzt bzw. nicht nutzbar
 | Baustein | Hängt an |
 |---|---|
@@ -37,28 +60,30 @@
 | Inbetriebnahme/Fertigmeldung über das Portal | eigenes Feature nach der Netzanmeldung |
 | ~~SharePoint-Unterlagen (Zertifikate E.6/E.7, Einheitenzertifikat)~~ | entfällt laut Termin 5 (ZEREZ-ID statt Datenblätter); prüfen, ob E.6/E.7 als Upload trotzdem nötig sind |
 | KI-Auslesen produktiv | nur noch, falls E.2/E.3 Werte brauchen, die ZEREZ nicht liefert; Key legt Martin im Projekt „PV Pilot“ an |
-| Unterschrift in E.1, E.3, E.8, Zählerantrag | Bild liegt vor (09.12.); Einbau per ENV/Volume, nicht ins Repo |
-| **Umbau auf HubSpot-Projekt** (Start, Kontakt, Vollmacht aus DocuSign, Status je Karte, Notizen/Dokumente) | Struktur des Projekt-Objekts lesen; Plan Paket 1 |
-| Checkliste „Beratung“ mappen, Schaltplan, ZEREZ-ID aus Reonic | Testprojekt in Reonic (Martin); ZEREZ-Feld von Michael |
-| Mantelbogen (Wallbox > 4,2 kW), Hinweis „PV-Anlage“ im Zählerantrag | Plan Paket 3 |
-| NAB-Karte, `Auftrag*` und Artikel am Deal abschalten | Konfig sofort; Schalter für Artikel |
-| Angebotslinks + „Auftrag erhalten“ automatisch (Reonic und Deal) | Reonic-Key mit Schreibrecht, HubSpot-Schreibfreigabe |
+| Unterschriftsbild aktivieren (E.3, E.8, Zählerantrag, Mantelbogen gebaut) | `Errichter__UnterschriftBildPfad`/`Base64` setzen; Positionen am Ausdruck prüfen. E.1 (nur Anschlussnehmer-Feld) bewusst ohne Bild; Mantelbogen mit Bild als Bevollmächtigter (10.12.) |
+| HubSpot-Projekt aktivieren (Code fertig, PR #9) | HubSpot-Scopes für das Projekt-Objekt; Struktur lesend auslesen und `instance.json` füllen (ObjectTypeId, Stages, StatusProperties, Label, Trigger); Umschalt-Checkliste in `docs/konfiguration.md` |
+| Checkliste „Beratung“, Schaltplan, ZEREZ-ID (Code fertig, PR B) | Testprojekt in Reonic; ZEREZ-Feld/Muster (`Reonic:ZerezId:Field`/`Pattern`); `Reonic:Schaltplan:ChecklistTemplateId` (Baustellendokumentation); prüfen, wie der Schaltplan-Platz heißt und ob Anhang-URLs ohne Key ladbar sind |
+| ZEREZ-Register lesen | Playwright-codegen-Aufnahme auf zerez.net (Martin), Selektoren in `ZerezSelectors` |
+| Mantelbogen im Portal hochladen | Upload-Zeile und Kommentarfeld bei der Portal-Nachaufnahme aufnehmen (bis dahin im Live-Modus fachliches Problem) |
+| Angebotslinks + „Auftrag erhalten“ (Code fertig, PR #10) | Spalten-IDs (`GET /kanbanBoards`), URL-Muster Web-Angebot, Stage-IDs Sales-Pipeline, Link-Properties; Reonic-Key mit `projects:write`, `links:read`, `checklists:write`; `Reonic__WriteEnabled` |
 | Errichter Straße/PLZ-Ort/Telefon/E-Mail/Ansprechperson (Portal: Pflicht) | Werte in `instance.json` (Martin) |
 | E.8 ab Abschnitt „Symmetrie“ | Klärung, Vorgaben aus der Einspeisezusage |
 | Lageplan-Adapter | TIM-online/WMS ALKIS |
 | MaStR-Klickstrecke (Playwright) | Login am Kontakt pflegen (Michael; Formular optional) |
 | Alarm-Mail an Martin (Graph) | Graph-Zugang |
-| Bestätigung „Änderungen an der Anlage“ vor der Fertigmeldung | Konzept (Termin 5: Zusammenfassung „passt das?“, Auswahl Module/Speicher/WR/Messkonzept, am liebsten HubSpot-Button) |
+| Bestätigung „Änderungen an der Anlage“ vor der Fertigmeldung | Konzept steht (`prozesssteuerung.md`, Abschnitt „Änderungen vor der Fertigmeldung“); Feld in der Baustellendokumentation (Michael) |
 | Auftragsübernahme gegen echte Daten | `Reonic__WebhookSecret`, Schreibfreigabe; Inhalt ändert sich laut Termin 5 (Paket 6) |
 
 ## In Arbeit (Martin)
 - [ ] **Ziel: ab ca. 16.12. Testläufe gegen Netze Duisburg** (DryRun, nicht absenden), Screenshots an Michael zur fachlichen Prüfung, danach erster echter Kunde. Reihenfolge: `docs/plans/2026-12-09-aenderungen-termin-5.md`
 - [ ] Testprojekt in Reonic anlegen (Checkliste „Beratung“ vollständig, Testangebot selbst unterschreiben)
-- [ ] Paket 1: Umbau auf HubSpot-Projekt (`/develop-feature`)
-- [ ] Paket 2/3: Checkliste-Mapping, Schaltplan, ZEREZ-ID, Speicher-Gesamtwert, Mantelbogen, Hinweis „PV-Anlage“, Unterschrift
-- [ ] Paket 5: NAB-Karte und `Auftrag*` in `instance.json` abschalten
+- [ ] PRs Termin 5 prüfen und in dieser Reihenfolge mergen: #9 (A), #10 (C), B
+- [x] ~~Paket 1: Umbau auf HubSpot-Projekt~~ (Code, PR #9; Aktivierung siehe Tabelle)
+- [x] ~~Paket 2/3: Checkliste-Mapping, Schaltplan, ZEREZ-ID, Speicher-Gesamtwert, Mantelbogen, Hinweis „PV-Anlage“, Unterschrift~~ (Code, PR B)
+- [x] ~~Paket 5: NAB-Karte und `Auftrag*` in `instance.json` abschalten~~ (PR #9)
+- [ ] ZEREZ: Playwright-codegen-Aufnahme einer Einheitenseite (z. B. `/units/<id>`)
 - [ ] Portal: Inbetriebnahme-Strecke und vereinfachten Anmeldeweg prüfen
-- [ ] Konzept „Änderungen vor der Fertigmeldung“
+- [x] ~~Konzept „Änderungen vor der Fertigmeldung“~~ (`prozesssteuerung.md`)
 - [ ] OpenAI-Keys im Projekt „PV Pilot“ anlegen
 - [ ] To-do-Zusammenfassung Termin 5 an Michael (Teams)
 - [ ] PR #4 „Netzanmeldung Netze Duisburg komplett“ (inkl. Portal-Klickstrecke aus PR #5) prüfen und mergen; Reihenfolge bis zum ersten DryRun: `docs/plans/2026-12-08-todo-erster-lauf-duisburg.md`
@@ -82,7 +107,10 @@
 - [ ] Status Zählerwechsel in der Karte „Netzanmeldung & Vollmacht“ ergänzen
 - [ ] Deal: Properties „Reonic-Angebot extern“ und „Reonic-Angebot intern“ anlegen; NAB-Eingabedaten und Termine vom Deal entfernen
 - [ ] HubSpot-Formular MaStR-Login testen (setzt Status „Zugangsdaten erhalten“); IBAN und Steuernummer am Projekt, Geburtsdatum am Kontakt ergänzen
-- [ ] ZEREZ-IDs der Wechselrichter und Speicher an den Reonic-Komponenten eintragen, Feld nennen
+- [ ] ZEREZ-IDs der Wechselrichter und Speicher an den Reonic-Komponenten eintragen, Feld nennen – **ab dem Merge von PR B Pflicht**: fehlt die ID, wird jeder Vorgang zur Aufgabe
+- [ ] Schaltplan in der Baustellendokumentation hochladen (Platz „Schaltplan“); leerer Platz = Aufgabe
+- [x] ~~Klären: Unterschrift des Errichters im Mantelbogen (Feld „Anschlussnutzer/Beauftragter/Bevollmächtigter“)~~ – erledigt 10.12.: als Bevollmächtigter, Martin
+- [ ] Bei Unterschrift-Widerruf in Reonic kommt eine Aufgabe; Stage/Projekt werden nicht automatisch zurückgesetzt
 - [ ] 14.12.: Kollegen bitten, im Portal Netze Duisburg die Netzanmeldungs-Adresse zu hinterlegen (Freigaben kommen per Mail)
 - [ ] Testläufe Duisburg ab ca. 16.12. fachlich prüfen (Screenshots)
 - [ ] Schreibrechte in HubSpot freigeben; Reonic-Key mit Schreibrecht (für „Auftrag erhalten“)

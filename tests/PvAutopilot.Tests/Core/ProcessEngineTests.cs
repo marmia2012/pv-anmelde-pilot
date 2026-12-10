@@ -206,6 +206,7 @@ public class ProcessEngineTests
         services.AddSingleton<IPlanningDataSource, FakePlanningSource>();
         services.AddSingleton<IProductDocumentSource, NoProductDocuments>();
         services.AddSingleton<IProductDatasheetStore, InMemoryDatasheetStore>();
+        services.AddSingleton<PvAutopilot.Core.Registry.IZerezUnitStore, InMemoryZerezUnitStore>();
         services.AddSingleton<INetzbetreiberResolver>(new FakeResolver());
         services.AddSingleton<INetzbetreiberAdapter, FakeAdapter>();
         services.AddSingleton<ISubmissionLedger, InMemoryLedger>();

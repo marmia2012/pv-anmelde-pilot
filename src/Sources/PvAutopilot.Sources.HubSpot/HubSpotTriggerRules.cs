@@ -89,9 +89,38 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
             && string.Equals(options.NabStatusValues.Complete.Trim(), options.NabStatusValues.Incomplete?.Trim(), StringComparison.OrdinalIgnoreCase))
             errors.Add("HubSpot:NabStatusValues: Complete und Incomplete dürfen nicht gleich sein, sonst ist der Status der NAB-Karte nicht unterscheidbar.");
 
+        errors.AddRange(OrderReceivedErrors(options));
         errors.AddRange(StatusPropertyErrors(options));
         errors.AddRange(EchoErrors(options));
         return errors;
+    }
+
+    /// <summary>
+    /// „Auftrag erhalten“: Ziel-Stage nur mit erlaubten Ausgangs-Stages (sonst wäre „nie zurückschieben“ nicht prüfbar) und
+    /// umgekehrt. Echo-Regel: die Ziel-Stage darf keine aktive Trigger-Regel auf <c>dealstage</c> auslösen.
+    /// </summary>
+    private static IEnumerable<string> OrderReceivedErrors(HubSpotOptions options)
+    {
+        var target = options.OrderReceivedDealStage?.Trim();
+        var hasFrom = options.OrderReceivedFromStages.Any(s => !string.IsNullOrWhiteSpace(s));
+        if (string.IsNullOrEmpty(target))
+        {
+            if (hasFrom)
+                yield return "HubSpot:OrderReceivedFromStages ist gesetzt, aber HubSpot:OrderReceivedDealStage ist leer; beide oder keines setzen.";
+            yield break;
+        }
+        if (!hasFrom)
+            yield return "HubSpot:OrderReceivedDealStage ist gesetzt; dann braucht HubSpot:OrderReceivedFromStages mindestens eine Stage-ID, "
+                + "aus der der Deal verschoben werden darf (sonst ließe sich ein Zurückschieben nicht ausschließen).";
+
+        // Trigger-Regeln gelten für das Arbeitsobjekt; nur wenn das der Deal ist, meldet der Webhook die eigene Stage-Änderung zurück.
+        foreach (var (rule, index) in options.TriggerRules.Select((r, i) => (r, i)))
+        {
+            if (options.ObjectIsDeal && rule.IsActive && SameProperty(rule.PropertyName, HubSpotOrderSink.DealStageProperty)
+                && (rule.Values.Count == 0 || HubSpotTriggerEvaluator.ValueMatches(rule.Values, target)))
+                yield return $"HubSpot:OrderReceivedDealStage {target} löst HubSpot:TriggerRules:{index} ({rule.Kind}) auf {HubSpotOrderSink.DealStageProperty} aus "
+                    + "(Echo-Regel): der Autopilot würde sich selbst auslösen. Andere Stage oder andere Regel wählen.";
+        }
     }
 
     /// <summary>Property-Namen sind in HubSpot klein geschrieben; verglichen wird getrimmt und ohne Groß-/Kleinschreibung.</summary>
@@ -145,7 +174,8 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
     ];
 
     /// <summary>
-    /// Properties, die die Auftragsübernahme (<see cref="HubSpotOrderSink"/>) immer am Deal (<c>0-3</c>) schreibt. Nur ein Echo,
+    /// Properties, die die Auftragsübernahme (<see cref="HubSpotOrderSink"/>) immer am Deal (<c>0-3</c>) schreibt – auch die
+    /// Reonic-Projekt-ID („Auftrag erhalten“) und die Angebotslinks (<c>ReonicAngebot*</c>). Nur ein Echo,
     /// wenn das Arbeitsobjekt selbst der Deal ist (dann hören die Trigger-Regeln auf Deal-Properties).
     /// </summary>
     private static readonly string[] OrderSinkKeys =
@@ -156,6 +186,7 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
         HubSpotPropertyKeys.AuftragWallbox, HubSpotPropertyKeys.AuftragWallboxKw,
         HubSpotPropertyKeys.NabDatenkarte, HubSpotPropertyKeys.NabStatus, HubSpotPropertyKeys.NabFehlendeDaten,
         HubSpotPropertyKeys.NabZuletztAktualisiert,
+        HubSpotPropertyKeys.ReonicProjectId, HubSpotPropertyKeys.ReonicAngebotExtern, HubSpotPropertyKeys.ReonicAngebotIntern,
     ];
 
     /// <summary>
@@ -163,7 +194,8 @@ public sealed class HubSpotOptionsValidator : IValidateOptions<HubSpotOptions>
     /// die eigene Änderung per Webhook zurück und der Autopilot löst sich selbst aus. Geschrieben werden die Optionswerte aus
     /// <see cref="HubSpotOptions.StatusProperties"/> und in <c>Properties:Status</c> jeder Zustandsname (Vergleich je Wert), dazu
     /// freier Inhalt in <c>Properties:Fehlertext</c>, <c>:Netzbetreiber</c>, <c>:MastrNummerAnlage</c>, <c>:MastrNummerSpeicher</c> und –
-    /// nur bei <c>ObjectTypeId</c> <c>0-3</c> – die <c>Auftrag*</c>/<c>Nab*</c>-Properties der Auftragsübernahme: jede aktive Regel
+    /// nur bei <c>ObjectTypeId</c> <c>0-3</c> – die <c>Auftrag*</c>/<c>Nab*</c>-Properties der Auftragsübernahme, <c>ReonicProjectId</c> und
+    /// <c>ReonicAngebot*</c>: jede aktive Regel
     /// darauf ist ein Konflikt. Eine aktive Regel ohne Values (auch eine Datumsregel) löst bei jedem Wert aus und kollidiert deshalb mit
     /// jeder geschriebenen Property. Regeln mit nur leeren Values meldet die eigene Prüfung (kein Echo).
     /// Vergleich wie im Webhook (<see cref="HubSpotTriggerEvaluator.ValueMatches"/>: getrimmt, ohne Groß-/Kleinschreibung, Teilwerte bei „a;b“).

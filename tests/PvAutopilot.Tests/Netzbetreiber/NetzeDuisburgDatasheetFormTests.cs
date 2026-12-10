@@ -92,7 +92,8 @@ public class NetzeDuisburgDatasheetFormTests
     {
         var e3 = Gen.E3(Card(speicher: FullSpeicher()));
 
-        Assert.Equal("9,5", e3.Text(F.E3.NutzbareKapazitaet));
+        // Gesamtkapazität = Katalogsumme (10 kWh); die KI-„nutzbare Kapazität“ (9,5) überschreibt sie nicht.
+        Assert.Equal("10", e3.Text(F.E3.NutzbareKapazitaet));
         Assert.True(e3.IsChecked(F.E3.InselnetzBildend));
         Assert.Equal("Umrichter AG UX 5", e3.Text(F.E3.UmrichterHerstellerTyp));
         Assert.Equal("1", e3.Text(F.E3.UmrichterAnzahl));
@@ -130,7 +131,7 @@ public class NetzeDuisburgDatasheetFormTests
     {
         var e3 = Gen.E3(Card(speicher: Speicher));
 
-        Assert.Null(e3.Text(F.E3.NutzbareKapazitaet));
+        Assert.Equal("10", e3.Text(F.E3.NutzbareKapazitaet)); // Katalogsumme
         Assert.False(e3.IsChecked(F.E3.InselnetzBildend));
         Assert.False(e3.IsChecked(F.E3.Wechselstrom));
         Assert.False(e3.IsChecked(F.E3.Drehstrom));

@@ -33,6 +33,7 @@ public class CreatingPostBackoffTests
             ["HubSpot:TriggerRules:0:PropertyName"] = "dealstage",
             ["HubSpot:TriggerRules:0:Values:0"] = "s",
             ["Reonic:ApiKey"] = "rnc_test",
+            ["Reonic:ChecklistTemplateId"] = "tpl-1",
             ["Reonic:BaseUrl"] = "https://reonic.test/rest/v3/",
         };
         var services = new ServiceCollection();

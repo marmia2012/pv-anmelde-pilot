@@ -120,7 +120,7 @@ public class ReonicFileDownloaderTests
         var fileHandler = new StubHandler { Respond = _ => Bytes([5]) };
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Reonic:ApiKey"] = "rnc_v3_test", ["Reonic:BaseUrl"] = "https://reonic.example/rest/v3/",
+            ["Reonic:ApiKey"] = "rnc_v3_test", ["Reonic:ChecklistTemplateId"] = "tpl-1", ["Reonic:BaseUrl"] = "https://reonic.example/rest/v3/",
         }).Build();
         var services = new ServiceCollection();
         services.AddReonic(configuration);

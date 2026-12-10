@@ -70,6 +70,10 @@ public static class HubSpotPropertyKeys
     public const string NabFehlendeDaten = nameof(NabFehlendeDaten);
     public const string NabZuletztAktualisiert = nameof(NabZuletztAktualisiert);
 
+    // Angebotslinks bei „Detailplanung fertig“ (schreiben am Deal, HubSpotOrderSink.PublishOfferLinksAsync)
+    public const string ReonicAngebotExtern = nameof(ReonicAngebotExtern);
+    public const string ReonicAngebotIntern = nameof(ReonicAngebotIntern);
+
     /// <summary>Von HubSpot vorgegebene Property (kein Kundenfeld): Inhaber des Deals, Ziel für Aufgaben.</summary>
     public const string HubSpotOwnerId = "hubspot_owner_id";
 

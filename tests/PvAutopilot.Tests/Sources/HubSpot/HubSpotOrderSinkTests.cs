@@ -20,6 +20,7 @@ public class HubSpotOrderSinkTests
     private readonly InMemoryCrmWriteLedger _ledger = new();
     private readonly FixedTime _time = new(TestData.Now);
     private readonly CapturingLogger<HubSpotOrderSink> _log = new();
+    private readonly OrderTransferOptions _transfer = new();
     private readonly PvAutopilot.Tests.Core.OrderAlertRecorder _alert = new();
     private readonly List<string> _associated = [];
     private int _counter;
@@ -63,7 +64,7 @@ public class HubSpotOrderSinkTests
         return new HubSpotOrderSink(_rig.Api, once, ledger,
             new HubSpotTaskSink(_rig.Api, once, options, _time, NullLogger<HubSpotTaskSink>.Instance),
             new HubSpotDocumentArchive(_rig.Api, once, options, _time, NullLogger<HubSpotDocumentArchive>.Instance),
-            _alert, options, _log);
+            _alert, options, Microsoft.Extensions.Options.Options.Create(_transfer), _log);
     }
 
     private static readonly byte[] Pdf = [0x25, 0x50, 0x44, 0x46];

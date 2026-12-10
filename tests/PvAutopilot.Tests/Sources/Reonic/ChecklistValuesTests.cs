@@ -34,7 +34,7 @@ public class ChecklistValuesTests
     {
         // Ein Feld „Kaskadenschaltung“ ohne Key in einem anderen Block steht vor dem eigentlichen Feld.
         var values = Parse(
-            Radio("Kaskadenschaltung", null, "Nein", "Ja", "Nein"),
+            Radio("Ist eine Kaskadenschaltung geplant?", null, "Nein", "Ja", "Nein"),
             Radio("Irgendein Titel", "[key: na.kaskade]", "Ja", "Ja", "Nein"));
 
         Assert.Equal("Ja", values.Choice("na.kaskade"));
@@ -44,7 +44,7 @@ public class ChecklistValuesTests
     [Fact]
     public void Title_fallback_is_used_without_key()
     {
-        var values = Parse(Radio("  kaskadenSCHALTUNG ", null, "Nein", "Ja", "Nein"));
+        var values = Parse(Radio("  IST EINE kaskadenSCHALTUNG geplant? ", null, "Nein", "Ja", "Nein"));
 
         Assert.Equal("Nein", values.Choice("na.kaskade"));
     }
@@ -61,9 +61,9 @@ public class ChecklistValuesTests
     [Fact]
     public void Choice_is_returned_trimmed_but_otherwise_raw()
     {
-        var values = Parse(Radio("Zähler 1: Typ Zählerwechsel", null, "  Ausbau - Zähler abmelden "));
+        var values = Parse(Radio("Bestandszähler 1 – Was passiert mit dem bisherigen Zähler?", null, "  Wird gewechselt "));
 
-        Assert.Equal("Ausbau - Zähler abmelden", values.Choice("na.zaehler1.typ"));
+        Assert.Equal("Wird gewechselt", values.Choice("na.zaehler1.aktion"));
     }
 
     [Theory]
@@ -80,7 +80,7 @@ public class ChecklistValuesTests
     [Fact]
     public void Radio_without_checked_option_has_no_value()
     {
-        var values = Parse(Radio("Kaskadenschaltung", Key("na.kaskade"), null, "Ja", "Nein"));
+        var values = Parse(Radio("Ist eine Kaskadenschaltung geplant?", Key("na.kaskade"), null, "Ja", "Nein"));
 
         Assert.Null(values.Choice("na.kaskade"));
         Assert.True(values.Contains("na.kaskade"));
@@ -115,7 +115,7 @@ public class ChecklistValuesTests
     [Fact]
     public void Image_attachments_without_url_are_ignored()
     {
-        var request = new ReonicChecklistSubItem(null, false, "x", Key("na.schaltplan"), false,
+        var request = new ReonicChecklistSlot("x", Key("na.schaltplan"), false,
             [new ReonicAttachment("pdf", null), new ReonicAttachment("pdf", " ")]);
 
         var values = Parse(Image("Unterlagen", request));
@@ -159,10 +159,9 @@ public class ChecklistValuesTests
         var values = Parse(
             Radio("Dachneigung", "Hilfetext ohne Schlüssel", "30°", "30°", "45°"),
             FreeText("Bemerkung Dach", null, "steil"),
-            new ReonicChecklistItem("title", "Überschrift", null, null, false, null),
-            new ReonicChecklistItem("circuitPlan", "Schaltplan", null, null, false, null),
-            new ReonicChecklistItem("checkbox", "Kaskadenschaltung", null, null, false,
-                [new ReonicChecklistSubItem("Ja", true, null, null, false, null)]));
+            new ReonicChecklistItem("title", "Überschrift", null, null, false),
+            new ReonicChecklistItem("circuitPlan", "Schaltplan", null, null, false),
+            new ReonicChecklistItem("checkbox", "Kaskadenschaltung", null, null, false));
 
         Assert.False(values.Contains("na.kaskade"));
         Assert.Empty(values.DuplicateKeys);
@@ -171,13 +170,13 @@ public class ChecklistValuesTests
     [Fact]
     public void Fields_from_all_blocks_and_segments_are_read()
     {
-        var checklist = new ReonicChecklist("offer",
+        var checklist = new ReonicChecklist(
         [
-            new ReonicChecklistBlock("b1", "Allgemein", [new ReonicChecklistSegment("s1", "A", null, [Radio("x", Key("na.kaskade"), "Ja")])]),
-            new ReonicChecklistBlock("b2", "Netzanmeldung",
+            new ReonicChecklistBlock("Allgemein", [new ReonicChecklistSegment("A", [Radio("x", Key("na.kaskade"), "Ja")])]),
+            new ReonicChecklistBlock("Netzanmeldung",
             [
-                new ReonicChecklistSegment("s2", "B", null, []),
-                new ReonicChecklistSegment("s3", "C", DateTimeOffset.UnixEpoch, [Radio("y", Key("na.anlage.art"), "Neuerrichtung")]),
+                new ReonicChecklistSegment("B", []),
+                new ReonicChecklistSegment("C", [Radio("y", Key("na.anlage.art"), "Neuerrichtung")]),
             ]),
         ]);
 
@@ -185,5 +184,25 @@ public class ChecklistValuesTests
 
         Assert.Equal("Ja", values.Choice("na.kaskade"));
         Assert.Equal("Neuerrichtung", values.Choice("na.anlage.art"));
+    }
+
+    [Fact]
+    public void Invisible_blocks_segments_and_items_are_ignored()
+    {
+        var checklist = new ReonicChecklist(
+        [
+            new ReonicChecklistBlock("A", [new ReonicChecklistSegment("a", [Radio("x", Key("na.kaskade"), "Ja")])], Visible: false),
+            new ReonicChecklistBlock("B",
+            [
+                new ReonicChecklistSegment("b", [Radio("y", Key("na.anlage.art"), "Neuerrichtung")], Visible: false),
+                new ReonicChecklistSegment("c", [Hidden(Radio("z", Key("na.messkonzept"), "Volleinspeisung (MK1)"))]),
+            ]),
+        ]);
+
+        var values = ChecklistValues.Parse(checklist, NetzanmeldungChecklist.TitleFallback);
+
+        Assert.False(values.Contains("na.kaskade"));
+        Assert.False(values.Contains("na.anlage.art"));
+        Assert.False(values.Contains("na.messkonzept"));
     }
 }

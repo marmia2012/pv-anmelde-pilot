@@ -416,3 +416,27 @@ internal sealed class InMemoryDatasheetStore : IProductDatasheetStore
     public Task SaveAsync(ProductDatasheetValues entry, CancellationToken ct) => Task.CompletedTask;
     public Task<bool> DeleteAsync(Guid id, CancellationToken ct) => Task.FromResult(_entries.RemoveAll(e => e.Id == id) > 0);
 }
+
+/// <summary>Minimaler ZEREZ-Cache für die Prozess-Verdrahtung im Test.</summary>
+internal sealed class InMemoryZerezUnitStore : PvAutopilot.Core.Registry.IZerezUnitStore
+{
+    private readonly List<PvAutopilot.Core.Registry.ZerezUnitEntry> _entries = [];
+
+    public Task<PvAutopilot.Core.Registry.ZerezUnitEntry?> FindAsync(string zerezId, CancellationToken ct) =>
+        Task.FromResult(_entries.FirstOrDefault(e => e.ZerezId == zerezId));
+
+    public Task<PvAutopilot.Core.Registry.ZerezUnitEntry> AddOrGetAsync(PvAutopilot.Core.Registry.ZerezUnitEntry entry, CancellationToken ct)
+    {
+        var existing = _entries.FirstOrDefault(e => e.ZerezId == entry.ZerezId);
+        if (existing is null)
+            _entries.Add(entry);
+        return Task.FromResult(existing ?? entry);
+    }
+
+    public Task<IReadOnlyList<PvAutopilot.Core.Registry.ZerezUnitEntry>> ListAsync(string? zerezId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<PvAutopilot.Core.Registry.ZerezUnitEntry>>(_entries.ToList());
+
+    public Task<PvAutopilot.Core.Registry.ZerezUnitEntry?> GetAsync(Guid id, CancellationToken ct) => Task.FromResult(_entries.FirstOrDefault(e => e.Id == id));
+    public Task SaveAsync(PvAutopilot.Core.Registry.ZerezUnitEntry entry, CancellationToken ct) => Task.CompletedTask;
+    public Task<bool> DeleteAsync(Guid id, CancellationToken ct) => Task.FromResult(_entries.RemoveAll(e => e.Id == id) > 0);
+}

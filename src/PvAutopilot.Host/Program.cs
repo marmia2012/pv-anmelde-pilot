@@ -8,6 +8,7 @@ using PvAutopilot.Registries.Mastr;
 using PvAutopilot.Netzbetreiber.NetzeDuisburg;
 using PvAutopilot.Sources.Reonic;
 using PvAutopilot.Sources.SharePoint;
+using PvAutopilot.Sources.Zerez;
 using PvAutopilot.Core;
 using PvAutopilot.Host.Endpoints;
 using PvAutopilot.Infrastructure;
@@ -39,6 +40,7 @@ builder.Services
     .AddReonic(builder.Configuration)
     .AddSharePoint(builder.Configuration)
     .AddOpenAi(builder.Configuration)
+    .AddZerez(builder.Configuration)
     .AddNetzeDuisburg(builder.Configuration)
     .AddMastr(builder.Configuration);
 
