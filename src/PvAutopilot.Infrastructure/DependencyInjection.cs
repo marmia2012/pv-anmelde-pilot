@@ -53,6 +53,8 @@ public static class DependencyInjection
         services.AddScoped<IProcessRunLock, PostgresProcessRunLock>();
         services.AddScoped<OrderTransferJob>();
         services.AddScoped<IOrderTransferScheduler, HangfireOrderTransferScheduler>();
+        services.AddScoped<OfferLinksJob>();
+        services.AddScoped<IOfferLinksScheduler, HangfireOfferLinksScheduler>();
         services.AddScoped<ProcessWatchdogJob>();
         // Registriert normalerweise der Kern; TryAdd, damit es keine Doppelregistrierung gibt.
         services.TryAddScoped<ProcessWatchdog>();

@@ -13,6 +13,8 @@ public static class HubSpotPropertyKeys
     public const string KundeEmail = nameof(KundeEmail);
     public const string KundeTelefon = nameof(KundeTelefon);
     public const string KundeIban = nameof(KundeIban);
+    public const string KundeSteuernummer = nameof(KundeSteuernummer);
+    public const string KundeGeburtsdatum = nameof(KundeGeburtsdatum);
     public const string KundeStrasse = nameof(KundeStrasse);
     public const string KundeHausnummer = nameof(KundeHausnummer);
     public const string KundePlz = nameof(KundePlz);
@@ -68,6 +70,10 @@ public static class HubSpotPropertyKeys
     public const string NabFehlendeDaten = nameof(NabFehlendeDaten);
     public const string NabZuletztAktualisiert = nameof(NabZuletztAktualisiert);
 
+    // Angebotslinks bei „Detailplanung fertig“ (schreiben am Deal, HubSpotOrderSink.PublishOfferLinksAsync)
+    public const string ReonicAngebotExtern = nameof(ReonicAngebotExtern);
+    public const string ReonicAngebotIntern = nameof(ReonicAngebotIntern);
+
     /// <summary>Von HubSpot vorgegebene Property (kein Kundenfeld): Inhaber des Deals, Ziel für Aufgaben.</summary>
     public const string HubSpotOwnerId = "hubspot_owner_id";
 
@@ -83,15 +89,21 @@ public static class HubSpotPropertyKeys
     /// </summary>
     public static readonly IReadOnlyList<string> ContactKeys =
     [
-        KundeAnrede, KundeVorname, KundeNachname, KundeEmail, KundeTelefon, KundeIban,
+        KundeAnrede, KundeVorname, KundeNachname, KundeEmail, KundeTelefon, KundeIban, KundeSteuernummer, KundeGeburtsdatum,
         KundeStrasse, KundeHausnummer, KundePlz, KundeOrt, KundeAdresse,
         MastrBenutzername, MastrPasswort,
     ];
 
-    /// <summary>Alle Schlüssel, die beim Lesen des Deals für die NAB-Datenkarte abgefragt werden.</summary>
+    /// <summary>
+    /// Schlüssel, die in <see cref="HubSpotOptions.DealProperties"/> (verknüpfter Deal statt Arbeitsobjekt) stehen dürfen:
+    /// alle Datenkarten-Schlüssel und der MaStR-Login.
+    /// </summary>
+    public static IReadOnlyList<string> DealKeys => [.. DataCardKeys, MastrBenutzername, MastrPasswort];
+
+    /// <summary>Alle Schlüssel, die beim Lesen des Objekts für die NAB-Datenkarte abgefragt werden.</summary>
     public static readonly IReadOnlyList<string> DataCardKeys =
     [
-        KundeAnrede, KundeVorname, KundeNachname, KundeEmail, KundeTelefon, KundeIban,
+        KundeAnrede, KundeVorname, KundeNachname, KundeEmail, KundeTelefon, KundeIban, KundeSteuernummer, KundeGeburtsdatum,
         KundeStrasse, KundeHausnummer, KundePlz, KundeOrt, KundeAdresse,
         BetreiberVorname, BetreiberNachname,
         AnlageStrasse, AnlageHausnummer, AnlagePlz, AnlageOrt, AnlageAdresse,

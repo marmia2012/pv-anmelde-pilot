@@ -1,13 +1,18 @@
 using System.Text.Json;
+using Microsoft.Extensions.Options;
 using PvAutopilot.Core.Orders;
+using PvAutopilot.Sources.Reonic;
 using PvAutopilot.Sources.Reonic.Webhooks;
 
 namespace PvAutopilot.Host.Endpoints;
 
 /// <summary>
-/// <c>POST /webhooks/reonic</c>: Reonic meldet Ereignisse, ausgewertet wird nur <c>residentialOffer_signed</c>
-/// (→ Job „Auftragsübernahme“). Signatur ungültig oder Secret leer → 401, ungültiges JSON → 400, sonst sofort 200.
-/// Geloggt werden nur Event-Typ, Event-ID, Projekt-ID und Signatur-ID, nie der Body.
+/// <c>POST /webhooks/reonic</c>: Reonic meldet Ereignisse. Ausgewertet werden <c>residentialOffer_signed</c>
+/// (→ Job „Auftragsübernahme“), <c>residentialOffer_signatureWithdrawn</c> (→ Job, der eine Aufgabe am Deal anlegt) und
+/// <c>project_kanbanColumnChanged</c> eines Wohnprojekts in die Spalte
+/// <c>Reonic:DetailplanungFertigColumnId</c> (→ Job „Angebotslinks“, Dedupe über <c>X-Reonic-Event-Id</c> im Job).
+/// Signatur ungültig oder Secret leer → 401, ungültiges JSON → 400, sonst sofort 200.
+/// Geloggt werden nur Event-Typ, Event-ID, Projekt-ID, Signatur-ID und Spalten-ID, nie der Body.
 /// </summary>
 public static class ReonicWebhookEndpoints
 {
@@ -23,7 +28,9 @@ public static class ReonicWebhookEndpoints
 
         app.MapPost(Path, (HttpRequest request, ReonicWebhookValidator validator, IOrderTransferScheduler scheduler,
                 ILoggerFactory loggers, CancellationToken ct) =>
-            ReceiveAsync(request, validator, scheduler, loggers.CreateLogger(LoggerName), ct));
+            ReceiveAsync(request, validator, scheduler, loggers.CreateLogger(LoggerName), ct,
+                request.HttpContext.RequestServices.GetService<IOfferLinksScheduler>(),
+                request.HttpContext.RequestServices.GetService<IOptions<ReonicOptions>>()?.Value.DetailplanungFertigColumnId));
     }
 
     /// <summary>Obergrenze für den Webhook-Body; Reonic-Ereignisse sind wenige hundert Bytes.</summary>
@@ -33,8 +40,11 @@ public static class ReonicWebhookEndpoints
     /// Ohne Secret oder ohne Signatur-/Zeitstempel-Header 401, ohne den Body zu lesen. Body größer als
     /// <see cref="MaxBodyBytes"/> → 413. Sonst <see cref="Handle"/>.
     /// </summary>
+    /// <param name="offerLinks">Job „Angebotslinks“; <c>null</c> = Kanban-Ereignisse werden ignoriert.</param>
+    /// <param name="detailplanungFertigColumnId"><c>Reonic:DetailplanungFertigColumnId</c>; leer = Kanban-Ereignisse werden ignoriert.</param>
     public static async Task<IResult> ReceiveAsync(HttpRequest request, ReonicWebhookValidator validator,
-        IOrderTransferScheduler scheduler, ILogger logger, CancellationToken ct)
+        IOrderTransferScheduler scheduler, ILogger logger, CancellationToken ct,
+        IOfferLinksScheduler? offerLinks = null, string? detailplanungFertigColumnId = null)
     {
         var eventId = request.Headers[ReonicWebhookValidator.EventIdHeader].ToString();
         if (!validator.IsEnabled
@@ -58,7 +68,7 @@ public static class ReonicWebhookEndpoints
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
-        return Handle(body, request.Headers, validator, scheduler, logger);
+        return Handle(body, request.Headers, validator, scheduler, logger, offerLinks, detailplanungFertigColumnId);
     }
 
     /// <returns>Inhalt; <c>null</c>, wenn der Stream mehr als <paramref name="maxBytes"/> liefert (ohne Content-Length, chunked).</returns>
@@ -76,9 +86,45 @@ public static class ReonicWebhookEndpoints
         return buffer.ToArray();
     }
 
+    /// <summary>
+    /// <c>project_kanbanColumnChanged</c>: nur Wohnprojekte (<c>projectType = residential</c>) mit <c>newKanbanColumnId</c> =
+    /// <paramref name="detailplanungFertigColumnId"/> → Job „Angebotslinks“ (mit Event-ID zum Dedupe). Ohne <c>projectId</c> 400,
+    /// alles andere 200 ohne Job.
+    /// </summary>
+    private static IResult KanbanColumnChanged(ReonicWebhookEvent evt, string eventId, IOfferLinksScheduler? offerLinks,
+        string? detailplanungFertigColumnId, ILogger logger)
+    {
+        if (!string.Equals(evt.ProjectType, ReonicWebhookParser.ResidentialProjectType, StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogDebug("Reonic-Webhook {ReonicEventType} {ReonicEventId} ignoriert: Projekttyp {ReonicProjectType}", evt.Type, eventId, evt.ProjectType);
+            return Results.Ok();
+        }
+        if (evt.ProjectId is null)
+        {
+            logger.LogWarning("Reonic-Webhook {ReonicEventType} {ReonicEventId} abgelehnt: projectId fehlt", evt.Type, eventId);
+            return Results.BadRequest();
+        }
+
+        var column = detailplanungFertigColumnId?.Trim();
+        if (offerLinks is null || string.IsNullOrEmpty(column)
+            || !string.Equals(evt.NewKanbanColumnId, column, StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogDebug("Reonic-Webhook {ReonicEventType} {ReonicEventId} für Projekt {ReonicProjectId} ignoriert: Spalte {ReonicColumnId} ist nicht „Detailplanung fertig“",
+                evt.Type, eventId, evt.ProjectId, evt.NewKanbanColumnId);
+            return Results.Ok();
+        }
+
+        offerLinks.Enqueue(evt.ProjectId, string.IsNullOrWhiteSpace(eventId) ? null : eventId.Trim());
+        logger.LogInformation("Reonic-Webhook {ReonicEventType} {ReonicEventId}: Angebotslinks für Projekt {ReonicProjectId} eingeplant (Spalte {ReonicColumnId})",
+            evt.Type, eventId, evt.ProjectId, evt.NewKanbanColumnId);
+        return Results.Ok();
+    }
+
     /// <summary>Verarbeitung ohne HTTP-Pipeline (für Tests): Rohbody und Header rein, Ergebnis raus.</summary>
+    /// <param name="offerLinks">Job „Angebotslinks“; <c>null</c> = Kanban-Ereignisse werden ignoriert.</param>
+    /// <param name="detailplanungFertigColumnId"><c>Reonic:DetailplanungFertigColumnId</c>; leer = Kanban-Ereignisse werden ignoriert.</param>
     public static IResult Handle(byte[] body, IHeaderDictionary headers, ReonicWebhookValidator validator,
-        IOrderTransferScheduler scheduler, ILogger logger)
+        IOrderTransferScheduler scheduler, ILogger logger, IOfferLinksScheduler? offerLinks = null, string? detailplanungFertigColumnId = null)
     {
         var eventId = headers[ReonicWebhookValidator.EventIdHeader].ToString();
         if (!validator.IsValid(body, headers[ReonicWebhookValidator.SignatureHeader], headers[ReonicWebhookValidator.TimestampHeader]))
@@ -113,9 +159,20 @@ public static class ReonicWebhookEndpoints
                 return Results.Ok();
 
             case ReonicWebhookParser.SignatureWithdrawn:
-                logger.LogInformation("Reonic-Webhook {ReonicEventType} {ReonicEventId} für Projekt {ReonicProjectId}, Signatur {SignatureRequestId} nicht ausgewertet",
+                if (evt.ProjectId is null || evt.SignatureRequestId is null)
+                {
+                    logger.LogWarning("Reonic-Webhook {ReonicEventType} {ReonicEventId} abgelehnt: projectId oder signatureRequestId fehlt",
+                        evt.Type, eventId);
+                    return Results.BadRequest();
+                }
+                // Kein automatisches Zurücksetzen: nur eine Aufgabe am Deal (idempotent je Signatur).
+                scheduler.EnqueueSignatureWithdrawn(evt.ProjectId, evt.SignatureRequestId);
+                logger.LogInformation("Reonic-Webhook {ReonicEventType} {ReonicEventId}: Aufgabe zur zurückgezogenen Unterschrift für Projekt {ReonicProjectId}, Signatur {SignatureRequestId} eingeplant",
                     evt.Type, eventId, evt.ProjectId, evt.SignatureRequestId);
                 return Results.Ok();
+
+            case ReonicWebhookParser.KanbanColumnChanged:
+                return KanbanColumnChanged(evt, eventId, offerLinks, detailplanungFertigColumnId, logger);
 
             default:
                 logger.LogDebug("Reonic-Webhook {ReonicEventType} {ReonicEventId} ignoriert", evt.Type, eventId);

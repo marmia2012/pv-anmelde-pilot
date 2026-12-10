@@ -675,6 +675,12 @@ public class SchaltplanExporterTests
             Records[key] = new CrmWriteRecord { Key = key, ExternalId = externalId, CreatedAt = time.GetUtcNow() };
             return Task.FromResult(true);
         }
+
+        public Task SetAsync(string key, string externalId, CancellationToken ct)
+        {
+            Records[key] = new CrmWriteRecord { Key = key, ExternalId = externalId, CreatedAt = time.GetUtcNow() };
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class ManualTime(DateTimeOffset now) : TimeProvider

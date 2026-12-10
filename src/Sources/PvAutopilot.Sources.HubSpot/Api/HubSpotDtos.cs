@@ -24,8 +24,12 @@ public sealed record HubSpotBatchResponse(IReadOnlyList<HubSpotObject>? Results)
 /// <summary>Antwort von <c>GET crm/v4/objects/{fromType}/{id}/associations/{toType}</c>.</summary>
 public sealed record HubSpotAssociationsResponse(IReadOnlyList<HubSpotAssociation>? Results, HubSpotPaging? Paging);
 
+/// <param name="AssociationTypes">Verknüpfungstypen mit optionalem Label (benutzerdefinierte Labels, z. B. „Kunde“).</param>
 public sealed record HubSpotAssociation(
-    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] long ToObjectId);
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] long ToObjectId,
+    IReadOnlyList<HubSpotAssociationType>? AssociationTypes = null);
+
+public sealed record HubSpotAssociationType(string? Label);
 
 public sealed record HubSpotPaging(HubSpotPagingNext? Next);
 
@@ -60,3 +64,6 @@ public sealed record HubSpotPropertyOption(string? Value, string? Label);
 
 /// <summary><c>GET files/v3/files/{fileId}/signed-url</c>: zeitlich begrenzte Download-URL für private Dateien. Die URL gilt als Zugriffslink und wird nie geloggt.</summary>
 public sealed record HubSpotSignedUrl([property: PersonalData] string? Url, long? Size);
+
+/// <summary>Ein verknüpftes Objekt (ID) mit den Labels der Verknüpfung(en); Labels sind Konfigurationswerte, keine Personendaten.</summary>
+public sealed record HubSpotLinkedObject(string Id, IReadOnlyList<string> Labels);

@@ -17,7 +17,10 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddHubSpot(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<HubSpotOptions>().Bind(configuration.GetSection(HubSpotOptions.SectionName)).ValidateOnStart();
+        services.AddOptions<HubSpotOptions>().Bind(configuration.GetSection(HubSpotOptions.SectionName))
+            // "deals" → "0-3": ein Objekttyp, eine Schreibweise (Webhook-Filter, ObjectIsDeal, API-Pfade).
+            .PostConfigure(o => o.ObjectTypeId = HubSpotOptions.NormalizeObjectTypeId(o.ObjectTypeId))
+            .ValidateOnStart();
         services.AddSingleton<IValidateOptions<HubSpotOptions>, HubSpotOptionsValidator>();
         services.AddHostedService<HubSpotTriggerRulesStartupCheck>();
         services.AddSingleton<HubSpotWebhookValidator>();

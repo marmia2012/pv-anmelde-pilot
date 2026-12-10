@@ -52,13 +52,55 @@ public sealed class ReonicOptions
     public string WebhookSecret { get; set; } = string.Empty;
 
     /// <summary>
-    /// Schreibende Aufrufe an Reonic erlaubt (heute nur der PDF-Export der Checkliste, Rückfall für nicht einbettbare Schaltplan-Bilder, Scope
-    /// <c>checklists:write</c>). Default <c>false</c>: kein Export; ein früher angestoßener Export (Ledger) wird weiter gelesen.
+    /// Schreibende Aufrufe an Reonic erlaubt: (1) PDF-Export der Checkliste (Rückfall für nicht einbettbare Schaltplan-Bilder, Scope
+    /// <c>checklists:write</c>) und (2) Verschieben des Projekts nach der Unterschrift in die Spalte „Auftrag erhalten“ (Scope <c>projects:write</c>).
+    /// Default <c>false</c>: nur lesen, Vorschau im Log, kein Export (ein früher angestoßener Export (Ledger) wird weiter gelesen).
+    /// Umgebungsabhängig, deshalb per Umgebungsvariable <c>Reonic__WriteEnabled</c>.
     /// </summary>
     public bool WriteEnabled { get; set; }
 
     /// <summary>Schaltplan aus der Checkliste „Baustellendokumentation“ (Datei direkt, PDF-Export nur Rückfall).</summary>
     public SchaltplanExportOptions Schaltplan { get; set; } = new();
+
+    /// <summary>
+    /// Spalten-ID (<c>newKanbanColumnId</c>) der Kanban-Spalte „Detailplanung fertig“. Erreicht ein Wohnprojekt diese Spalte
+    /// (Webhook <c>project_kanbanColumnChanged</c>), werden die Angebotslinks an den Deal geschrieben. Leer = aus.
+    /// </summary>
+    public string DetailplanungFertigColumnId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// URL-Vorlage des externen Angebotslinks (Web-Ansicht für den Kunden; die API hat dafür kein Feld) mit den Platzhaltern
+    /// <c>{tenantId}</c> (Segment nach <c>/public/</c> in <c>customerPortalUrl</c>), <c>{projectId}</c> und <c>{variantId}</c>
+    /// (<c>primaryOfferVariantId</c>). Leer = kein externer Link (Warnung je Lauf).
+    /// </summary>
+    public string OfferWebUrlTemplate { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Kanban-Spalte „Auftrag erhalten“: dorthin verschiebt der Autopilot ein Projekt nach der Unterschrift. Leer = aus.
+    /// <see cref="ReonicKanbanColumn.Stage"/> ist die Phase des Ziel-Boards (Default <c>installation</c>).
+    /// </summary>
+    public ReonicKanbanColumn AuftragErhalten { get; set; } = new();
+}
+
+/// <summary>Kanban-Spalte in Reonic (IDs aus <c>GET /kanbanBoards</c>). Beide leer = nicht konfiguriert.</summary>
+public sealed class ReonicKanbanColumn
+{
+    public string BoardId { get; set; } = string.Empty;
+    public string ColumnId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Phase des Boards (<c>projectStage</c> aus <c>GET /kanbanBoards</c>: <c>request</c>, <c>offer</c>, <c>installation</c>,
+    /// <c>finished</c>), Default <c>installation</c>. Eine Platzierung in einer anderen Phase verschiebt das Projekt in diese Phase (Reonic-Semantik).
+    /// </summary>
+    public string Stage { get; set; } = Api.ReonicProject.StageInstallation;
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(BoardId) && !string.IsNullOrWhiteSpace(ColumnId);
+
+    /// <summary>Beide oder keiner gesetzt (Startprüfung).</summary>
+    public bool IsConsistent => string.IsNullOrWhiteSpace(BoardId) == string.IsNullOrWhiteSpace(ColumnId);
+
+    /// <summary>Nicht konfiguriert oder eine bekannte Phase (Startprüfung).</summary>
+    public bool HasKnownStage => !IsConfigured || Api.ReonicProject.StageRank(Stage) >= 0;
 }
 
 /// <summary>

@@ -54,13 +54,16 @@ public sealed record NabDataCard
     public decimal WechselrichterLeistungKw => Wechselrichter.Sum(w => w.LeistungW * w.Anzahl) / 1000m;
 }
 
+/// <summary>Steuernummer und Geburtsdatum werden vorerst nur durchgereicht (die MaStR-Klickstrecke nutzt sie später).</summary>
 public sealed record Person(
     [property: PersonalData] string? Anrede,
     [property: PersonalData] string Vorname,
     [property: PersonalData] string Nachname,
     [property: PersonalData] string? Email,
     [property: PersonalData] string? Telefon,
-    [property: PersonalData] string? Iban);
+    [property: PersonalData] string? Iban,
+    [property: PersonalData] string? Steuernummer = null,
+    [property: PersonalData] DateOnly? Geburtsdatum = null);
 
 /// <summary>PLZ und Ort bleiben lesbar (für die Netzbetreiber-Ermittlung im Log), Straße wird maskiert.</summary>
 public sealed record PostalAddress(
