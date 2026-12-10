@@ -65,7 +65,7 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
 
             form.SetText(F.E1.GeplanterInbetriebsetzungstermin, Date(card.Installationstermin));
             form.SetText(F.E1.DatumOrt, $"{adresse.Ort}, {Date(antragsdatum)}");
-            // Unterschrift des Anschlussnehmers: bewusst leer (keine Unterschrift in diesem Feature).
+            // Unterschrift des Anschlussnehmers: Bild des Errichters als Bevollmächtigter (NetzeDuisburgSignatures), das Textfeld bleibt leer.
         });
 
     /// <summary>E.2 Datenblatt Erzeugungsanlage: Erzeugungseinheiten = Wechselrichter.</summary>

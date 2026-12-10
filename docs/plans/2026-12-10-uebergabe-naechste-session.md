@@ -27,7 +27,7 @@ Die Beschlüsse aus Termin 5 waren in drei gestapelten PRs umgesetzt. Am 10.12. 
 | Mehrere Kontakte | Genommen wird der Kontakt mit dem Zuordnungslabel (`HubSpot:ContactAssociationLabel`), sonst entsteht eine Aufgabe. |
 | Schaltplan | Er wird direkt aus dem Platz „Schaltplan“ der Checkliste Baustellendokumentation geladen. Der PDF-Export mit Seitenschnitt bleibt nur als Rückfall für nicht einbettbare Bilder. |
 | ZEREZ | Gelesen wird die ZEREZ-ID aus der Reonic-Komponente. Weitere Werte kommen aus dem öffentlichen Register per Playwright (Aufnahme per codegen durch Martin), dann aus dem Katalog, zuletzt per KI. |
-| Unterschriftsbild | Es steht nur in Errichter-, Installateur- und Fachplanerfeldern: E.3, E.8, Zählerantrag und (Entscheidung 10.12.) im **Mantelbogen als Bevollmächtigter**. In E.1 und E.2 nicht, weil diese nur Felder für den Anschlussnehmer haben. |
+| Unterschriftsbild | Es steht nur in Errichter-, Installateur- und Fachplanerfeldern: E.3, E.8, Zählerantrag und (Entscheidung 10.12.) im **Mantelbogen** und in **E.1** jeweils **als Bevollmächtigter**. E.2 hat keine Unterschrift. |
 | Screenshots | Nur lokal bzw. auf dem Volume, nie in HubSpot oder im Log. |
 | Angebots-PDF, Artikel | Die Übernahme nach HubSpot entfällt (`Reonic:OrderTransfer:LineItems`/`SignedPdf` = false). |
 | Echo-Regel | Der Autopilot schreibt nie einen Wert, der eine Trigger-Regel auf derselben Property auslöst. Werte wie „bestätigt“, „Rückfrage“ und „Zugangsdaten erhalten“ setzt nur Michael. |
@@ -66,7 +66,6 @@ Die Beschlüsse aus Termin 5 waren in drei gestapelten PRs umgesetzt. Am 10.12. 
 
 ## Offen
 
-- **E.1-Unterschrift:** Michael wollte das Bild auch in E.1. E.1 hat aber nur das Feld des Anschlussnehmers. Klären, ob dort als Bevollmächtigter unterschrieben werden darf.
 - **Projekt-Trigger:** Im Testportal prüfen, ob das Anlegen des Projekts durch HubSpot bei „Auftrag erhalten“ selbst einen Start-Trigger am Projekt auslöst.
 - **Angebotslinks:** Sie werden immer an den Deal `0-3` geschrieben, auch nach der Umstellung auf das Projekt. Das ist gewollt (Links gehören zum Sales-Deal), sollte aber vor der Umstellung noch einmal bestätigt werden.
 - **Alarmtext:** Beim letzten Retry der Rückzugs-Aufgabe verweist er noch auf `order-sync`.

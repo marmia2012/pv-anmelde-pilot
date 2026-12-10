@@ -60,10 +60,10 @@ public class NetzeDuisburgReviewFixBTests
     // ---- W4 ----
 
     [Fact]
-    public void Mantelbogen_gets_the_signature_slot_as_bevollmaechtigter_and_e1_e2_do_not()
+    public void Mantelbogen_and_e1_get_the_signature_slot_as_bevollmaechtigter_and_e2_does_not()
     {
         Assert.Equal(1, Assert.Single(NetzeDuisburgSignatures.For(NetzeDuisburgForm.Mantelbogen)).Page);
-        Assert.Empty(NetzeDuisburgSignatures.For(NetzeDuisburgForm.E1));
+        Assert.Equal(0, Assert.Single(NetzeDuisburgSignatures.For(NetzeDuisburgForm.E1)).Page);
         Assert.Empty(NetzeDuisburgSignatures.For(NetzeDuisburgForm.E2));
         Assert.Single(NetzeDuisburgSignatures.For(NetzeDuisburgForm.E3));
         Assert.Single(NetzeDuisburgSignatures.For(NetzeDuisburgForm.E8));
@@ -87,6 +87,20 @@ public class NetzeDuisburgReviewFixBTests
             foreach (var other in others)
                 Assert.False(Overlaps(slot, other), $"Slot überlappt das Feld {other.Name}");
         }
+    }
+
+    [Fact]
+    public void E1_signature_lies_inside_the_anschlussnehmer_field_and_leaves_datum_ort_free()
+    {
+        var slot = Assert.Single(NetzeDuisburgSignatures.For(NetzeDuisburgForm.E1));
+        var widgets = Widgets(NetzeDuisburgForm.E1);
+        var feld = widgets.Single(w => w.Name == F.E1.Unterschrift);
+        var datumOrt = widgets.Single(w => w.Name == F.E1.DatumOrt);
+
+        Assert.Equal(feld.Page, slot.Page);
+        Assert.True(slot.X >= feld.X1 && slot.X + slot.Width <= feld.X2 && slot.Y >= feld.Y1 && slot.Y + slot.Height <= feld.Y2,
+            "Slot liegt nicht im Feld der Anschlussnehmer-Unterschrift");
+        Assert.False(Overlaps(slot, datumOrt), "Slot überlappt „Datum, Ort“");
     }
 
     [Fact]
