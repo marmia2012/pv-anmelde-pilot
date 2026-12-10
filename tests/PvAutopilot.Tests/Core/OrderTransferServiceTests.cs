@@ -59,6 +59,47 @@ internal sealed class FakeOrderSink : ICrmOrderSink
         NabCards.Add((dealId, signatureRequestId, card));
         return Task.FromResult(NabCardResult);
     }
+
+    /// <summary>Aufrufe von „Auftrag erhalten“; <see cref="ReceivedResult"/> = Rückgabe des Sinks.</summary>
+    public List<(string DealId, string Project, string Signature)> Received { get; } = [];
+    public OrderReceivedResult ReceivedResult { get; set; } = new() { Written = true, StageChanged = true, PlanningProjectIdSet = true };
+
+    public Task<OrderReceivedResult> MarkOrderReceivedAsync(string dealId, string planningProjectId, string signatureRequestId, CancellationToken ct)
+    {
+        Received.Add((dealId, planningProjectId, signatureRequestId));
+        return Task.FromResult(ReceivedResult);
+    }
+
+    /// <summary>Geschriebene Angebotslinks; <see cref="OfferLinksResult"/> = Rückgabe des Sinks.</summary>
+    public List<(string DealId, string? External, string? Internal)> OfferLinks { get; } = [];
+    public OfferLinksOutcome OfferLinksResult { get; set; } = OfferLinksOutcome.Written;
+    public bool OfferLinksConfigured { get; set; } = true;
+
+    public Task<OfferLinksOutcome> PublishOfferLinksAsync(string dealId, string? externalUrl, string? internalUrl, CancellationToken ct)
+    {
+        OfferLinks.Add((dealId, externalUrl, internalUrl));
+        return Task.FromResult(OfferLinksResult);
+    }
+}
+
+/// <summary>Kanban-Board der Planungssoftware: zählt Aufrufe, liefert ein festes Ergebnis.</summary>
+internal sealed class FakePlanningBoard : IPlanningProjectBoard
+{
+    public PlanningMoveResult Result { get; set; } = new(PlanningMoveOutcome.Moved);
+    public List<string> Moves { get; } = [];
+
+    public Task<PlanningMoveResult> MoveToOrderReceivedAsync(string planningProjectId, CancellationToken ct)
+    {
+        Moves.Add(planningProjectId);
+        return Task.FromResult(Result);
+    }
+}
+
+internal static class OrderFlowFakes
+{
+    /// <summary>Schalter der Auftragsübernahme mit Defaults (Artikel und PDF an).</summary>
+    public static Microsoft.Extensions.Options.IOptions<OrderTransferOptions> Switches(bool lineItems = true, bool signedPdf = true) =>
+        Microsoft.Extensions.Options.Options.Create(new OrderTransferOptions { LineItems = lineItems, SignedPdf = signedPdf });
 }
 
 internal sealed class OrderAlertRecorder : IOperatorAlert
@@ -88,7 +129,11 @@ public class OrderTransferServiceTests
     private readonly InMemoryCrmWriteLedger _ledger = new();
     private readonly CapturingLogger<OrderTransferService> _log = new();
 
-    private OrderTransferService Service() => new(_source, new FakePlanningSource(), _sink, _alert, _ledger, TimeProvider.System, _log);
+    private readonly FakePlanningBoard _board = new();
+    private readonly OrderTransferOptions _switches = new();
+
+    private OrderTransferService Service() => new(_source, new FakePlanningSource(), _sink, _alert, _ledger, TimeProvider.System, _board,
+        Microsoft.Extensions.Options.Options.Create(_switches), _log);
 
     private static readonly DocumentRef Pdf = new(DocumentKind.Auftrag, "reonic-signature", "https://files.example/x.pdf", "Auftrag unterschrieben.pdf");
 

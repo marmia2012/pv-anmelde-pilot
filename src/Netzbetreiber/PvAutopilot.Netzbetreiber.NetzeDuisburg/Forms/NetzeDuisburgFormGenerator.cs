@@ -12,7 +12,7 @@ namespace PvAutopilot.Netzbetreiber.NetzeDuisburg.Forms;
 /// ab „Symmetrie“ bleiben leer. Mapping je Feld: <c>docs/konzept/netze-duisburg-adapter.md</c>.
 /// </summary>
 /// <remarks>Geloggt werden nur Formularname und Anzahl der Felder, nie Inhalte.</remarks>
-public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerator> logger)
+public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerator> logger, ErrichterSignature? signature = null)
 {
     public const string PdfContentType = "application/pdf";
 
@@ -103,6 +103,11 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
             form.SetCheckBox(F.E2.VolleinspeisungNein, !volleinspeisung);
             form.SetCheckBox(F.E2.BlindleistungskompensationNichtVorhanden, true);
 
+            // Das Formular hat kein Feld für die Einheitenzertifikat-/ZEREZ-Nummer: in die Bemerkungen.
+            var zerezIds = card.Wechselrichter.Select(w => w.ZerezId).Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id!.Trim()).Distinct().ToList();
+            if (zerezIds.Count > 0)
+                bemerkungen.Add($"ZEREZ-ID Wechselrichter: {string.Join(", ", zerezIds)}");
+
             SetLines(form, F.E2.Bemerkungen, bemerkungen);
         });
 
@@ -137,7 +142,9 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
 
             form.SetText(F.E3.ErrichterAusweisNr, card.Errichter.Eintragungsnummer);
             form.SetText(F.E3.ErrichterBeiNetzbetreiber, card.Errichter.EingetragenBeiNetzbetreiber);
-            // Unterschrift Errichter, Ort/Datum: bewusst leer.
+            if (!string.IsNullOrWhiteSpace(speicher.ZerezId))
+                form.SetText(F.E3.Bemerkungen, $"ZEREZ-ID Speicher: {speicher.ZerezId.Trim()}");
+            // Unterschrift Errichter: Bild, falls konfiguriert (Fill); Ort/Datum: bewusst leer.
         });
     }
 
@@ -190,11 +197,7 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
             form.SetRadio(F.Zaehlerantrag.Auftrag, z.Auftrag);
             if (z.NummerFeld is { } nummerFeld)
                 form.SetText(nummerFeld, zaehler?.Zaehlernummer);
-            if (zaehler is null && !string.IsNullOrWhiteSpace(card.Hauptzaehlernummer))
-            {
-                // Fertigmeldung hat kein Feld für die Zählernummer; der Hauptzähler identifiziert den Anschluss.
-                form.SetText(F.Zaehlerantrag.BemerkungenInstallateur, $"Hauptzähler {card.Hauptzaehlernummer.Trim()}");
-            }
+            form.SetText(F.Zaehlerantrag.BemerkungenInstallateur, InstallateurBemerkung(card, zaehler is null));
 
             var betreiber = card.Anlagenbetreiber;
             var adresse = card.Anlagenadresse;
@@ -265,11 +268,84 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
             : F.Zaehlerantrag.MassnahmeOption.AnlageKannInBetriebGehen;
     }
 
+    /// <summary>
+    /// „Bemerkungen des Installateurs“: immer der Hinweis auf die Erzeugungsanlage (damit der Netzbetreiber den Zählerantrag der
+    /// Netzanmeldung zuordnen kann); bei der Fertigmeldung zusätzlich der Hauptzähler, der den Anschluss identifiziert (kein Feld dafür).
+    /// </summary>
+    internal static string InstallateurBemerkung(NabDataCard card, bool fertigmeldung)
+    {
+        var parts = new List<string>();
+        parts.Add(card.Module.Count > 0
+            ? $"PV-Anlage {Number(card.GesamtleistungKwp)} kWp – Netzanmeldung Erzeugungsanlage"
+            : "PV-Anlage – Netzanmeldung Erzeugungsanlage");
+        if (fertigmeldung && !string.IsNullOrWhiteSpace(card.Hauptzaehlernummer))
+            parts.Add($"Hauptzähler {card.Hauptzaehlernummer.Trim()}");
+        return string.Join("; ", parts);
+    }
+
+    /// <summary>
+    /// Mantelbogen für steuerbare Verbrauchseinrichtungen (Wallbox über der Schwelle, § 14a EnWG): separater Zähler ja,
+    /// Messkonzept MK 2, Errichter als Fachplaner. Ort/Datum bleiben leer; die Unterschrift kommt als Bild (falls konfiguriert).
+    /// </summary>
+    public GeneratedDocument CreateMantelbogen(NabDataCard card) =>
+        Fill(NetzeDuisburgForm.Mantelbogen, form =>
+        {
+            var betreiber = card.Anlagenbetreiber;
+            var adresse = card.Anlagenadresse;
+            var betreiberadresse = card.Betreiberadresse ?? card.Anlagenadresse;
+
+            form.SetText(F.Mantelbogen.ObjektStrasse, Strasse(adresse));
+            form.SetText(F.Mantelbogen.ObjektPlzOrt, PlzOrt(adresse));
+
+            form.SetText(F.Mantelbogen.NutzerName, Name(betreiber));
+            form.SetText(F.Mantelbogen.NutzerStrasse, Strasse(betreiberadresse));
+            form.SetText(F.Mantelbogen.NutzerPlzOrt, PlzOrt(betreiberadresse));
+            form.SetText(F.Mantelbogen.NutzerTelefon, betreiber.Telefon);
+            form.SetText(F.Mantelbogen.NutzerEmail, betreiber.Email);
+
+            form.SetText(F.Mantelbogen.NehmerName, Name(betreiber));
+            form.SetText(F.Mantelbogen.NehmerStrasse, Strasse(betreiberadresse));
+            form.SetText(F.Mantelbogen.NehmerPlzOrt, PlzOrt(betreiberadresse));
+            form.SetText(F.Mantelbogen.NehmerTelefon, betreiber.Telefon);
+            form.SetText(F.Mantelbogen.NehmerEmail, betreiber.Email);
+
+            form.SetRadio(F.Mantelbogen.SeparaterZaehler, F.Mantelbogen.SeparaterZaehlerOption.Ja);
+            form.SetText(F.Mantelbogen.GewuenschtesMesskonzept, MantelbogenMesskonzept);
+
+            var errichter = card.Errichter;
+            form.SetRadio(F.Mantelbogen.Fachunternehmen, F.Mantelbogen.FachunternehmenOption.Fachplaner);
+            form.SetText(F.Mantelbogen.FachFirma, errichter.Firma);
+            form.SetText(F.Mantelbogen.FachAnsprechpartner,
+                Join(" ", errichter.AnsprechpartnerVorname, errichter.AnsprechpartnerNachname));
+            form.SetText(F.Mantelbogen.FachStrasse, errichter.Strasse);
+            form.SetText(F.Mantelbogen.FachPlzOrt, errichter.PlzOrt ?? errichter.Ort);
+            form.SetText(F.Mantelbogen.FachTelefon, errichter.Telefon);
+            form.SetText(F.Mantelbogen.FachEmail, errichter.Email);
+
+            if (card.Wallbox is { } wallbox)
+            {
+                var text = $"Wallbox: {Join(" ", wallbox.Hersteller, wallbox.Modell)}, {Number(wallbox.LeistungKw)} kW"
+                    + (wallbox.Anzahl > 1 ? $", Anzahl {Number(wallbox.Anzahl)}" : "");
+                if (!string.IsNullOrWhiteSpace(wallbox.ZerezId))
+                    text += $", ZEREZ-ID {wallbox.ZerezId.Trim()}";
+                form.SetText(F.Mantelbogen.Bemerkungen, text);
+            }
+            // Ort/Datum: bewusst leer.
+        });
+
+    /// <summary>Festwert (Beschluss Termin 5): Messkonzept des separaten Zählers der steuerbaren Verbrauchseinrichtung.</summary>
+    public const string MantelbogenMesskonzept = "MK 2";
+
     private GeneratedDocument Fill(NetzeDuisburgForm kind, Action<PdfFormFiller> fill, string? fileName = null)
     {
         using var template = NetzeDuisburgTemplates.Open(kind);
         using var form = PdfFormFiller.Open(kind.ToString(), template);
         fill(form);
+        if (signature?.Image is { } image)
+        {
+            foreach (var slot in NetzeDuisburgSignatures.For(kind))
+                form.PlaceImage(image.Content, slot);
+        }
         var content = form.Save();
         logger.LogInformation(
             "Formular erzeugt: {Formular}, {GesetzteFelder} Felder gesetzt, {LeereFelder} Felder leer, {GekuerzteFelder} Felder gekürzt",
@@ -294,7 +370,9 @@ public sealed class NetzeDuisburgFormGenerator(ILogger<NetzeDuisburgFormGenerato
     /// </summary>
     private static void SetSpeicherDatenblatt(PdfFormFiller form, Batteriespeicher speicher)
     {
-        form.SetText(F.E3.NutzbareKapazitaet, speicher.NutzbareKapazitaetKwh is { } kwh ? Number(kwh) : null);
+        // Gesamtkapazität = Katalogsumme; die KI-„nutzbare Kapazität“ überschreibt sie nicht (Beschluss Termin 5, B4).
+        form.SetText(F.E3.NutzbareKapazitaet, speicher.KapazitaetKwh > 0 ? Number(speicher.KapazitaetKwh)
+            : speicher.NutzbareKapazitaetKwh is { } kwh ? Number(kwh) : null);
         if (speicher.Inselnetzfaehig == true)
             form.SetCheckBox(F.E3.InselnetzBildend, true);
         switch (speicher.Phasen)

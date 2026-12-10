@@ -38,9 +38,16 @@ public sealed class HubSpotApiClient(HttpClient http)
     }
 
     /// <summary>IDs der verknüpften Objekte (alle Seiten). Existiert das Ausgangsobjekt nicht, leer.</summary>
-    public async Task<IReadOnlyList<string>> GetAssociatedIdsAsync(string fromType, string id, string toType, CancellationToken ct)
+    public async Task<IReadOnlyList<string>> GetAssociatedIdsAsync(string fromType, string id, string toType, CancellationToken ct) =>
+        (await GetAssociationsAsync(fromType, id, toType, ct)).Select(a => a.Id).ToList();
+
+    /// <summary>
+    /// Verknüpfte Objekte (alle Seiten) mit den Labels der Verknüpfungstypen. Mehrere Verknüpfungen zum selben Objekt
+    /// werden zu einem Eintrag mit allen Labels zusammengeführt. Existiert das Ausgangsobjekt nicht, leer.
+    /// </summary>
+    public async Task<IReadOnlyList<HubSpotLinkedObject>> GetAssociationsAsync(string fromType, string id, string toType, CancellationToken ct)
     {
-        var ids = new List<string>();
+        var results = new List<HubSpotAssociation>();
         string? after = null;
         do
         {
@@ -49,12 +56,21 @@ public sealed class HubSpotApiClient(HttpClient http)
             var page = await GetOrNullAsync<HubSpotAssociationsResponse>(path, ct);
             if (page is null)
                 break;
-            ids.AddRange((page.Results ?? []).Select(r => r.ToObjectId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            results.AddRange(page.Results ?? []);
             after = page.Paging?.Next?.After;
         }
         while (!string.IsNullOrEmpty(after));
 
-        return ids.Distinct().ToList();
+        return results
+            .GroupBy(r => r.ToObjectId)
+            .Select(g => new HubSpotLinkedObject(
+                g.Key.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                g.SelectMany(r => r.AssociationTypes ?? [])
+                    .Select(t => t.Label)
+                    .Where(l => !string.IsNullOrWhiteSpace(l))
+                    .Select(l => l!.Trim())
+                    .ToList()))
+            .ToList();
     }
 
     /// <summary>Liest Objekte in Blöcken zu <see cref="BatchSize"/>. Nicht (mehr) vorhandene IDs fehlen im Ergebnis.</summary>

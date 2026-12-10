@@ -191,4 +191,10 @@ internal sealed class InMemoryCrmWriteLedger : ICrmWriteLedger
         Records[key] = new CrmWriteRecord { Key = key, ExternalId = externalId, CreatedAt = TestData.Now };
         return Task.FromResult(true);
     }
+
+    public Task SetAsync(string key, string externalId, CancellationToken ct)
+    {
+        Records[key] = new CrmWriteRecord { Key = key, ExternalId = externalId, CreatedAt = TestData.Now };
+        return Task.CompletedTask;
+    }
 }

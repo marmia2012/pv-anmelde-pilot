@@ -291,16 +291,17 @@ public class NetzeDuisburgPackageTests
     }
 
     [Theory]
-    [InlineData(ZaehlerwechselTyp.TauschZweirichtungszaehler, true)]
-    [InlineData(ZaehlerwechselTyp.Neusetzung, true)]
-    [InlineData(ZaehlerwechselTyp.UmbauKaskade, true)]
-    [InlineData(ZaehlerwechselTyp.Ausbau, false)]
-    [InlineData(ZaehlerwechselTyp.KeinWechsel, false)]
-    public void Inbetriebnahme_validation_requires_design_when_a_new_meter_is_set(ZaehlerwechselTyp typ, bool required)
+    [InlineData(ZaehlerwechselTyp.TauschZweirichtungszaehler)]
+    [InlineData(ZaehlerwechselTyp.Neusetzung)]
+    [InlineData(ZaehlerwechselTyp.UmbauKaskade)]
+    [InlineData(ZaehlerwechselTyp.Ausbau)]
+    [InlineData(ZaehlerwechselTyp.KeinWechsel)]
+    public void Inbetriebnahme_validation_does_not_require_design(ZaehlerwechselTyp typ)
     {
+        // Bauform und Einbauort stehen nicht mehr in der Reonic-Checkliste (Termin 5): leer, kein Problem.
         var problems = Adapter().Validate(SubmissionKind.Inbetriebnahme, Card(zaehler: [Zaehler(typ, null)]));
 
-        Assert.Equal(required, problems.Any(p => p.Contains("Zählerbauform")));
+        Assert.DoesNotContain(problems, p => p.Contains("Zählerbauform"));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using PvAutopilot.Core.DataCard;
 using PvAutopilot.Core.Orders;
 using PvAutopilot.Sources.Reonic.Api;
@@ -14,11 +15,13 @@ namespace PvAutopilot.Sources.Reonic;
 /// <item>Variante <c>signedVariantId</c> → alle Positionen (alle Systeme + gewählte Zusatzpakete)</item>
 /// <item>Katalog der relevanten Komponenten → Zusammenfassung über <see cref="ComponentMapper"/></item>
 /// </list>
-/// Rein lesend. Fachliche Lücken landen ohne Werte in <see cref="SignedOrder.Problems"/>.
+/// Rein lesend. Fachliche Lücken landen ohne Werte in <see cref="SignedOrder.Problems"/> – nur die, die für die eingeschalteten
+/// Schritte zählen (<see cref="OrderTransferOptions"/>): ohne Artikel keine Preisprobleme, ohne PDF kein PDF-Problem.
 /// </summary>
 public sealed class ReonicSignedOrderSource(
     ReonicApiClient api,
     ReonicFileDownloader downloader,
+    IOptions<OrderTransferOptions> transfer,
     ILogger<ReonicSignedOrderSource> logger) : ISignedOrderSource
 {
     public const string DocumentSource = "reonic-signature";
@@ -75,8 +78,12 @@ public sealed class ReonicSignedOrderSource(
         }
 
         DocumentRef? pdf = null;
+        var switches = transfer.Value;
         if (string.IsNullOrWhiteSpace(signature.SignedPdfUrl))
-            problems.Add("Reonic: kein unterschriebenes Auftrags-PDF (signedPdfUrl)");
+        {
+            if (switches.SignedPdf)
+                problems.Add("Reonic: kein unterschriebenes Auftrags-PDF (signedPdfUrl)");
+        }
         else
             pdf = new DocumentRef(DocumentKind.Auftrag, DocumentSource, signature.SignedPdfUrl, SignedPdfFileName);
 
@@ -97,7 +104,7 @@ public sealed class ReonicSignedOrderSource(
                     item.Quantity,
                     item.UnitSalesPrice?.Gross,
                     item.UnitSalesPrice?.VatRate);
-                if (position.UnitPriceGross is null)
+                if (position.UnitPriceGross is null && switches.LineItems)
                     problems.Add($"Reonic-Angebot: Position „{position.DisplayName}“ ohne Bruttopreis");
                 positions.Add(position);
             }

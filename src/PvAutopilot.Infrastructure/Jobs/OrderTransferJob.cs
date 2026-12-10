@@ -31,29 +31,48 @@ public sealed class OrderTransferJob(
         RunCoreAsync(planningProjectId, signatureRequestId, context?.GetJobParameter<int>("RetryCount") ?? 0, ct);
 
     /// <param name="retryCount">Bisherige Retries dieses Jobs (Hangfire-Jobparameter <c>RetryCount</c>).</param>
-    internal async Task RunCoreAsync(string planningProjectId, string? signatureRequestId, int retryCount, CancellationToken ct)
+    internal Task RunCoreAsync(string planningProjectId, string? signatureRequestId, int retryCount, CancellationToken ct) =>
+        RunLockedAsync(planningProjectId, signatureRequestId, retryCount, "Auftragsübernahme",
+            () => jobs.Schedule<OrderTransferJob>(j => j.RunAsync(planningProjectId, signatureRequestId, null, CancellationToken.None), RescheduleWhenBusy),
+            token => service.TransferAsync(planningProjectId, signatureRequestId, token), ct);
+
+    /// <summary>
+    /// Unterschrift zurückgezogen: Aufgabe am Deal (<see cref="OrderTransferService.SignatureWithdrawnAsync"/>), gleiches Lock,
+    /// gleiche Retries und Alarm nach dem letzten Versuch.
+    /// </summary>
+    [AutomaticRetry(Attempts = MaxRetries, DelaysInSeconds = new[] { 30, 120, 600, 1800 })]
+    public Task RunSignatureWithdrawnAsync(string planningProjectId, string signatureRequestId, PerformContext? context, CancellationToken ct) =>
+        RunSignatureWithdrawnCoreAsync(planningProjectId, signatureRequestId, context?.GetJobParameter<int>("RetryCount") ?? 0, ct);
+
+    internal Task RunSignatureWithdrawnCoreAsync(string planningProjectId, string signatureRequestId, int retryCount, CancellationToken ct) =>
+        RunLockedAsync(planningProjectId, signatureRequestId, retryCount, "Zurückgezogene Unterschrift",
+            () => jobs.Schedule<OrderTransferJob>(j => j.RunSignatureWithdrawnAsync(planningProjectId, signatureRequestId, null, CancellationToken.None), RescheduleWhenBusy),
+            token => service.SignatureWithdrawnAsync(planningProjectId, signatureRequestId, token), ct);
+
+    private async Task RunLockedAsync(string planningProjectId, string? signatureRequestId, int retryCount, string step,
+        Action reschedule, Func<CancellationToken, Task> run, CancellationToken ct)
     {
         await using var held = await runLock.TryAcquireAsync(LockId(planningProjectId), LockWait, ct);
         if (held is null)
         {
-            logger.LogInformation("Auftragsübernahme für Reonic-Projekt {ReonicProjectId} läuft bereits; Lauf in {Delay} neu eingeplant",
-                planningProjectId, RescheduleWhenBusy);
-            jobs.Schedule<OrderTransferJob>(j => j.RunAsync(planningProjectId, signatureRequestId, null, CancellationToken.None), RescheduleWhenBusy);
+            logger.LogInformation("{Step} für Reonic-Projekt {ReonicProjectId}: anderer Lauf aktiv; Lauf in {Delay} neu eingeplant",
+                step, planningProjectId, RescheduleWhenBusy);
+            reschedule();
             return;
         }
 
         try
         {
-            await service.TransferAsync(planningProjectId, signatureRequestId, ct);
+            await run(ct);
         }
         // Nur ein Shutdown ist kein Fehler; ein HttpClient-Timeout (OperationCanceledException) zählt als technischer Fehler.
         catch (Exception ex) when (!ct.IsCancellationRequested && retryCount >= MaxRetries)
         {
-            logger.LogError("Auftragsübernahme für Reonic-Projekt {ReonicProjectId} (Signatur {SignatureRequestId}) nach {RetryCount} Retries gescheitert: {ExceptionType}",
-                planningProjectId, signatureRequestId, retryCount, ex.GetType().Name);
+            logger.LogError("{Step} für Reonic-Projekt {ReonicProjectId} (Signatur {SignatureRequestId}) nach {RetryCount} Retries gescheitert: {ExceptionType}",
+                step, planningProjectId, signatureRequestId, retryCount, ex.GetType().Name);
             try
             {
-                await alert.SendAsync($"Auftragsübernahme für Reonic-Projekt {planningProjectId} gescheitert",
+                await alert.SendAsync($"{step} für Reonic-Projekt {planningProjectId} gescheitert",
                     $"Reonic-Projekt {planningProjectId}, Signatur {signatureRequestId ?? "–"}: technischer Fehler {Describe(ex)} nach allen Retries. "
                     + "Nach der Behebung über POST /admin/reonic/projects/{projectId}/order-sync nachholen.",
                     null, CancellationToken.None);
@@ -87,4 +106,7 @@ public sealed class HangfireOrderTransferScheduler(IBackgroundJobClient jobs) : 
 {
     public void Enqueue(string planningProjectId, string? signatureRequestId) =>
         jobs.Enqueue<OrderTransferJob>(j => j.RunAsync(planningProjectId, signatureRequestId, null, CancellationToken.None));
+
+    public void EnqueueSignatureWithdrawn(string planningProjectId, string signatureRequestId) =>
+        jobs.Enqueue<OrderTransferJob>(j => j.RunSignatureWithdrawnAsync(planningProjectId, signatureRequestId, null, CancellationToken.None));
 }

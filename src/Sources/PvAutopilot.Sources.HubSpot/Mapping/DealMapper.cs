@@ -14,12 +14,17 @@ namespace PvAutopilot.Sources.HubSpot.Mapping;
 /// </summary>
 public static class DealMapper
 {
-    public sealed record Result(CrmProjectData Data, IReadOnlyList<string> MissingKeys);
+    /// <param name="MissingKeys">Fehlende oder ungültige Pflicht-/Plausibilitätswerte (Datenkarten-Lücke).</param>
+    public sealed record Result(CrmProjectData Data, IReadOnlyList<string> MissingKeys)
+    {
+        /// <summary>Ungültige optionale Werte, die leer bleiben statt eine Lücke zu sein (z. B. <c>KundeGeburtsdatum</c>); nur Schlüssel, nie Werte.</summary>
+        public IReadOnlyList<string> IgnoredKeys { get; init; } = [];
+    }
 
     /// <param name="contact">Verknüpfter Kontakt für die Schlüssel in <see cref="HubSpotOptions.ContactProperties"/>; <c>null</c>, wenn nicht gelesen.</param>
-    public static Result Map(HubSpotObject deal, HubSpotOptions options, HubSpotObject? contact = null)
+    public static Result Map(HubSpotObject deal, HubSpotOptions options, HubSpotObject? contact = null, HubSpotObject? linkedDeal = null)
     {
-        var ctx = new Context(deal, contact, options);
+        var ctx = new Context(deal, contact, linkedDeal, options);
 
         // Anlagenort: eigene Anlage-Felder, sonst die Kundenadresse (dann Pflicht).
         var abweichenderAnlagenort = ctx.HasAny(K.AnlageStrasse, K.AnlageHausnummer, K.AnlagePlz, K.AnlageOrt, K.AnlageAdresse);
@@ -31,7 +36,7 @@ public static class DealMapper
         // Bei abweichendem Anlagenort ist sie kein Pflichtfeld: Lücken werden nicht gemeldet (eigener Kontext, Probleme
         // verworfen), der Aggregator nimmt dann die Anlagenadresse.
         var betreiberadresse = abweichenderAnlagenort
-            ? new Context(deal, contact, options).Address("Kundenadresse", K.KundeStrasse, K.KundeHausnummer, K.KundePlz, K.KundeOrt, K.KundeAdresse)
+            ? new Context(deal, contact, linkedDeal, options).Address("Kundenadresse", K.KundeStrasse, K.KundeHausnummer, K.KundePlz, K.KundeOrt, K.KundeAdresse)
             : anlagenadresse;
 
         var data = new CrmProjectData
@@ -47,34 +52,42 @@ public static class DealMapper
             Installationstermin = Later(ctx.Date(K.TerminElektroinstallation), ctx.Date(K.TerminDachmontage)),
             Problems = ctx.Problems,
         };
-        return new Result(data, ctx.MissingKeys);
+        return new Result(data, ctx.MissingKeys) { IgnoredKeys = ctx.IgnoredKeys };
     }
 
     /// <summary>Anzahl nicht-leerer, konfigurierter Felder aus Deal und Kontakt (für das Log).</summary>
-    public static int CountFilled(HubSpotObject deal, HubSpotOptions options, HubSpotObject? contact = null) =>
-        K.DataCardKeys.Count(key => ResolveValue(deal, contact, options, key) is not null);
+    public static int CountFilled(HubSpotObject deal, HubSpotOptions options, HubSpotObject? contact = null, HubSpotObject? linkedDeal = null) =>
+        K.DataCardKeys.Count(key => ResolveValue(deal, contact, options, key, linkedDeal) is not null);
 
     /// <summary>
     /// Wert zum fachlichen Schlüssel: steht er in <see cref="HubSpotOptions.ContactProperties"/>, vom Kontakt
-    /// (<c>null</c>, wenn kein Kontakt gelesen wurde), sonst vom Deal.
+    /// (<c>null</c>, wenn kein Kontakt gelesen wurde); steht er in <see cref="HubSpotOptions.DealProperties"/> (Objekt ist kein
+    /// Deal), vom verknüpften Deal (<c>null</c>, wenn keiner gelesen wurde); sonst vom Objekt.
     /// </summary>
-    public static string? ResolveValue(HubSpotObject deal, HubSpotObject? contact, HubSpotOptions options, string key) =>
+    public static string? ResolveValue(HubSpotObject deal, HubSpotObject? contact, HubSpotOptions options, string key, HubSpotObject? linkedDeal = null) =>
         options.ContactPropertyName(key) is { } contactName
             ? contact?.Value(contactName)
-            : deal.Value(options.PropertyName(key));
+            : IsLinkedDeal(options, key)
+                ? linkedDeal?.Value(options.DealPropertyName(key))
+                : deal.Value(options.PropertyName(key));
+
+    private static bool IsLinkedDeal(HubSpotOptions options, string key) =>
+        !options.ObjectIsDeal && options.DealPropertyName(key) is not null;
 
     private static DateOnly? Later(DateOnly? a, DateOnly? b) =>
         a is null ? b : b is null ? a : a > b ? a : b;
 
-    private sealed class Context(HubSpotObject deal, HubSpotObject? contact, HubSpotOptions options)
+    private sealed class Context(HubSpotObject deal, HubSpotObject? contact, HubSpotObject? linkedDeal, HubSpotOptions options)
     {
         public List<string> Problems { get; } = [];
         public List<string> MissingKeys { get; } = [];
+        public List<string> IgnoredKeys { get; } = [];
 
-        public string? Get(string key) => ResolveValue(deal, contact, options, key);
+        public string? Get(string key) => ResolveValue(deal, contact, options, key, linkedDeal);
 
         /// <summary>Schlüsselname für Lückentexte; stammt der Wert vom Kontakt, mit Quelle („KundeVorname (Kontakt)“).</summary>
-        private string Source(string key) => options.ContactPropertyName(key) is not null ? $"{key} (Kontakt)" : key;
+        private string Source(string key) =>
+            options.ContactPropertyName(key) is not null ? $"{key} (Kontakt)" : IsLinkedDeal(options, key) ? $"{key} (Deal)" : key;
 
         public bool HasAny(params string[] keys) => keys.Any(k => Get(k) is not null);
 
@@ -109,7 +122,9 @@ public static class DealMapper
                 nachname,
                 Get(K.KundeEmail),
                 Get(K.KundeTelefon),
-                Get(K.KundeIban)?.Replace(" ", string.Empty, StringComparison.Ordinal));
+                Get(K.KundeIban)?.Replace(" ", string.Empty, StringComparison.Ordinal),
+                Get(K.KundeSteuernummer),
+                OptionalDate(K.KundeGeburtsdatum));
         }
 
         /// <summary>Getrennte Felder haben Vorrang; sonst wird die einzeilige Adresse zerlegt.</summary>
@@ -216,6 +231,20 @@ public static class DealMapper
             if (HubSpotDate.TryParse(value, options.ResolveTimeZone(), out var date))
                 return date;
             Missing($"{key}: kein gültiges Datum", key);
+            return null;
+        }
+
+        /// <summary>
+        /// Wie <see cref="Date"/>, aber für optionale Werte (Geburtsdatum, nur durchgereicht): ungültig = Feld leer und Schlüssel
+        /// in <see cref="IgnoredKeys"/> (Warnung im Log ohne Wert), keine Datenkarten-Lücke.
+        /// </summary>
+        public DateOnly? OptionalDate(string key)
+        {
+            if (Get(key) is not { } value)
+                return null;
+            if (HubSpotDate.TryParse(value, options.ResolveTimeZone(), out var date))
+                return date;
+            IgnoredKeys.Add(key);
             return null;
         }
     }

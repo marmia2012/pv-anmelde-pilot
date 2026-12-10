@@ -290,7 +290,7 @@ public class NetzeDuisburgFormGeneratorTests
     {
         var e3 = E3();
 
-        Assert.Null(e3.Text(F.E3.NutzbareKapazitaet));
+        Assert.Equal("10", e3.Text(F.E3.NutzbareKapazitaet)); // Katalogsumme
         Assert.Null(e3.Text(F.E3.UmrichterHerstellerTyp));
         Assert.Null(e3.Text(F.E3.UmrichterAnzahl));
         Assert.Null(e3.Text(F.E3.UmrichterVerschiebungsfaktor));
