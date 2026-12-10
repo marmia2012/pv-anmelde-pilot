@@ -16,7 +16,7 @@ Die Beschlüsse aus Termin 5 waren in drei gestapelten PRs umgesetzt. Am 10.12. 
 - **Tests:** Auf #9 laufen 2050 Tests grün. Der Inhalt ist identisch mit dem getesteten Stand von #11.
 - **Qualitätssicherung:** Jedes Feature hatte ein Review (Opus) und zwei Runden Mutationsprüfung. Am Ende wird jede Mutation erkannt.
 - **Konflikte:** Zwischen A, C und B sind sie aufgelöst. A, B und C liegen jetzt zusammen auf `feature/hubspot-project`.
-- **Worktrees:** `C:\projects\pv-anmelde-pilot-wt-b` (B) und `C:\projects\pv-anmelde-pilot-wt-c` (C) gibt es noch. Sie werden nicht mehr gebraucht. Entfernen mit `git worktree remove`.
+- **Worktrees:** `wt-b` und `wt-c` sind am 10.12. entfernt worden. Die Branches gibt es noch.
 - **Hauptverzeichnis:** `c:\projects\pv-anmelde-pilot` steht auf `feature/hubspot-project`.
 
 ## Entscheidungen von Martin (09./10.12.), die nicht im Protokoll stehen
