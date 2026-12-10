@@ -186,7 +186,7 @@ Paket 8 („Änderungen vor der Fertigmeldung“) ist hier nur Konzept, Paket 9 
   - nur lesend, öffentliche Seite, kein Login
 - **Cache** je ZEREZ-ID in Postgres (Migration `ZerezUnits`), Admin-Endpunkt zum Ansehen, Korrigieren und Löschen wie beim Datenblatt-Cache.
 - **Werte-Reihenfolge** in der Aggregation: ZEREZ → Katalog → KI-Datenblatt. Je Wert wird die Quelle protokolliert (Debug, nur Feldname und Quelle).
-- **Formulare und Portal:** Die ZEREZ-ID kommt in die Zertifikats- bzw. Registerfelder von E.2/E.3/E.8, sonst in die Bemerkungen. Das Portal-Feld folgt der Nachaufnahme (Selektor-Platzhalter).
+- **Formulare und Portal:** Die ZEREZ-ID kommt in die Zertifikats- bzw. Registerfelder von E.2/E.3/E.8, sonst in die Bemerkungen. Das Portal-Feld folgt der Nachaufnahme (Selektor-Platzhalter). **Abweichung (Review 10.12.):** Die Zertifikatsfelder in E.2/E.3/E.8 sind reine Checkboxen; E.2 und E.3 haben ein Bemerkungsfeld (dort steht die ZEREZ-ID), **E.8 hat weder Bemerkungs- noch Freitextfeld** (geprüft: nur Anschrift, Errichter, Leistungen, Haken, Kennlinien, Datum, Unterschriften). Die ZEREZ-ID steht deshalb nicht im E.8; sie liegt dem Netzbetreiber über E.2/E.3 derselben Anmeldung vor. Alternative nur per Text-Overlay auf die Seite – nicht umgesetzt, mit Michael klären.
 
 ### B4 Speicher-Gesamtkapazität
 - Es gilt die Gesamtkapazität aus dem Katalog (Summe der Positionen). Ein KI-Wert „nutzbare Kapazität“ wird nicht mit der Anzahl multipliziert und übersteuert die Katalogsumme nicht, wenn beide vorhanden sind.
@@ -208,7 +208,7 @@ Paket 8 („Änderungen vor der Fertigmeldung“) ist hier nur Konzept, Paket 9 
 
 ### B7 Unterschrift als Bild
 - **Quelle:** `Errichter__UnterschriftBildPfad` (Datei auf dem Volume) oder `Errichter__UnterschriftBildBase64` (ENV). Nie ins Repo.
-- **Einbettung:** PNG/JPEG mit PDFsharp **nur in die Unterschriftsfelder des Errichters/Installateurs bzw. Fachplaners** (E.1, E.3, E.8, Zählerantrag, Mantelbogen, soweit vorhanden). Die Liste der Felder steht zentral im Code. Felder des Anschlussnehmers bleiben leer (Entscheidung Martin, 09.12.).
+- **Einbettung:** PNG/JPEG mit PDFsharp **nur in die Unterschriftsfelder des Errichters/Installateurs bzw. Fachplaners** (E.3, E.8, Zählerantrag; E.1 hat nur die Anschlussnehmer-Unterschrift, der **Mantelbogen** hat nur „Anschlussnutzer/Beauftragter/Bevollmächtigter“ und bekommt bis zur Klärung mit Michael kein Bild – Review 10.12.). Die Liste der Felder steht zentral im Code. Felder des Anschlussnehmers bleiben leer (Entscheidung Martin, 09.12.).
 - Fehlt das Bild → Felder leer und Warnung beim Start, kein Fehler.
 
 ### B8 Screenshots je Portalseite (DryRun, nur lokal)

@@ -77,6 +77,25 @@ public class NabDataCardAggregatorTests
         Assert.Equal(reonic, result.Card!.Installationsart);
     }
 
+    [Theory]
+    [InlineData(Einspeiseart.Teileinspeisung, Einspeiseart.Volleinspeisung, true)]
+    [InlineData(Einspeiseart.Volleinspeisung, Einspeiseart.Teileinspeisung, true)]
+    [InlineData(Einspeiseart.Volleinspeisung, Einspeiseart.Volleinspeisung, false)]
+    [InlineData(Einspeiseart.Teileinspeisung, Einspeiseart.Teileinspeisung, false)]
+    [InlineData(null, Einspeiseart.Volleinspeisung, false)]
+    [InlineData(Einspeiseart.Teileinspeisung, null, false)]
+    public async Task Einspeiseart_contradiction_between_hubspot_and_reonic_messkonzept_is_reported(
+        Einspeiseart? hubSpot, Einspeiseart? reonic, bool expected)
+    {
+        _crm = _crm with { Einspeiseart = hubSpot };
+        _plan = _plan with { Einspeiseart = reonic };
+
+        var result = await Aggregate();
+
+        Assert.Equal(expected, result.MissingFields.Any(m => m.StartsWith("Widerspruch") && m.Contains("Einspeiseart")));
+        Assert.Equal(expected, !result.IsComplete);
+    }
+
     [Fact]
     public async Task No_contradiction_check_without_hubspot_value()
     {

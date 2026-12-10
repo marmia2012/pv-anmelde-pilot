@@ -66,8 +66,12 @@ public sealed class NetzeDuisburgAdapter(
     NetzeDuisburgMailChannel mailChannel,
     NetzeDuisburgPortalChannel portalChannel,
     NetzeDuisburgFormGenerator forms,
-    ILogger<NetzeDuisburgAdapter> logger) : INetzbetreiberAdapter
+    ILogger<NetzeDuisburgAdapter> logger,
+    IOptions<SubmissionOptions>? submission = null) : INetzbetreiberAdapter
 {
+    /// <summary>Kennt das Portal eine Upload-Zeile für den Mantelbogen? In Tests überschreibbar.</summary>
+    internal bool MantelbogenUploadKnown { get; init; } = NetzeDuisburgSelectors.UploadFor(NetzeDuisburgForm.Mantelbogen, null).IsSet;
+
     public const string NetzbetreiberCode = "netze-duisburg";
 
     /// <summary>Oberhalb dieser Leistung gilt ein anderes Verfahren, das noch nicht automatisiert ist.</summary>
@@ -163,6 +167,16 @@ public sealed class NetzeDuisburgAdapter(
             problems.Add("Keine Wechselrichter erfasst.");
         if (string.IsNullOrWhiteSpace(card.Hauptzaehlernummer))
             problems.Add("Hauptzählernummer fehlt (Anschlussobjekt wird darüber ermittelt).");
+
+        // Mantelbogen nötig, aber im Portal keine Upload-Zeile aufgenommen: schon vor dem Öffnen der Portalsitzung ein fachliches
+        // Problem (der Versand bräche erst beim Upload ab). Im DryRun nur Warnung, damit die Testläufe weiterlaufen.
+        if (MantelbogenNoetig(card) && options.Value.Channel == NetzeDuisburgChannelKind.Portal && !MantelbogenUploadKnown)
+        {
+            if (submission?.Value.Mode == SubmissionMode.DryRun)
+                logger.LogWarning("Mantelbogen nötig, aber die Portal-Upload-Zeile ist nicht aufgenommen: im DryRun nur Hinweis");
+            else
+                problems.Add("Mantelbogen nötig (Wallbox über der Schwelle), aber die Portal-Upload-Zeile dafür ist noch nicht aufgenommen – manuell einreichen.");
+        }
 
         foreach (var required in options.Value.EffectiveRequiredAttachments.Distinct())
         {

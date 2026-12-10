@@ -43,6 +43,9 @@ public class ReonicSchaltplanApiTests
         using var body = System.Text.Json.JsonDocument.Parse(recorder.Bodies[0]);
         Assert.False(body.RootElement.GetProperty("showContactDetails").GetBoolean());
         Assert.False(body.RootElement.GetProperty("showIrrelevant").GetBoolean());
+        // Kein Beispielbild und kein Titelblatt im Export (sonst landen sie im Seitenschnitt).
+        Assert.False(body.RootElement.GetProperty("showExamples").GetBoolean());
+        Assert.False(body.RootElement.GetProperty("showTitle").GetBoolean());
     }
 
     [Theory]

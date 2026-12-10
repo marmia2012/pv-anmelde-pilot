@@ -43,6 +43,8 @@ public static class ChecklistMapper
         var problems = new List<string>();
         problems.AddRange(values.DuplicateKeys.Distinct().Select(k => $"Checkliste: Feld {k} ist mehrfach vorhanden"));
 
+        problems.AddRange(values.UnexpectedTypes.Select(t => $"Checkliste: Feld {t} hat einen unerwarteten Typ und wird nicht gelesen"));
+
         var documents = new List<DocumentRef>();
         AddAttachments(values, Keys.FotoHauptzaehler, DocumentKind.FotoHauptzaehler, "Foto Hauptstromzähler", problems, documents);
         AddAttachments(values, Keys.FotoZaehlerschrank, DocumentKind.FotoZaehlerschrank, "Foto Zählerschrank", problems, documents);

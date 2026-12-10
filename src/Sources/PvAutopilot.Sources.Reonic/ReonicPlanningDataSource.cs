@@ -15,7 +15,7 @@ namespace PvAutopilot.Sources.Reonic;
 /// <item>Projekt → Hauptzählernummer (<c>meterNumber</c>); Signaturanfragen → die gegebene (Auftragsübernahme), sonst die jüngste mit Status <c>signed</c> (<c>signedVariantId</c>)</item>
 /// <item>unterschriebene Variante → Positionen; je Position die angebotene Komponentenversion aus dem Katalog</item>
 /// <item>Checkliste „Beratung“ (<see cref="ReonicOptions.ChecklistTemplateId"/>) → Vor-Ort-Angaben, Fotos, Schaltplan-Fallback</item>
-/// <item>Schaltplan aus dem PDF-Export der Baustellendokumentation (<see cref="SchaltplanExporter"/>), nur für die Netzanmeldung
+/// <item>Schaltplan aus der Baustellendokumentation (<see cref="SchaltplanExporter"/>: Datei direkt, Export nur Rückfall), nur für die Netzanmeldung
 /// (ohne <c>signatureRequestId</c>; die Auftragsübernahme braucht keinen Schaltplan und stößt keinen Export an)</item>
 /// <item>ZEREZ-ID je Wechselrichter/Speicher aus dem konfigurierten Feld der Komponente (<see cref="ReonicOptions.ZerezId"/>)</item>
 /// </list>
@@ -52,7 +52,7 @@ public sealed class ReonicPlanningDataSource(
         IReadOnlyList<DocumentRef> checklistDocuments = checklistData?.Dokumente ?? [];
         var warnings = new List<string>();
         if (schaltplan is { IsEnabled: true } && signatureRequestId is null)
-            checklistDocuments = await ApplySchaltplanExportAsync(project.Id, checklistDocuments, problems, warnings, ct);
+            checklistDocuments = await ApplySiteSchaltplanAsync(project.Id, checklistDocuments, problems, warnings, ct);
 
         logger.LogInformation(
             "Reonic-Projekt {ReonicProjectId} gelesen: {ComponentCount} Positionen, {ProblemCount} Lücken, {WarningCount} Hinweise",
@@ -79,14 +79,14 @@ public sealed class ReonicPlanningDataSource(
     }
 
     /// <summary>
-    /// Schaltplan aus dem Export der Baustellendokumentation; der Platz in der Checkliste „Beratung“ ist der Fallback:
+    /// Schaltplan aus der Baustellendokumentation; der Platz in der Checkliste „Beratung“ ist der Fallback:
     /// <list type="bullet">
-    /// <item>Export gefunden → er ersetzt den Platz (dessen Dateien und Lücken entfallen).</item>
-    /// <item>Export mit Problem, Platz gefüllt → Platz gilt, das Problem wird zum Hinweis.</item>
-    /// <item>Export mit Problem, Platz leer → fachliches Problem; fehlende Schreibfreigabe im DryRun nur Hinweis.</item>
+    /// <item>Schaltplan gefunden → er ersetzt den Platz (dessen Dateien und Lücken entfallen).</item>
+    /// <item>Problem, Platz gefüllt → Platz gilt, das Problem wird zum Hinweis.</item>
+    /// <item>Problem, Platz leer → fachliches Problem; fehlende Schreibfreigabe im DryRun nur Hinweis.</item>
     /// </list>
     /// </summary>
-    private async Task<IReadOnlyList<DocumentRef>> ApplySchaltplanExportAsync(
+    private async Task<IReadOnlyList<DocumentRef>> ApplySiteSchaltplanAsync(
         string projectId, IReadOnlyList<DocumentRef> checklistDocuments, List<string> problems, List<string> warnings, CancellationToken ct)
     {
         var outcome = await schaltplan!.GetAsync(projectId, ct);

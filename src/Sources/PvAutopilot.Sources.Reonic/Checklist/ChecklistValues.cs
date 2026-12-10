@@ -36,11 +36,18 @@ public sealed partial class ChecklistValues
     private readonly Dictionary<string, IReadOnlyList<ReonicAttachment>> _attachments = [];
     private readonly HashSet<string> _found = [];
     private readonly List<string> _duplicateKeys = [];
+    private readonly List<string> _unexpectedTypes = [];
 
     private ChecklistValues() { }
 
     /// <summary>Schlüssel, die mehrfach vorkommen. Gewertet wird jeweils das erste Vorkommen.</summary>
     public IReadOnlyList<string> DuplicateKeys => _duplicateKeys;
+
+    /// <summary>
+    /// Schlüssel von Feldern, die per Titel erkannt wurden, aber einen unerwarteten Typ haben (z. B. `checkboxes` statt `selection`):
+    /// Der Wert wird nicht gelesen; still leer wäre falsch. Nur Schlüssel und Typ, nie Werte.
+    /// </summary>
+    public IReadOnlyList<string> UnexpectedTypes => _unexpectedTypes;
 
     public static ChecklistValues Parse(ReonicChecklist checklist, IReadOnlyDictionary<string, string> titleFallback)
     {
@@ -52,6 +59,16 @@ public sealed partial class ChecklistValues
         foreach (var field in fields)
             if (KeyFromDescription(field.Description) is { } key)
                 values.Read(key, field);
+
+        foreach (var block in checklist.Blocks.Where(b => b.Visible))
+        foreach (var segment in block.Segments.Where(s => s.Visible))
+        foreach (var item in segment.Items.Where(i => i.Visible && i.Type is not ("selection" or "freetext" or "files")))
+        {
+            var known = titleFallback.GetValueOrDefault(ChecklistText.Normalize(item.Title))
+                ?? (KeyFromDescription(item.Description));
+            if (known is not null)
+                values._unexpectedTypes.Add($"{known} ({item.Type})");
+        }
 
         var explicitKeys = values._found.ToHashSet();
         foreach (var field in fields)

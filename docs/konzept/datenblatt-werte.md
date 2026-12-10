@@ -48,7 +48,7 @@ Alle Werte sind nullable: `null` = im Datenblatt nicht angegeben. Die KI bekommt
 Reihenfolge je Wert: **ZEREZ → Katalog → KI** (Quelle je Wert im Debug-Log, nur Feldname und Quelle). ZEREZ liefert Scheinleistung (`ScheinleistungKva` aus „max. Scheinleistung“), Bemessungsstrom sowie beim Speicher Wirk-/Scheinleistung und Strom; cosφ, U>, Phasen, nutzbare Kapazität und Kopplung bleiben Katalog/KI. Die ZEREZ-ID kommt aus Reonic ([reonic-adapter.md](reonic-adapter.md)).
 
 - `IUnitRegister` (Core) → `PlaywrightUnitRegister` (`src/Sources/PvAutopilot.Sources.Zerez`): nur lesend, ohne Login, Selektoren zentral in `ZerezSelectors` (Platzhalter bis zur Aufnahme per Codegen; **ohne aufgenommene Selektoren ist der Leser inaktiv**, Warnung beim Start). Ergebnisse (`RegisteredUnit`) werden im Postgres-Cache `zerez_units` gehalten (Migration `ZerezUnits`); ein Treffer im Cache ruft den Leser nicht mehr auf, „nicht gefunden“ wird nicht gespeichert. Admin-Endpunkte zum Ansehen, Korrigieren (Herkunft `manuell`, hat Vorrang) und Löschen: [konfiguration.md](../konfiguration.md).
-- Die ZEREZ-ID steht in E.2/E.3 in den **Bemerkungen** (die Formulare haben kein Feld für die Zertifikatsnummer; E.8 hat kein Bemerkungsfeld).
+- Die ZEREZ-ID steht in E.2/E.3 in den **Bemerkungen** (die Formulare haben kein Feld für die Zertifikatsnummer). **E.8 hat weder Bemerkungs- noch Freitextfeld**, dort steht die ZEREZ-ID nicht (bewusste Abweichung, mit Michael klären).
 - Im Log nie Seiteninhalte, nur ID und Trefferzahlen.
 
 ## Gesamtkapazität des Speichers (B4, geschlossen)

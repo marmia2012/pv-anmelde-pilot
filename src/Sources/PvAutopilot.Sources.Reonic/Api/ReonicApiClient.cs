@@ -52,9 +52,13 @@ public sealed class ReonicApiClient(HttpClient http)
     public async Task<ChecklistExportResult> ExportChecklistAsync(string projectId, string checklistTemplateId, CancellationToken ct)
     {
         var path = $"checklists/{Escape(projectId)}/{Escape(checklistTemplateId)}/export";
-        // Spec 3.25.0: ohne Kontaktdaten (Default false, hier ausdrücklich), ohne „irrelevant“ markierte Items. Der Dateiname
+        // Spec 3.25.0: ohne Kontaktdaten (Default false, hier ausdrücklich), ohne „irrelevant“ markierte Items, ohne Beispielbilder
+        // (sonst landete das Beispielbild des Schaltplan-Platzes im Schnitt) und ohne Titelblatt. Der Dateiname
         // ist fest (keine Kundendaten) und macht die Datei in Reonic als Export des Autopiloten erkennbar.
-        var options = new { fileName = "PV-Pilot Schaltplan-Export", showContactDetails = false, showIrrelevant = false };
+        var options = new
+        {
+            fileName = "PV-Pilot Schaltplan-Export", showContactDetails = false, showIrrelevant = false, showExamples = false, showTitle = false,
+        };
         using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(options) };
         request.Options.Set(ExponentialBackoffHandler.RateLimitOnly, true);
         using var response = await http.SendAsync(request, ct);

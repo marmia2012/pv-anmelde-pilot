@@ -11,7 +11,7 @@ Das Dokument für Michael ist [reonic-checkliste.md](reonic-checkliste.md). Der 
 | Wp, AC-Leistung, Phasen, Kapazität, Ladeleistung | Katalog, **angebotene** Komponentenversion (`componentVersionId`) | 4.1 |
 | Datenblätter | Katalog `datasheetUrl` | 4.1 / 4.7 |
 | Hauptzählernummer | Projektfeld `meterNumber` | 4.3 |
-| Schaltplan | PDF-Export der Checkliste „Baustellendokumentation“ (`Reonic:Schaltplan:*`), Fallback: Platz „Übersichtsschaltplan“ der Beratung | siehe „Schaltplan aus der Baustellendokumentation“ unten |
+| Schaltplan | Datei im Schaltplan-Platz der Checkliste „Baustellendokumentation“ (`Reonic:Schaltplan:*`; PDF-Export nur Rückfall), Fallback: Platz „Übersichtsschaltplan“ der Beratung | siehe „Schaltplan aus der Baustellendokumentation“ unten |
 | Kaskade, Bestandszähler 1–4, Neuerrichtung/Erweiterung, Messkonzept, Fotos, Schaltplan-Fallback | Checkliste „Beratung“ (Vorlage `Reonic:ChecklistTemplateId`, Segment „Netzanmeldung – Zähler und Messkonzept“), seit Termin 5 (09.12.2026) | siehe „Checkliste Beratung“ unten |
 | ZEREZ-ID je Wechselrichter/Speicher (Wallbox optional) | Komponentenfeld laut `Reonic:ZerezId:Field`/`Pattern` (Default `articleNumber`) | siehe „ZEREZ-ID“ unten |
 | Formularwerte aus Datenblättern (kVA, Kopplung, nutzbare kWh, Inselnetz …) | noch nicht umgesetzt (Produktstamm + KI) | 4.7 |
@@ -42,43 +42,55 @@ Typen: `selection` (`selectedOptionId` + `options[{id,title}]`), `freetext` (`te
 
 ## Schaltplan aus der Baustellendokumentation
 
-Beschluss 09.12.2026 (Plan B2): Der Schaltplan kommt aus dem **PDF-Export der Checkliste „Baustellendokumentation“**. Code: `Schaltplan/SchaltplanExporter`, aufgerufen von `ReonicPlanningDataSource` nur für die Netzanmeldung (ohne `signatureRequestId`; die Auftragsübernahme stößt keinen Export an). Konfiguration: `Reonic:Schaltplan:ChecklistTemplateId` (leer = aus), `Reonic:Schaltplan:PageMarker` (Default „Schaltplan“), `Reonic:WriteEnabled` (Default `false`), siehe [konfiguration.md](../konfiguration.md#reonic-reonic).
+Beschluss 09.12.2026 (Plan B2), überarbeitet nach Review 10.12.: Der Schaltplan kommt aus der Checkliste **„Baustellendokumentation“**. Regelfall ist der **Direktweg**: Die dort hochgeladene Datei wird direkt geladen. Der PDF-Export der Checkliste mit Seitenschnitt ist nur noch Rückfall. Code: `Schaltplan/SchaltplanExporter`, `SchaltplanAttachmentFinder`, `SchaltplanPdf`. Aufgerufen wird er von `ReonicPlanningDataSource` nur für die Netzanmeldung (ohne `signatureRequestId`; die Auftragsübernahme liest die Baustellendokumentation nicht). Konfiguration: `Reonic:Schaltplan:ChecklistTemplateId` (leer = aus), `Reonic:Schaltplan:PageMarker` (Default „Schaltplan“), `Reonic:WriteEnabled` (Default `false`), siehe [konfiguration.md](../konfiguration.md#reonic-reonic).
+
+**Warum der Direktweg.** Im Export steht der Item-Titel „Schaltplan“ auch dann, wenn der Platz leer ist. Mit Beispielbildern käme das Beispiel dazu, und ein als PDF hochgeladener Schaltplan wird hinten angehängt, ohne Marker. Außerdem landen Nachbar-Items derselben Seite zwangsläufig im Schnitt. Der Direktweg hat keines dieser Probleme. Er schreibt nichts in Reonic, braucht weder `WriteEnabled` noch `checklists:write` und läuft nicht asynchron. Die Datei kommt unverändert: PDFs mit allen Seiten, Bilder (JPEG, PNG) je auf eine A4-Seite gesetzt.
 
 **Ablauf**
 
 1. `GET /checklists/{projectId}/{Schaltplan:ChecklistTemplateId}` → Signatur des Stands (unten). 404 → fachliches Problem „Checkliste „Baustellendokumentation“ nicht im Projekt“.
-2. Ledger `schaltplan-export:<reonicProjekt>:<signatur>` (`crm_writes`) hat eine `fileId` → nehmen, weiter mit 4. Das gilt auch ohne Schreibfreigabe.
-3. Sonst, nur mit `Reonic:WriteEnabled`: `POST /checklists/{projectId}/{templateId}/export` (Body `{}`, Backoff nur bei 429). Die `fileId` wird **sofort** im Ledger festgehalten (ohne Abbruch-Token), bevor irgendetwas anderes passiert. 400/404 → fachliches Problem „Schaltplan-Export abgelehnt (Checkliste leer?)“, kein Ledger-Eintrag.
-4. `GET /files/{fileId}`: 404 = PDF noch nicht fertig → `SchaltplanExportPendingException` (eine `HttpRequestException`, technisch). Der Job wiederholt über Hangfire (30 s/2/10/30 min); kein Warten im Thread. Der Retry findet die `fileId` im Ledger und exportiert nicht erneut.
-5. PDF über die signierte URL laden (24 h gültig; eigener Client ohne API-Key, Grenze `Documents__MaxBytes`). PDF und URL werden nicht gespeichert.
-6. Seiten schneiden (`Schaltplan/SchaltplanPdf`): PdfPig liest den Text je Seite, PDFsharp setzt die Seiten mit dem Marker neu zusammen. Vergleich ohne Leerraum, Groß-/Kleinschreibung egal. Kein Treffer → fachliches Problem „Schaltplan nicht im Export gefunden“; kein lesbares PDF → fachliches Problem.
+2. Schaltplan-Platz suchen: Items vom Typ `schematicDiagram`/`circuitPlan` oder mit dem Marker im Titel (alle ihre Plätze), sonst Plätze mit dem Marker im Titel. Ausgeblendete (`visible=false`) und als irrelevant markierte zählen nicht. Kein Platz oder keine PDF-/Bild-Anhänge → fachliches Problem **„Schaltplan in der Baustellendokumentation nicht hochgeladen“**, **kein Export**.
+3. **Direktweg:** Anhänge über ihre signierten URLs laden (Client ohne API-Key, Grenze `Documents__MaxBytes` je Datei und gesamt; nicht gespeichert) und in Reihenfolge zu einem PDF zusammensetzen (PDFsharp).
+   - Nicht abrufbar (403/404/410) → technischer Fehler (Retry), weil die URL gerade frisch gelesen wurde.
+   - PDF nicht lesbar → fachliches Problem.
+   - Zu groß → fachliches Problem.
+4. **Rückfall Export**, nur wenn ein Bild nicht einbettbar ist (z. B. HEIC/WebP):
+   1. Ledger `schaltplan-export:<reonicProjekt>:<signatur>:2`, sonst `…:<signatur>` (`crm_writes`) hat eine `fileId` → nehmen. Das gilt auch ohne Schreibfreigabe.
+   2. Sonst, nur mit `Reonic:WriteEnabled`: `POST /checklists/{projectId}/{templateId}/export` mit `showContactDetails`, `showIrrelevant`, `showExamples`, `showTitle` = `false` und festem Dateinamen. Backoff nur bei 429. Die `fileId` wird **sofort** im Ledger festgehalten (ohne Abbruch-Token). 400/404 → fachliches Problem „Schaltplan-Export abgelehnt“, kein Ledger-Eintrag. Ohne `WriteEnabled`: fachliches Problem mit Hinweis, im `DryRun` nur Hinweis.
+   3. `GET /files/{fileId}`: 404 = PDF noch nicht fertig → `SchaltplanExportPendingException` (eine `HttpRequestException`, technisch). Hangfire wiederholt (30 s/2/10/30 min); kein Warten im Thread.
+   4. **Generierung fehlgeschlagen:** Ist der Ledger-Eintrag älter als 1 h (Erstellzeit aus dem Ledger) und die Datei weiter 404, wird **einmal** neu exportiert (Schlüssel mit Suffix `:2`). Bleibt auch dieser Export über 1 h aus → fachliches Problem „Export in Reonic fehlgeschlagen“. Weil die Job-Retries zusammen nur etwa 42 min dauern, greift das erst bei einem späteren Lauf (Wiederaufnahme oder Admin).
+   5. Seiten schneiden: PdfPig liest den Text je Seite, PDFsharp übernimmt die Seiten mit dem Marker. Kein Treffer → fachliches Problem „Schaltplan nicht im Export gefunden“. **Nachbar-Items** derselben Seite lassen sich dabei nicht vermeiden.
 
-Ergebnis ist ein `DocumentRef(Schaltplan, "reonic-schaltplan", fileId, "schaltplan.pdf")`. Den Inhalt erzeugt `ReonicSchaltplanContentSource` beim Upload neu (frische URL aus `GET /files/{fileId}`, gleicher Schnitt).
+Ergebnis ist ein `DocumentRef(Schaltplan, "reonic-schaltplan", Referenz, "schaltplan.pdf")`. Die Referenz ist `checklist:<signatur>:<projekt>` (Direktweg) bzw. `export:<fileId>` und enthält nie eine URL. Den Inhalt erzeugt `ReonicSchaltplanContentSource` beim Upload neu. Beim Direktweg wird die Checkliste neu gelesen; hat sie sich seitdem geändert, gilt der aktuelle Stand (Warnung im Log). Beim Export wird die URL frisch aus `GET /files/{fileId}` geholt und gleich geschnitten.
 
 **Fallback und Fehler**
 
-| Export | Schaltplan-Platz „Beratung“ | Ergebnis |
+| Baustellendokumentation | Schaltplan-Platz „Beratung“ | Ergebnis |
 |---|---|---|
-| gefunden | egal | Export ersetzt den Platz; dessen Dateien und Lücken („Checkliste: Übersichtsschaltplan …“) entfallen |
+| Schaltplan gefunden | egal | ersetzt den Platz; dessen Dateien und Lücken („Checkliste: Übersichtsschaltplan …“) entfallen |
 | Problem | gefüllt | Platz gilt; das Problem wird Hinweis „… – Schaltplan aus der Checkliste „Beratung“ verwendet“ |
 | Problem | leer | fachliches Problem (HubSpot-Task) |
-| `WriteEnabled=false`, kein Ledger-Eintrag | leer | fachliches Problem mit Hinweis auf die Freigabe; im Modus `DryRun` nur Hinweis (Audit) |
+| Export nötig, `WriteEnabled=false`, kein Ledger-Eintrag | leer | fachliches Problem mit Hinweis auf die Freigabe; im Modus `DryRun` nur Hinweis (Audit) |
 | Vorlage nicht konfiguriert | – | wie bisher, nur der Platz |
 
 Hinweise laufen über `PlanningData.Warnings` in `DataCardAggregation.Warnings` und von dort ins Audit-Log.
 
-**Signatur.** Die Checklisten-Antwort hat kein dokumentiertes Versions- oder Änderungsfeld. Die Signatur ist deshalb ein SHA-256 (16 Hex-Zeichen) über eine kanonische Form der ganzen `data`-Antwort: Eigenschaften sortiert, URLs ohne Query/Fragment (signierte Anhang-URLs wechseln je Abruf), Felder mit „expire“ im Namen weggelassen. Gleicher Inhalt → gleiche Signatur → kein zweiter Export, auch nicht über Retries. Jede inhaltliche Änderung (Wert, Auswahl, neue oder ersetzte Datei) ergibt einen neuen Stand und damit einen neuen Export. Liefert Reonic ein `updatedAt`, geht es mit ein. Warum nicht `updatedAt` allein: nicht dokumentiert und nicht im DTO; fehlt es, gäbe es keine Signatur.
+**Signatur.** SHA-256 (16 Hex-Zeichen) nur über **stabile Felder** der `data`-Antwort (Positivliste, Eigenschaften sortiert):
+- Stand: `templateVersion`, `lastFilledAt`, `updatedAt`, `versionHash`, `completedAt`.
+- Werte: `selectedOptionId`, `text`, `checked`, `markedIrrelevant`, `visible`, `type`.
+- Je Anhang: Art (`attachmentType`/`type`) und `id`, falls vorhanden. Die Anzahl ergibt sich aus der Liste.
+
+Durchlaufen werden `blocks`, `segments`, `items`, `slots`, `attachments`. **URLs gehen nicht ein** (signiert, wechseln je Abruf), ebenso wenig alles Unbekannte. Gleicher Stand → kein zweiter Export, auch nicht über Retries. Grenze: Ein ersetztes Bild derselben Art ohne neues `lastFilledAt` und ohne Anhang-ID ergibt keinen neuen Stand. Das betrifft nur den Export-Rückfall; der Direktweg lädt immer die aktuelle Datei.
 
 **Idempotenz, verbleibendes Fenster.** Stürzt der Prozess zwischen erfolgreicher POST-Antwort und Ledger-Eintrag ab (oder ist die Datenbank genau dann weg), oder legt Reonic den Export an und antwortet mit 5xx, stößt der nächste Versuch einen zweiten Export an. Folge: eine zusätzliche PDF-Datei im Reonic-Projekt, kein falscher Schaltplan. Parallele Läufe: der Ledger nimmt nur den ersten Eintrag, beide arbeiten mit dessen `fileId`.
 
-**Log.** Nur Projekt-ID, `fileId`, Signatur, Seitenzahlen und Zustände. Keine URLs, Dateiinhalte oder Antwort-Bodies.
+**Log.** Nur Projekt-ID, `fileId`, Signatur, Anzahl Anhänge und Seiten sowie Zustände. Keine URLs, Dateiinhalte oder Antwort-Bodies.
 
-**Annahmen, am Testprojekt zu prüfen** (die OpenAPI-Spezifikation wurde für diesen Schritt nicht gelesen):
-- Die Export-Antwort enthält die ID als `fileId` (oder `id`), direkt oder unter `data`.
-- `GET /files/{fileId}` liefert die Download-URL als `url` (oder `downloadUrl`/`signedUrl`/`fileUrl`), direkt oder unter `data`, und antwortet 404, solange das PDF entsteht.
-- Der Export nimmt einen leeren JSON-Body an; 400 heißt „Checkliste leer“.
-- Das Export-PDF enthält den Schaltplan mit erkennbarer Überschrift auf derselben Seite (Textebene, kein reines Bild). Steht die Überschrift auf einer anderen Seite als das Bild, fehlt die Bildseite im Schnitt.
-- Zwei Abrufe desselben Stands ergeben dieselbe Signatur (z. B. keine wechselnden Zeitstempel in der Antwort). Sonst stieße jeder Lauf einen Export an.
+**Annahmen, am Testprojekt zu prüfen**
+- Der Schaltplan liegt in einem `files`-Item der Baustellendokumentation, dessen Titel (oder Platz-Titel) den Marker enthält, oder in einem Item vom Typ `schematicDiagram`/`circuitPlan` mit Plätzen.
+- Die Anhang-URLs der Checkliste sind ohne API-Key abrufbar (wie bei der Beratung).
+- Fotos kommen als JPEG/PNG. Sonst greift der Export-Rückfall; dessen Seitenschnitt braucht den Marker als Text auf der Bildseite.
+- Zwei Abrufe desselben Stands ergeben dieselbe Signatur.
 
 ## ZEREZ-ID
 

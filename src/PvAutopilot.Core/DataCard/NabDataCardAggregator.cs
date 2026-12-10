@@ -196,7 +196,19 @@ public sealed class NabDataCardAggregator(
             .Select(UnitRegisterService.Normalize).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal);
         foreach (var id in ids)
         {
-            var lookup = await unitRegister.GetAsync(id, ct);
+            UnitLookup? lookup;
+            try
+            {
+                lookup = await unitRegister.GetAsync(id, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Technischer Fehler des Lesers (Browser, Netz, Datenbank): keine Blockade, Rückfall auf Katalog und KI.
+                // Nur der Typ ins Log: Meldungen von Playwright können Seiteninhalte enthalten.
+                logger?.LogWarning("ZEREZ-Leser fehlgeschlagen ({ExceptionType}): Werte aus Katalog bzw. Datenblatt", ex.GetType().Name);
+                warn($"ZEREZ-Abfrage technisch fehlgeschlagen ({ex.GetType().Name}), Werte aus Katalog bzw. Datenblatt: {id}");
+                continue;
+            }
             if (lookup is not null)
                 units[id] = lookup.Unit;
             else if (unitRegister.IsActive)

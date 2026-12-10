@@ -52,17 +52,17 @@ public sealed class ReonicOptions
     public string WebhookSecret { get; set; } = string.Empty;
 
     /// <summary>
-    /// Schreibende Aufrufe an Reonic erlaubt (heute nur der PDF-Export der Checkliste für den Schaltplan, Scope
+    /// Schreibende Aufrufe an Reonic erlaubt (heute nur der PDF-Export der Checkliste, Rückfall für nicht einbettbare Schaltplan-Bilder, Scope
     /// <c>checklists:write</c>). Default <c>false</c>: kein Export; ein früher angestoßener Export (Ledger) wird weiter gelesen.
     /// </summary>
     public bool WriteEnabled { get; set; }
 
-    /// <summary>Schaltplan aus dem PDF-Export der Checkliste „Baustellendokumentation“.</summary>
+    /// <summary>Schaltplan aus der Checkliste „Baustellendokumentation“ (Datei direkt, PDF-Export nur Rückfall).</summary>
     public SchaltplanExportOptions Schaltplan { get; set; } = new();
 }
 
 /// <summary>
-/// Schaltplan aus dem PDF-Export einer Checkliste (Instanz reinsolar: „Baustellendokumentation“). Aus dem Export werden die Seiten
+/// Schaltplan aus einer Checkliste (Instanz reinsolar: „Baustellendokumentation“): die hochgeladene Datei direkt, sonst aus dem PDF-Export die Seiten
 /// geschnitten, deren Text <see cref="PageMarker"/> enthält. Leere <see cref="ChecklistTemplateId"/> = Export aus; dann gilt nur der
 /// Schaltplan-Platz der Checkliste „Beratung“.
 /// </summary>
@@ -70,10 +70,10 @@ public sealed class SchaltplanExportOptions
 {
     public const string DefaultPageMarker = "Schaltplan";
 
-    /// <summary>ID der Checklisten-Vorlage, deren PDF-Export den Schaltplan enthält. Leer = Export aus.</summary>
+    /// <summary>ID der Checklisten-Vorlage mit dem Schaltplan-Platz. Leer = aus.</summary>
     public string ChecklistTemplateId { get; set; } = string.Empty;
 
-    /// <summary>Text, an dem eine Schaltplan-Seite im Export erkannt wird (Groß-/Kleinschreibung egal). Default „Schaltplan“.</summary>
+    /// <summary>Text im Titel des Schaltplan-Platzes und auf den Export-Seiten (ohne Leerraum, Groß-/Kleinschreibung egal). Default „Schaltplan“.</summary>
     public string PageMarker { get; set; } = DefaultPageMarker;
 
     public bool IsEnabled => !string.IsNullOrWhiteSpace(ChecklistTemplateId);

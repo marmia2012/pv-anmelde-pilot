@@ -7,7 +7,7 @@ namespace PvAutopilot.Infrastructure.Persistence;
 public sealed class EfZerezUnitStore(AutopilotDbContext db) : IZerezUnitStore
 {
     /// <summary>Spaltenlänge der ZEREZ-ID.</summary>
-    public const int MaxIdLength = 100;
+    public const int MaxIdLength = UnitRegisterService.MaxIdLength;
 
     public Task<ZerezUnitEntry?> FindAsync(string zerezId, CancellationToken ct)
     {
@@ -52,9 +52,5 @@ public sealed class EfZerezUnitStore(AutopilotDbContext db) : IZerezUnitStore
         await db.ZerezUnits.Where(e => e.Id == id).ExecuteDeleteAsync(ct) > 0;
 
     /// <summary>Gleiche Normalisierung für Schreiben und Suchen: trimmen, auf <see cref="MaxIdLength"/> Zeichen kürzen.</summary>
-    internal static string Normalize(string zerezId)
-    {
-        var id = zerezId.Trim();
-        return id.Length <= MaxIdLength ? id : id[..MaxIdLength];
-    }
+    internal static string Normalize(string zerezId) => UnitRegisterService.Normalize(zerezId);
 }

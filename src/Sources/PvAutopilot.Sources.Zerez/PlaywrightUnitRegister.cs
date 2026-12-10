@@ -18,6 +18,11 @@ public sealed class PlaywrightUnitRegister(IOptions<ZerezOptions> options, ILogg
 
     public bool IsActive => Recorded;
 
+    /// <summary>Gelesener Einheiten-Code = gesuchte ID (getrimmt, Groß-/Kleinschreibung egal); ohne gelesenen Code kein Treffer.</summary>
+    internal static bool IsExactMatch(string zerezId, string? readUnitCode) =>
+        !string.IsNullOrWhiteSpace(readUnitCode)
+        && string.Equals(readUnitCode.Trim(), zerezId.Trim(), StringComparison.OrdinalIgnoreCase);
+
     public async Task<RegisteredUnit?> FindAsync(string zerezId, CancellationToken ct)
     {
         if (!Recorded)
@@ -29,10 +34,14 @@ public sealed class PlaywrightUnitRegister(IOptions<ZerezOptions> options, ILogg
         await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
         var page = await browser.NewPageAsync(new BrowserNewPageOptions { Locale = "de-DE" });
         page.SetDefaultTimeout(timeout);
+        // Playwright kennt kein CancellationToken: bei Abbruch die Seite schließen, damit laufende Aufrufe sofort enden.
+        await using var cancel = ct.Register(() => _ = page.CloseAsync());
 
         await page.GotoAsync(options.Value.BaseUrl.ToString());
+        ct.ThrowIfCancellationRequested();
         await ZerezSelectors.Suche.Eingabe.Resolve(page).FillAsync(zerezId);
         await ZerezSelectors.Suche.Absenden.Resolve(page).ClickAsync();
+        ct.ThrowIfCancellationRequested();
 
         // Treffer mit genau diesem Code; ohne Treffer ist die Einheit nicht im Register (kein technischer Fehler).
         var treffer = ZerezSelectors.Suche.Treffer.Resolve(page).Filter(new LocatorFilterOptions { HasText = zerezId });
@@ -48,6 +57,7 @@ public sealed class PlaywrightUnitRegister(IOptions<ZerezOptions> options, ILogg
         if (await treffer.CountAsync() == 0)
             return null;
 
+        ct.ThrowIfCancellationRequested();
         await treffer.First.ClickAsync();
         await ZerezSelectors.Detail.Container.Resolve(page).First.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
 
@@ -63,6 +73,15 @@ public sealed class PlaywrightUnitRegister(IOptions<ZerezOptions> options, ILogg
             var rows = ZerezSelectors.Detail.Zertifikate.Resolve(page);
             for (var i = 0; i < await rows.CountAsync(); i++)
                 certificates.Add(await rows.Nth(i).InnerTextAsync());
+        }
+
+        ct.ThrowIfCancellationRequested();
+
+        // Die Suche trifft per Teilstring: nur die Einheit mit genau diesem Code gilt (sonst kein Treffer, nie die „ähnliche“).
+        if (!IsExactMatch(zerezId, values.GetValueOrDefault(ZerezDetailField.UnitCode)))
+        {
+            logger.LogInformation("ZEREZ-Treffer für {ZerezId} hat einen anderen Einheiten-Code: kein Treffer", zerezId);
+            return null;
         }
 
         var unit = ZerezUnitParser.Parse(zerezId, new ZerezPageData(values, certificates));

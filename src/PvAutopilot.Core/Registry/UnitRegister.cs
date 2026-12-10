@@ -105,6 +105,13 @@ public sealed class UnitRegisterService(
         return new UnitLookup(saved.Unit, saved.Origin);
     }
 
-    /// <summary>Getrimmte ID; Cache-Schlüssel und Suchbegriff.</summary>
-    public static string Normalize(string? zerezId) => zerezId?.Trim() ?? string.Empty;
+    /// <summary>Längste gespeicherte ZEREZ-ID (Spaltenlänge im Cache).</summary>
+    public const int MaxIdLength = 100;
+
+    /// <summary>Getrimmte, auf <see cref="MaxIdLength"/> gekürzte ID; die einzige Normalisierung für Cache-Schlüssel, Speichern und Suchbegriff.</summary>
+    public static string Normalize(string? zerezId)
+    {
+        var id = zerezId?.Trim() ?? string.Empty;
+        return id.Length <= MaxIdLength ? id : id[..MaxIdLength];
+    }
 }
