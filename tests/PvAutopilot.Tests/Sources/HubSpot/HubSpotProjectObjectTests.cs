@@ -266,6 +266,23 @@ public class HubSpotLinkedDealTests
     }
 
     [Theory]
+    [InlineData(0, "kein verknüpfter Kontakt am Vorgang")]
+    [InlineData(2, "mehrere verknüpfte Kontakte am Vorgang (2)")]
+    public async Task Mastr_lookup_names_the_reason_when_the_contact_is_missing_or_ambiguous(int contactCount, string reason)
+    {
+        _p.Options.Properties.Remove(K.MastrBenutzername);
+        _p.Options.Properties.Remove(K.MastrPasswort);
+        _p.Options.ContactProperties[K.MastrBenutzername] = "contact_mastr_user";
+        _p.Options.ContactProperties[K.MastrPasswort] = "contact_mastr_pw";
+        _p.MapContactAssociations(Enumerable.Range(501, contactCount).Select(i => (i.ToString(), Array.Empty<string>())).ToArray());
+
+        var lookup = await Store(new()).LookupAsync(ProjectObjectRig.ProjectId, default);
+
+        Assert.Null(lookup.Credentials);
+        Assert.Contains(reason, lookup.Problem);
+    }
+
+    [Theory]
     [InlineData(0, "kein verknüpfter Deal")]
     [InlineData(2, "mehrere verknüpfte Deals am Vorgang (2)")]
     public async Task Mastr_lookup_names_the_reason_when_the_linked_deal_is_missing_or_ambiguous(int dealCount, string reason)
