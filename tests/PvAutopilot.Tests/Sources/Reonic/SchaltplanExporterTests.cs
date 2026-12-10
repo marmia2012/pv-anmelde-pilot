@@ -293,6 +293,21 @@ public class SchaltplanExporterTests
     }
 
     [Fact]
+    public async Task Pending_export_younger_than_an_hour_is_not_exported_again()
+    {
+        UseExportFallback();
+        _api.Routes[("GET", $"files/{FileId}-1")] = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+
+        await Assert.ThrowsAsync<SchaltplanExportPendingException>(() => Exporter().GetAsync(ProjectId, default));
+        _time.Advance(TimeSpan.FromMinutes(59));
+
+        var retry = await Assert.ThrowsAsync<SchaltplanExportPendingException>(() => Exporter().GetAsync(ProjectId, default));
+
+        Assert.Equal($"{FileId}-1", retry.FileId);
+        Assert.Equal(1, _posts);
+    }
+
+    [Fact]
     public async Task Changed_checklist_starts_a_new_export()
     {
         UseExportFallback();
