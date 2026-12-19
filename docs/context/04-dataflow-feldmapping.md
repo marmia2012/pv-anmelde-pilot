@@ -45,7 +45,7 @@ Quelle: Miro-Board „Dataflow Reinsolar“ (Stand 17.10.2026) + Kickoff 07.10.2
 7. **Verzweigung je Netzbetreiber** → Netze Duisburg | RheinNetz/ENNI | Westnetz | …
 
 ## 3. Zweig Netze Duisburg
-`< 25 kW?` → Ja → **Antrag stellen (Mail oder Portal – offen)** → `Rückfrage?` → Nein → **Einspeisezusage per Mail → in HubSpot ablegen** → **Inbetriebnahme (E.8)** → **Zählerwechsel** → **MaStR**
+`< 25 kW?` → Ja → **Antrag stellen (Mail oder Portal – offen)** → `Rückfrage?` → Nein → **Einspeisezusage per Mail → in HubSpot ablegen** → **Inbetriebnahmedatum erreicht** → **MaStR** → **Inbetriebnahme (E.8)/Fertigmeldung** → **Zählerwechsel** (Reihenfolge laut Beschluss 09.11., umgesetzt 19.12.)
 
 Noch nicht modelliert: `< 25 kW = Nein` und `Rückfrage = Ja`.
 

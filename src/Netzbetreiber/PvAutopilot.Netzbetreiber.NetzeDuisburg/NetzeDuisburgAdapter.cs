@@ -130,7 +130,7 @@ public sealed class NetzeDuisburgAdapter(
                 break;
 
             case SubmissionKind.Inbetriebnahme:
-                // Die Stufe startet erst, wenn das Inbetriebnahmedatum bekannt und erreicht ist (InbetriebnahmeReady).
+                // Die Stufe startet erst nach der MaStR-Registrierung, also mit bekanntem und erreichtem Inbetriebnahmedatum (MastrRegistered).
                 var datum = process.Inbetriebnahmedatum
                     ?? throw new InvalidOperationException("Inbetriebnahmedatum fehlt für das E.8.");
                 documents.Add(forms.CreateE8(card, datum));
@@ -201,7 +201,7 @@ public sealed class NetzeDuisburgAdapter(
 
     /// <summary>
     /// Zählerangaben für den Zählerantrag. Ohne gewechselten Zähler entsteht eine Fertigmeldung – kein Problem.
-    /// Das Inbetriebnahmedatum sichert die Prozesssteuerung (InbetriebnahmeReady).
+    /// Das Inbetriebnahmedatum sichert die Prozesssteuerung (erst ab Datum nach MastrReady, das E.8 ab MastrRegistered).
     /// </summary>
     private static List<string> ValidateInbetriebnahme(NabDataCard card)
     {

@@ -29,14 +29,15 @@ Netzanmeldung:  [NetzbetreiberResolved] ─► NetzanmeldungPrepared ─► Netz
                                                                                                    │
                                                                      NetzanmeldungSubmitted / RueckfrageOpen ─► EinspeisezusageReceived
 
-Inbetriebnahme: EinspeisezusageReceived ─(Fakt Inbetriebnahmedatum, Datum erreicht)─► InbetriebnahmeReady
-                [InbetriebnahmeReady] ─► InbetriebnahmePrepared ─► InbetriebnahmeAwaitingReview ─► InbetriebnahmeSubmitted
+MaStR:          EinspeisezusageReceived ─(Fakt Inbetriebnahmedatum, Datum erreicht)─► MastrReady
+                [MastrReady] ─► MastrPrepared ─► MastrAwaitingReview ─► MastrRegistered
+                (MastrReady wartet ggf. auf den Kundenlogin; das E.8 wartet mit)
+
+Inbetriebnahme: [MastrRegistered] ─► InbetriebnahmePrepared ─► InbetriebnahmeAwaitingReview ─► InbetriebnahmeSubmitted
 
 Zählerwechsel:  [InbetriebnahmeSubmitted] ─► ZaehlerwechselPrepared ─► ZaehlerwechselAwaitingReview ─► ZaehlerwechselRequested
                 (Netze Duisburg: Zählerantrag geht mit dem E.8 raus → direkt InbetriebnahmeSubmitted ─► ZaehlerwechselRequested)
-                ZaehlerwechselRequested ─(Fakt Zählerwechseldatum)─► ZaehlerwechselCompleted
-
-MaStR:          [ZaehlerwechselCompleted] ─► MastrPrepared ─► MastrAwaitingReview ─► MastrRegistered ─► Completed
+                ZaehlerwechselRequested ─(Fakt Zählerwechseldatum)─► ZaehlerwechselCompleted ─► Completed
 
 Jederzeit:      ─► Blocked   (technischer Fehler nach allen Retries, unklarer Versand)
                 ─► Cancelled (Deal storniert)
@@ -49,9 +50,11 @@ Jede externe Einreichung durchläuft dieselben vier Zustände. Das beschreibt `S
 | Stufe | Bereit (Ready) | Vorbereitet (DryRun endet hier) | Wartet auf Freigabe | Eingereicht |
 |---|---|---|---|---|
 | Netzanmeldung | NetzbetreiberResolved | NetzanmeldungPrepared | NetzanmeldungAwaitingReview | NetzanmeldungSubmitted |
-| Inbetriebnahme (E.8) | InbetriebnahmeReady | InbetriebnahmePrepared | InbetriebnahmeAwaitingReview | InbetriebnahmeSubmitted |
+| MaStR | MastrReady | MastrPrepared | MastrAwaitingReview | MastrRegistered |
+| Inbetriebnahme (E.8) | MastrRegistered | InbetriebnahmePrepared | InbetriebnahmeAwaitingReview | InbetriebnahmeSubmitted |
 | Zählerwechsel | InbetriebnahmeSubmitted | ZaehlerwechselPrepared | ZaehlerwechselAwaitingReview | ZaehlerwechselRequested |
-| MaStR | ZaehlerwechselCompleted | MastrPrepared | MastrAwaitingReview | MastrRegistered |
+
+Reihenfolge (Beschluss Termin 4, 09.11., umgesetzt 19.12.): Inbetriebnahmedatum erreicht → MaStR → E.8/Fertigmeldung → Zählerwechsel → fertig. Die MaStR-Registrierungsbestätigung geht mit der Fertigmeldung an den Netzbetreiber; ein E.8 ohne MaStR gibt es nicht. Die MaStR-Nummern bzw. die Bestätigung in E.8/Fertigmeldung einzusetzen, kommt mit dem Feature „Fertigmeldung im Portal“.
 
 - Jede Einreichung läuft über `SubmissionGate`: Modus DryRun/Review/Live, Versand-Ledger und nie doppelt versenden.
 - Braucht ein Netzbetreiber eine Einreichung nicht separat, springt die Stufe direkt von „Bereit“ auf „Eingereicht“. Das gibt `INetzbetreiberAdapter.Einreichungen` vor. Bei Netze Duisburg betrifft das den Zählerantrag, der mit dem E.8 rausgeht.
@@ -90,7 +93,7 @@ Welche Property welches Ereignis auslöst, ist pro Instanz konfiguriert (`HubSpo
 
 ## Inbetriebnahme (E.8)
 
-Das E.8 meldet eine erfolgte Inbetriebnahme. Der Vorgang geht deshalb erst von `EinspeisezusageReceived` weiter, wenn das Inbetriebnahmedatum bekannt **und erreicht** ist (Datum in deutscher Zeit, Europe/Berlin). Ein vorab gemeldetes Datum in der Zukunft wartet; der Watchdog plant den Vorgang an diesem Tag neu ein (bei werktäglichem Lauf ein Wochenend-Datum am folgenden Montag).
+MaStR-Registrierung und E.8 melden eine erfolgte Inbetriebnahme. Der Vorgang geht deshalb erst von `EinspeisezusageReceived` nach `MastrReady` weiter, wenn das Inbetriebnahmedatum bekannt **und erreicht** ist (Datum in deutscher Zeit, Europe/Berlin). Ein vorab gemeldetes Datum in der Zukunft wartet; der Watchdog plant den Vorgang an diesem Tag neu ein (bei werktäglichem Lauf ein Wochenend-Datum am folgenden Montag).
 
 ## Änderungen vor der Fertigmeldung (Konzept, Termin 5, noch nicht umgesetzt)
 
@@ -109,7 +112,7 @@ Fakt „Storno“. Beim nächsten Lauf geht der Vorgang nach `Cancelled`, auch a
 
 ## MaStR-Login
 
-Der Kundenlogin wird nur in Review/Live gebraucht. Fehlt er, entsteht ein Task „MaStR-Login fehlt“ und der Vorgang wartet in `ZaehlerwechselCompleted`, bis `MastrCredentialsProvided` einen neuen Lauf auslöst. Im DryRun wird der Login weder gelesen noch verlangt, damit die Demo auf Staging durchläuft. Nach der Registrierung ruft der Schritt `IMastrCredentialStore.DeleteAsync` auf, auch im Wiederholungslauf. Der HubSpot-Adapter löscht das Passwort dabei **nicht** (bewusste Abweichung vom Beschluss 26.10., Bestätigung durch Michael am 09.11. offen; siehe [hubspot-adapter.md](hubspot-adapter.md)). Die MaStR-Nummern stehen im Ledger als `anlage=SEE…;speicher=SSE…` und werden daraus wiederhergestellt.
+Der Kundenlogin wird nur in Review/Live gebraucht. Fehlt er, entsteht ein Task „MaStR-Login fehlt“ und der Vorgang wartet in `MastrReady`, bis `MastrCredentialsProvided` einen neuen Lauf auslöst. Das E.8 bzw. die Fertigmeldung wartet so lange mit; der Watchdog mahnt nach 7 Tagen. Im DryRun wird der Login weder gelesen noch verlangt, damit die Demo auf Staging durchläuft. Nach der Registrierung ruft der Schritt `IMastrCredentialStore.DeleteAsync` auf, auch im Wiederholungslauf. Der HubSpot-Adapter löscht das Passwort dabei **nicht** (bewusste Abweichung vom Beschluss 26.10., Bestätigung durch Michael am 09.11. offen; siehe [hubspot-adapter.md](hubspot-adapter.md)). Die MaStR-Nummern stehen im Ledger als `anlage=SEE…;speicher=SSE…` und werden daraus wiederhergestellt.
 
 ## Fristen und Selbstheilung (Watchdog)
 
@@ -122,11 +125,11 @@ Ein täglicher Hangfire-Job (`ProcessWatchdog`):
   | RueckfrageOpen | 5 Tage | |
   | …AwaitingReview | 2 Tage | Freigabe vergessen |
   | EinspeisezusageReceived | 180 Tage | Inbetriebnahmedatum fehlt in HubSpot |
+  | MastrReady | 7 Tage | MaStR-Login fehlt, E.8/Fertigmeldung wartet; Registrierungsfrist 1 Monat nach Inbetriebnahme |
   | ZaehlerwechselRequested | 42 Tage | |
-  | ZaehlerwechselCompleted | 7 Tage | MaStR-Login fehlt; Registrierungsfrist 1 Monat nach Inbetriebnahme |
   | Blocked | 1 Tag | Erinnerung zusätzlich zu Sofort-Task und Alarm-Mail beim Blockieren |
 
-- **Hängengeblieben:** Steht ein Vorgang länger als eine Stunde in einem Zustand, den ein Schritt sofort weiterführen könnte (z. B. `Created`, `InbetriebnahmeReady`), wird er erneut eingeplant. Das fängt verlorene Jobs ab. Dasselbe gilt für einen angeforderten, aber noch nicht umgesetzten Storno (auch aus `Blocked`). „Vorbereitet“ zählt dazu, aber nur außerhalb von DryRun (siehe Einreichungsstufen).
+- **Hängengeblieben:** Steht ein Vorgang länger als eine Stunde in einem Zustand, den ein Schritt sofort weiterführen könnte (z. B. `Created`, `MastrRegistered`, `ZaehlerwechselCompleted`; nicht `MastrReady`, der wartet auf den Login), wird er erneut eingeplant. Das fängt verlorene Jobs ab. Dasselbe gilt für einen angeforderten, aber noch nicht umgesetzten Storno (auch aus `Blocked`). „Vorbereitet“ zählt dazu, aber nur außerhalb von DryRun (siehe Einreichungsstufen).
 - **Inbetriebnahmedatum erreicht:** Vorgänge in `EinspeisezusageReceived`, deren Inbetriebnahmedatum heute oder früher ist, werden neu eingeplant.
 
 ## Blockade
@@ -141,7 +144,7 @@ Nach jedem Zustandswechsel und zusätzlich am Ende jedes Laufs (wenn der aktuell
 
 ## Offene Punkte
 
-- **Reihenfolge Zählerwechsel ↔ MaStR.** Laut Konzept kommt MaStR nach dem Zählerwechsel. Die MaStR-Frist (1 Monat ab Inbetriebnahme) kann aber ablaufen, wenn der Zählerwechsel lange dauert. Der Watchdog warnt. Mit Michael klären, ob MaStR direkt nach der Inbetriebnahme laufen soll.
+- ~~**Reihenfolge Zählerwechsel ↔ MaStR.**~~ Erledigt: MaStR läuft direkt nach der Inbetriebnahme und vor dem E.8 (Beschluss Termin 4, 09.11.; umgesetzt 19.12., Plan `docs/plans/2026-12-19-mastr-vor-fertigmeldung.md`).
 - **Woher kommen Einspeisezusage, Rückfrage und Zählerwechsel?** Bis das Postfach (Graph + KI) angebunden ist, über HubSpot-Properties, die Michael setzt, oder über den Admin-Endpunkt.
 - **Vorgaben aus der Einspeisezusage für das E.8** (Blindleistungsverfahren, TF-Sperren) sind noch nicht modelliert.
 - **Anlagen ≥ 25 kW**: weiterhin Task „nicht automatisiert“.

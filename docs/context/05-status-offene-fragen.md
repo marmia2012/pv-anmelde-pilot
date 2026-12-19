@@ -127,7 +127,7 @@ Plan: `docs/plans/2026-12-09-termin-5-umsetzung.md`.
 |---|---|
 | ~~Antragsweg Netze Duisburg: Portal oder Mail?~~ **Entschieden 09.11.: Portal** | Kanal Portal ist Default |
 | ~~25-kW-Grenze: kWp oder WR-Leistung?~~ **Entschieden 09.11.: kWp** | umgesetzt 06.12. |
-| ~~MaStR vor oder nach dem Zählerwechsel?~~ **Entschieden 09.11.: direkt nach der Inbetriebnahme**, Registrierungsbestätigung geht mit der Fertigmeldung | Reihenfolge der Stufen in der State-Machine noch anpassen |
+| ~~MaStR vor oder nach dem Zählerwechsel?~~ **Entschieden 09.11.: direkt nach der Inbetriebnahme**, Registrierungsbestätigung geht mit der Fertigmeldung | Reihenfolge in der State-Machine umgesetzt 19.12. (MaStR → E.8/Fertigmeldung → Zählerwechsel) |
 | ~~MaStR-Passwort am Deal löschen?~~ **Entschieden 09.11.: bleibt am Deal**, Kunden ändern es nach Abschluss | Adapter löscht nicht |
 | Welche Daten braucht der Zählerwechsel? | Schritt Zählerwechsel noch nicht spezifiziert |
 | Wie erfährt die Automatisierung von Einspeisezusage, Rückfrage, Inbetriebnahme, Zählerwechsel und Storno? Vorschlag bis das Postfach angebunden ist: je ein HubSpot-Property (Datum bzw. Auswahl), das Michael setzt | Properties in `HubSpot:TriggerRules` eintragen |

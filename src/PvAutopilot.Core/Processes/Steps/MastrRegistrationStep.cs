@@ -7,6 +7,7 @@ namespace PvAutopilot.Core.Processes.Steps;
 /// <summary>
 /// Registriert Anlage und Speicher im MaStR mit dem Kundenlogin. Versand über das <see cref="SubmissionGate"/>,
 /// damit Modus, Freigabe und Doppelversand-Schutz genauso gelten wie beim Netzbetreiber.
+/// Läuft direkt nach der Inbetriebnahme; das E.8 bzw. die Fertigmeldung wartet auf die Registrierung (Beschluss 09.11.).
 /// Nach der Registrierung wird <see cref="IMastrCredentialStore.DeleteAsync"/> aufgerufen (HubSpot-Adapter: löscht
 /// derzeit bewusst nicht, Abweichung vom Beschluss 26.10., siehe docs/konzept/hubspot-adapter.md).
 /// </summary>
@@ -40,12 +41,13 @@ public sealed class MastrRegistrationStep(
                     $"MaStR-Login nicht lesbar: {problem}",
                     $"Für die MaStR-Registrierung kann der Zugang des Anlagenbetreibers nicht gelesen werden: {problem}. "
                     + "Bitte die Verknüpfung am Vorgang korrigieren; danach läuft die Registrierung automatisch weiter. "
-                    + "Frist: 1 Monat nach Inbetriebnahme.")
+                    + "E.8/Fertigmeldung wartet auf die Registrierung. Frist: 1 Monat nach Inbetriebnahme.")
                 : StepResult.HumanAction(
                     $"mastr-login-missing:{process.Id:N}",
                     "MaStR-Login fehlt",
                     "Für die MaStR-Registrierung fehlt der Zugang des Anlagenbetreibers. Bitte im Webformular hinterlegen; "
-                    + "danach läuft die Registrierung automatisch weiter. Frist: 1 Monat nach Inbetriebnahme.");
+                    + "danach läuft die Registrierung automatisch weiter. E.8/Fertigmeldung wartet auf die Registrierung. "
+                    + "Frist: 1 Monat nach Inbetriebnahme.");
         }
 
         var result = await gate.ExecuteAsync(

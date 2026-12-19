@@ -58,7 +58,8 @@ public sealed class AwaitNetzbetreiberResponseStep(TimeProvider time) : IProcess
 }
 
 /// <summary>
-/// Zusage liegt vor; sobald das Inbetriebnahmedatum bekannt (auch wenn es vorher kam) und erreicht ist, geht es zum E.8.
+/// Zusage liegt vor; sobald das Inbetriebnahmedatum bekannt (auch wenn es vorher kam) und erreicht ist, geht es zur
+/// MaStR-Registrierung; das E.8 bzw. die Fertigmeldung folgt danach.
 /// Ein vorab gemeldetes Datum in der Zukunft holt der Watchdog an diesem Tag ab.
 /// </summary>
 public sealed class AwaitInbetriebnahmeStep(TimeProvider time) : IProcessStep
@@ -69,11 +70,11 @@ public sealed class AwaitInbetriebnahmeStep(TimeProvider time) : IProcessStep
     {
         if (process.Inbetriebnahmedatum is not { } datum)
             return Task.FromResult(StepResult.Wait("wartet auf Inbetriebnahmedatum"));
-        // Das E.8 meldet eine erfolgte Inbetriebnahme; vor dem Datum wäre es inhaltlich falsch.
+        // MaStR und E.8 melden eine erfolgte Inbetriebnahme; vor dem Datum wäre das inhaltlich falsch.
         if (datum > ProcessCalendar.Today(time))
             return Task.FromResult(StepResult.Wait($"Inbetriebnahme erst am {datum:yyyy-MM-dd}"));
 
-        process.TransitionTo(ProcessState.InbetriebnahmeReady, time.GetUtcNow());
+        process.TransitionTo(ProcessState.MastrReady, time.GetUtcNow());
         return Task.FromResult(StepResult.Continue);
     }
 }
@@ -92,9 +93,10 @@ public sealed class AwaitZaehlerwechselStep(TimeProvider time) : IProcessStep
     }
 }
 
+/// <summary>Der Zählerwechsel ist der letzte Schritt; danach ist der Vorgang abgeschlossen.</summary>
 public sealed class CompleteStep(TimeProvider time) : IProcessStep
 {
-    public bool CanHandle(ProcessState state) => state == ProcessState.MastrRegistered;
+    public bool CanHandle(ProcessState state) => state == ProcessState.ZaehlerwechselCompleted;
 
     public Task<StepResult> ExecuteAsync(AnmeldeProcess process, CancellationToken ct)
     {

@@ -29,9 +29,10 @@ public static class ProcessTransitions
         // Neueinreichung nach Rückfrage beginnt mit frischer Datenkarte.
         Add(ProcessState.RueckfrageOpen,
             ProcessState.NetzanmeldungSubmitted, ProcessState.EinspeisezusageReceived, ProcessState.Created);
-        Add(ProcessState.EinspeisezusageReceived, ProcessState.InbetriebnahmeReady);
+        // Inbetriebnahme erfolgt → MaStR → E.8/Fertigmeldung → Zählerwechsel → fertig; die Stufen-Kanten stehen oben.
+        Add(ProcessState.EinspeisezusageReceived, ProcessState.MastrReady);
         Add(ProcessState.ZaehlerwechselRequested, ProcessState.ZaehlerwechselCompleted);
-        Add(ProcessState.MastrRegistered, ProcessState.Completed);
+        Add(ProcessState.ZaehlerwechselCompleted, ProcessState.Completed);
 
         return edges;
     }

@@ -21,7 +21,15 @@ public enum ProcessState
     /// <summary>Zusage liegt vor; wartet auf das Inbetriebnahmedatum.</summary>
     EinspeisezusageReceived,
 
-    InbetriebnahmeReady,
+    /// <summary>Inbetriebnahme erfolgt; wartet ggf. auf den Kundenlogin für die MaStR-Registrierung. Das E.8 wartet bis dahin.</summary>
+    MastrReady,
+
+    MastrPrepared,
+    MastrAwaitingReview,
+
+    /// <summary>Im MaStR registriert; bereit für das E.8 bzw. die Fertigmeldung.</summary>
+    MastrRegistered,
+
     InbetriebnahmePrepared,
     InbetriebnahmeAwaitingReview,
     InbetriebnahmeSubmitted,
@@ -29,15 +37,11 @@ public enum ProcessState
     ZaehlerwechselPrepared,
     ZaehlerwechselAwaitingReview,
 
-    /// <summary>Zählerantrag ist raus (separat oder mit dem E.8); wartet auf den Zählerwechsel.</summary>
+    /// <summary>Zählerantrag ist raus (separat oder mit dem E.8); wartet auf den Zählerwechsel, den letzten Schritt.</summary>
     ZaehlerwechselRequested,
 
-    /// <summary>Zähler gewechselt; bereit für MaStR (wartet ggf. auf den Kundenlogin).</summary>
+    /// <summary>Zähler gewechselt; der Vorgang wird sofort abgeschlossen.</summary>
     ZaehlerwechselCompleted,
-
-    MastrPrepared,
-    MastrAwaitingReview,
-    MastrRegistered,
 
     Completed,
 
@@ -63,7 +67,7 @@ public static class ProcessStates
     /// </remarks>
     public static bool IsActive(this ProcessState state) => state is
         ProcessState.Created or ProcessState.DataCardAggregated or ProcessState.NetzbetreiberResolved
-        or ProcessState.InbetriebnahmeReady or ProcessState.InbetriebnahmeSubmitted or ProcessState.MastrRegistered
+        or ProcessState.MastrRegistered or ProcessState.InbetriebnahmeSubmitted or ProcessState.ZaehlerwechselCompleted
         || state.IsPrepared();
 
     /// <summary>Einreichung erzeugt, aber weder zur Freigabe vorgelegt noch versendet (Endpunkt im DryRun).</summary>

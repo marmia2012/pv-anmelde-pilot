@@ -43,7 +43,7 @@ Log: `Formular erzeugt: {Formular}, {GesetzteFelder} Felder gesetzt, {LeereFelde
 | Inbetriebnahme | Zählernummer fehlt bei Tausch, Ausbau, Kaskaden-Umbau · Zählerbauform fehlt bei Tausch, Neusetzung, Kaskaden-Umbau |
 
 Optionale Anhänge (alle übrigen der Netzanmeldung: Lageplan und Herstellerdokumente haben noch keinen Adapter) → nur Warnung im Log.
-Das **Inbetriebnahmedatum** steht nicht in der Datenkarte, sondern am Vorgang. `Validate` bekommt nur die Datenkarte; die Prozesssteuerung startet die Stufe erst mit bekanntem und erreichtem Datum (`InbetriebnahmeReady`). Fehlt es trotzdem, wirft `PrepareAsync` (technischer Fehler).
+Das **Inbetriebnahmedatum** steht nicht in der Datenkarte, sondern am Vorgang. `Validate` bekommt nur die Datenkarte; die Prozesssteuerung startet die Stufe erst mit bekanntem und erreichtem Datum, und zwar nach der MaStR-Registrierung (`MastrRegistered`, seit 19.12.). Fehlt es trotzdem, wirft `PrepareAsync` (technischer Fehler).
 
 ## Gemeinsame Werte
 

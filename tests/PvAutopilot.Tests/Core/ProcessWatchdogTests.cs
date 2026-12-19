@@ -71,6 +71,53 @@ public class ProcessWatchdogTests
         Assert.Empty(_scheduler.Enqueued);
     }
 
+    private static readonly ProcessState[] ToMastrReady =
+        [.. ToSubmitted, ProcessState.EinspeisezusageReceived, ProcessState.MastrReady];
+
+    [Fact]
+    public async Task Mastr_ready_beyond_seven_days_creates_deadline_task_mentioning_mastr_and_e8()
+    {
+        var process = Add(ToMastrReady);
+        _time.Now = TestData.Now.AddDays(6);
+        Assert.Equal(0, (await Watchdog().RunAsync(default)).Overdue);
+
+        _time.Now = TestData.Now.AddDays(8);
+        var report = await Watchdog().RunAsync(default);
+        await Watchdog().RunAsync(default);
+
+        Assert.Equal(1, report.Overdue);
+        Assert.Equal([$"overdue:{process.Id:N}:MastrReady:20261103120000"], _tasks.Keys);
+        Assert.Contains("MaStR", _tasks.Calls[0].Body);
+        Assert.Contains("E.8", _tasks.Calls[0].Body);
+    }
+
+    [Fact]
+    public async Task Mastr_ready_waiting_for_the_login_is_not_rescheduled_as_stalled()
+    {
+        Add(ToMastrReady);
+        _time.Now = TestData.Now.AddDays(3);
+
+        var report = await Watchdog().RunAsync(default);
+
+        Assert.Empty(_scheduler.Enqueued);
+        Assert.Equal(0, report.Rescheduled);
+    }
+
+    [Fact]
+    public async Task Zaehlerwechsel_completed_stuck_for_over_an_hour_is_rescheduled()
+    {
+        var process = Add([.. ToSubmitted, ProcessState.EinspeisezusageReceived, ProcessState.MastrReady, ProcessState.MastrRegistered,
+            ProcessState.InbetriebnahmeSubmitted, ProcessState.ZaehlerwechselRequested, ProcessState.ZaehlerwechselCompleted]);
+        _time.Now = TestData.Now.AddMinutes(30);
+        Assert.Equal(0, (await Watchdog().RunAsync(default)).Rescheduled);
+
+        _time.Now = TestData.Now.AddHours(2);
+        var report = await Watchdog().RunAsync(default);
+
+        Assert.Equal(1, report.Rescheduled);
+        Assert.Equal([process.Id], _scheduler.Enqueued);
+    }
+
     [Fact]
     public async Task Waiting_state_without_deadline_creates_no_task()
     {
@@ -191,7 +238,7 @@ public class ProcessWatchdogTests
         var options = new ProcessWatchdogOptions();
 
         Assert.Equal(TimeSpan.FromDays(30), options.MaxWait[ProcessState.NetzanmeldungSubmitted]);
-        Assert.Equal(TimeSpan.FromDays(7), options.MaxWait[ProcessState.ZaehlerwechselCompleted]);
+        Assert.Equal(TimeSpan.FromDays(7), options.MaxWait[ProcessState.MastrReady]);
         Assert.Equal(TimeSpan.FromDays(1), options.MaxWait[ProcessState.Blocked]);
         Assert.All(SubmissionStages.All, s => Assert.True(options.MaxWait.ContainsKey(s.AwaitingReview)));
         Assert.DoesNotContain(options.MaxWait.Keys, s => s.IsActive());

@@ -52,7 +52,7 @@ public class ProcessEngineTests
         var error = Assert.Throws<InvalidOperationException>(() =>
             ProcessEngine.MapSteps([new CompleteStep(_h.Time), new CompleteStep(_h.Time)]));
 
-        Assert.Contains(nameof(ProcessState.MastrRegistered), error.Message);
+        Assert.Contains(nameof(ProcessState.ZaehlerwechselCompleted), error.Message);
         Assert.Contains(nameof(CompleteStep), error.Message);
     }
 
