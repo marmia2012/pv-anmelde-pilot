@@ -247,6 +247,8 @@ public class ProcessStepTests
         var action = Assert.IsType<StepResult.HumanActionResult>(await _h.MastrStep().ExecuteAsync(process, default));
 
         Assert.Equal("MaStR-Login fehlt", action.Title);
+        // Der Mensch muss erfahren, dass das E.8 bzw. die Fertigmeldung auf die Registrierung wartet.
+        Assert.Contains("E.8", action.Body);
         Assert.Equal(ProcessState.MastrReady, process.State);
         Assert.False(ProcessState.MastrReady.IsActive());
         Assert.Empty(_h.Ledger.Records);
@@ -403,6 +405,8 @@ public class ProcessStepTests
         var action = Assert.IsType<StepResult.HumanActionResult>(result);
         Assert.Equal($"mastr-login-missing:{process.Id:N}", action.TaskKey);
         Assert.Equal("MaStR-Login fehlt", action.Title);
+        // Der Mensch muss erfahren, dass das E.8 bzw. die Fertigmeldung auf die Registrierung wartet.
+        Assert.Contains("E.8", action.Body);
         Assert.Equal(ProcessState.MastrReady, process.State);
         Assert.Equal(0, _h.Registrar.Calls);
         Assert.Empty(_h.Ledger.Records);
@@ -420,6 +424,7 @@ public class ProcessStepTests
         Assert.Equal($"mastr-login-missing:{process.Id:N}", action.TaskKey);
         Assert.Contains("mehrere verknüpfte Deals", action.Title);
         Assert.Contains("mehrere verknüpfte Deals", action.Body);
+        Assert.Contains("E.8", action.Body);
         Assert.Equal(0, _h.Registrar.Calls);
     }
 
