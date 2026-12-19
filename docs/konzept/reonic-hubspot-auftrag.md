@@ -4,6 +4,11 @@ Stand: 09.12.2026 · intern. Pläne: [2026-11-10-reonic-hubspot-auftrag.md](../p
 
 Unterschreibt ein Kunde ein Angebot in Reonic, überträgt der Autopilot die unterschriebene Variante an den HubSpot-Deal: alle Positionen als Artikel (Line Items) mit Bruttopreis, zusammengefasste `Auftrag*`-Properties, Unterschriftsdatum, das unterschriebene PDF und einmal die lesbare NAB-Datenkarte (`nab__`-Felder, Schritt 5b). Eigener Job **außerhalb der Anmelde-State-Machine**; er startet keinen Vorgang (Trigger der Netzanmeldung bleibt die HubSpot-Pipeline).
 
+**Seit Termin 5 (09.12.2026, Plan [2026-12-09-termin-5-umsetzung.md](../plans/2026-12-09-termin-5-umsetzung.md), Feature C):**
+- Nach der Übertragung folgt der Schritt **„Auftrag erhalten“**: Reonic-Projekt in die Kanban-Spalte `Reonic:AuftragErhalten` verschieben (nur mit `Reonic:WriteEnabled`), Deal-Stage auf `HubSpot:OrderReceivedDealStage` (nur aus `HubSpot:OrderReceivedFromStages`), Reonic-Projekt-ID am Deal, wenn leer. Siehe [Auftrag erhalten](#auftrag-erhalten-c2).
+- Erreicht ein Projekt die Spalte „Detailplanung fertig“, schreibt ein eigener Job die **Angebotslinks** an den Deal. Siehe [Angebotslinks](#angebotslinks-c1).
+- Artikel und PDF sind schaltbar (`Reonic:OrderTransfer:LineItems`, `:SignedPdf`, Default an). Bei reinsolar sind beide aus, ebenso `Auftrag*` und NAB-Karte (leere Zuordnungen): dort bleiben vom Ablauf Deal-Anspruch, Problemaufgabe und „Auftrag erhalten“.
+
 ## Bausteine
 
 | Baustein | Klasse | Projekt |
@@ -16,6 +21,8 @@ Unterschreibt ein Kunde ein Angebot in Reonic, überträgt der Autopilot die unt
 | Schreiben | `HubSpotOrderSink`, `Mapping/OrderPropertyMapper` | HubSpot |
 | Job | `OrderTransferJob`, `HangfireOrderTransferScheduler` | Infrastructure |
 | Admin | `POST /admin/reonic/projects/{projectId}/order-sync` | Host |
+| Auftrag erhalten | `IPlanningProjectBoard` (Reonic: `ReonicProjectBoard`), `ICrmOrderSink.MarkOrderReceivedAsync`, `OrderTransferOptions` | Core `Orders/OrderFlow.cs`, Reonic, HubSpot |
+| Angebotslinks | `OfferLinksService`, `IOfferLinkSource` (Reonic: `ReonicOfferLinkSource`), `ICrmOrderSink.PublishOfferLinksAsync`, `OfferLinksJob`, `HangfireOfferLinksScheduler` | Core, Reonic, HubSpot, Infrastructure |
 
 ## Ablauf
 
@@ -23,12 +30,47 @@ Unterschreibt ein Kunde ein Angebot in Reonic, überträgt der Autopilot die unt
 2. **Reonic lesen** (`ReonicSignedOrderSource`, nur GET):
    `GET /residentialProjects/{id}` (`integrations.hubspotDealId`) → `GET …/signatureRequests` (die gegebene, sonst die jüngste mit `status = signed`) → `GET …/variants/{signedVariantId}` → alle Positionen (alle Systeme + `optionalBundles` mit `selected`, Reihenfolge der Variante) → Katalog der relevanten Komponenten (`ComponentLoader`, wie bei der Netzanmeldung) → `ComponentMapper` für die Zusammenfassung.
 3. **Prüfen** (`OrderTransferService`): Projekt fehlt → Alarm. **Gemeldete** Signatur-ID (Webhook, Admin mit Parameter) nicht sichtbar oder nicht `signed` → technischer Fehler (`SignatureNotVisibleException`, Retry, danach Alarm; Admin: 409). Keine Deal-ID → Alarm. Ohne gemeldete ID keine unterschriebene Signatur → Aufgabe. Keine Variante/Positionen → Aufgabe, nichts übertragen. Aufgaben legt `ICrmOrderSink.CreateOrderTaskAsync` immer am Deal `0-3` an und prüft vorher, ob der Deal existiert; fehlt er → Alarm `deal-not-found`.
-4. **PDF laden** über `signedPdfUrl` (eigener HttpClient ohne API-Key, nur https, ≤ 20 MB). Nicht abrufbar → Problem.
-5. **HubSpot schreiben** (`HubSpotOrderSink`, immer am Deal `0-3`): Deal lesen → Deal beanspruchen (Ledger `order:<dealId>` = Signatur-ID, nur mit `WriteEnabled`) → andere Signatur hat den Anspruch? → nur Aufgabe → fremde Artikel zählen → Artikel anlegen → Properties `PATCH` (400/404/409/422: einmal Alarm, weiter; nicht write-once, jeder Lauf patcht erneut) → PDF + Notiz.
-6. **Probleme** → genau eine Aufgabe am Deal (`order-problems:<signatur>`), Text listet die Probleme (Produktnamen, keine Werte).
+4. **PDF laden** über `signedPdfUrl` (eigener HttpClient ohne API-Key, nur https, ≤ 20 MB). Nicht abrufbar → Problem. Mit `Reonic:OrderTransfer:SignedPdf=false` kein Download und kein PDF-Problem.
+5. **HubSpot schreiben** (`HubSpotOrderSink`, immer am Deal `0-3`): Deal lesen → Deal beanspruchen (Ledger `order:<dealId>` = Signatur-ID, nur mit `WriteEnabled`) → andere Signatur hat den Anspruch? → nur Aufgabe → fremde Artikel zählen → Artikel anlegen → Properties `PATCH` (400/404/409/422: einmal Alarm, weiter; nicht write-once, jeder Lauf patcht erneut) → PDF + Notiz. Mit `Reonic:OrderTransfer:LineItems=false` entfallen Zählen und Anlegen der Artikel (keine Line-Item-Aufrufe).
+6. **Probleme** → genau eine Aufgabe am Deal (`order-problems:<signatur>`), Text listet die Probleme (Produktnamen, keine Werte). Ohne Artikel keine Preisprobleme, ohne PDF kein PDF-Problem.
+6a. **Auftrag erhalten** (nicht bei zweiter Unterschrift, fehlendem Deal, fehlender Variante/Positionen oder Abbruch): Reonic-Verschiebung, dann Deal-Stage und Projekt-ID am Deal, siehe [unten](#auftrag-erhalten-c2).
 7. **5b NAB-Karte** (nur wenn Schritt 5 übertragen hat oder ohne `WriteEnabled` die Vorschau lieferte; nicht bei zweiter Unterschrift, fehlendem Deal, fehlender Variante/Positionen oder Abbruch): Planungsdaten über `IPlanningDataSource.GetPlanningDataAsync(reonicProjektId, signatureRequestId)` lesen – wie für die Netzanmeldung (Variante, Katalog, Checkliste, Hauptzählernummer), aber zur **übertragenen** Signatur → `NabCardRenderer.Render` → `ICrmOrderSink.PublishNabCardAsync` (ein `PATCH` am Deal, einmal je Deal und Signatur).
 
 Die Netzanmeldung (NAB-Datenkarte der State-Machine) liest Komponenten aus Reonic, und zwar aus der **unterschriebenen** Variante (jüngste Signaturanfrage mit Status `signed`); die Artikel und die `nab__`-Karte in HubSpot sind Anzeige für Menschen. Korrekturen wirken nur, wenn sie in Reonic bzw. in der Checkliste gemacht werden.
+
+## Auftrag erhalten (C2)
+
+Nach Schritt 6, im selben Job und unter demselben Lock je Reonic-Projekt. Jeder Teil liest vorher den Zustand und ist für sich idempotent (doppelte Webhooks, Retries, Admin-Nachholen).
+
+1. **Reonic** (`IPlanningProjectBoard` → `ReonicProjectBoard`):
+   - `Reonic:AuftragErhalten` leer → nichts.
+   - `GET /residentialProjects/{id}` (immer ohne Reonic-Cache): schon in der Zielspalte → nichts; Phase `installation` (andere Spalte), `finished`, eine Phase nach `Reonic:AuftragErhalten:Stage` oder unbekannt → nichts (nie zurück).
+   - sonst ohne `Reonic:WriteEnabled` nur Info-Log; mit Freigabe `POST /residentialProjects/{id}/update` mit `kanbanPlacements` = **nur die Zielplatzierung**. Das ersetzt alle bisherigen Platzierungen und verschiebt das Projekt in die Phase des Ziel-Boards (`offer` → `installation`); die Platzierungen der Angebotsphase fallen weg (Reonic erlaubt nur eine Phase je Liste), siehe [reonic-adapter.md](reonic-adapter.md#ablauf-sales--projekt-termin-5).
+   - 4xx außer 429 → Error-Log und **einmal Alarm je Signatur** (`alert:reonic-move:<signatur>`), weiter mit HubSpot. 5xx bzw. 429 nach dem Backoff → Exception, Job-Retry.
+2. **HubSpot** (`ICrmOrderSink.MarkOrderReceivedAsync`, Deal `0-3`): `GET` mit `dealstage` und der Reonic-Projekt-ID-Property, dann höchstens ein `PATCH`:
+   - `dealstage` → `HubSpot:OrderReceivedDealStage`, nur wenn die aktuelle Stage in `HubSpot:OrderReceivedFromStages` steht (schon dort oder später → nichts, nie zurück),
+   - Reonic-Projekt-ID (`ReonicProjectId`; am Deal aus `Properties` bzw. bei einem anderen Arbeitsobjekt aus `DealProperties`), nur wenn leer.
+   - nur mit `HubSpot:WriteEnabled`, sonst Vorschau. 400/404/409/422 → einmal Alarm je Signatur (`alert:order-received-patch:<signatur>`); wurde der kombinierte `PATCH` (Stage + Projekt-ID) abgelehnt (nicht 404), folgt ein zweiter nur mit der Stage, damit eine falsche Projekt-ID-Zuordnung die Pipeline nicht blockiert (Alarm bleibt, `orderReceivedRejected = true`). 401/403/429/5xx → Retry.
+   - Deal fehlt inzwischen (`DealNotFound`) → Warnung, einmal Alarm (`alert:order:<projekt>:<signatur>:deal-not-found`), `skipReason = DealNotFound`, keine NAB-Karte.
+3. **Zweite Unterschrift** (Deal schon von einer anderen Signatur beansprucht): keine Verschiebung, nur die Aufgabe wie bisher.
+
+Ergebnis im `OrderTransferResult`: `planningMove` (`NotConfigured`, `WriteDisabled`, `ProjectNotFound`, `AlreadyThere`, `LaterStage`, `Moved`, `Rejected`; `null` = Schritt nicht erreicht), `dealStageChanged`, `planningProjectIdSet` (in der Vorschau: würde), `orderReceivedRejected`.
+
+Mit `Reonic:OrderTransfer:LineItems=false` braucht die Übernahme keine Positionen: eine unterschriebene Variante ohne Positionen blockiert „Auftrag erhalten“ dann nicht (ohne Variante weiter Aufgabe, nichts übertragen).
+
+**Reonic schreibt, HubSpot nicht** (`Reonic__WriteEnabled=true`, `HubSpot__WriteEnabled=false`): Ohne HubSpot-Freigabe wird der Deal nicht beansprucht (`order:<dealId>`), eine zweite Unterschrift wird deshalb nicht als solche erkannt und durchläuft den Schritt erneut. Unkritisch: die Verschiebung liest vorher den Zustand (schon in der Zielspalte bzw. in `installation` → nichts), es wird also nichts doppelt oder zurück verschoben.
+
+## Angebotslinks (C1)
+
+Webhook `project_kanbanColumnChanged` mit `projectType = residential` und `newKanbanColumnId` = `Reonic:DetailplanungFertigColumnId` → `OfferLinksJob` (Hangfire, Retries wie die Auftragsübernahme, dasselbe Lock je Projekt). Dedupe über `X-Reonic-Event-Id`: Ledger `reonic-event:<id>`, geprüft im Lock und erst nach einem erfolgreichen Lauf gesetzt.
+
+0. Ist keine `ReonicAngebot*`-Property zugeordnet, endet der Job sofort (`NotConfigured`) und liest Reonic nicht.
+1. `ReonicOfferLinkSource` (nur GET): Projekt (`integrations.hubspotDealId`, `customerPortalUrl` → Mandanten-ID, `primaryOfferVariantId`).
+2. **Extern** (Web-Ansicht für den Kunden): `Reonic:OfferWebUrlTemplate` mit `{tenantId}`, `{projectId}`, `{variantId}`. Vorlage leer oder Wert fehlt → kein externer Link, Warnung.
+3. **Intern:** `GET /links?type=residentialOffer&id={projectId}`; 404 → nur extern; 401/403 (Scope `links:read` fehlt) → nur extern und einmal Alarm (`alert:offer-links:internal-denied`, je Instanz).
+4. `PATCH` am Deal `0-3`: `ReonicAngebotExtern`, `ReonicAngebotIntern` – nur zugeordnete Properties, nur vorhandene Links, nur geänderte Werte (gleiche Werte → kein Schreiben). Nur mit `HubSpot:WriteEnabled`.
+
+Fehler: Projekt fehlt, keine Deal-ID, Deal existiert nicht → einmal Alarm (`alert:offer-links:<projekt>:not-found|no-deal|deal-not-found`). `PATCH` 400/404/409/422 → einmal Alarm je Deal (`alert:offer-links-patch:<dealId>`). Technisch → Retry, nach dem letzten Versuch Alarm. Nachholen: das Projekt in Reonic erneut in die Spalte setzen (neues Ereignis). Links, Mandanten-ID und `customerPortalUrl` erscheinen nie im Log.
 
 ## NAB-Karte (`nab__`-Felder)
 
@@ -96,6 +138,12 @@ Zusammenfassung nach den Regeln des Reonic-Adapters (gleiche Komponenten addiert
 | Alarm Properties abgelehnt | `alert:order-patch:<signatur>` |
 | NAB-Karte (`PATCH` der `nab__`-Felder) | `nabcard:<dealId>:<signatur>` (über `HubSpotWriteOnce`, ExternalId = Deal-ID): eine wiederholte Übernahme (Retry, Admin) überschreibt keine Handkorrekturen |
 | Alarm NAB-Karte abgelehnt | `alert:nabcard-patch:<signatur>` |
+| Alarm Reonic-Verschiebung abgelehnt (4xx) | `alert:reonic-move:<signatur>` |
+| Alarm Deal-Stage/Projekt-ID abgelehnt | `alert:order-received-patch:<signatur>` |
+| Reonic-Verschiebung, Deal-Stage, Projekt-ID | kein Ledger: Zustand wird vor jedem Schreiben gelesen (schon dort, spätere Stage, Wert vorhanden → nichts) |
+| Angebotslinks je Webhook-Ereignis | `reonic-event:<X-Reonic-Event-Id>` (nach erfolgreichem Lauf); Links selbst nur bei geändertem Wert |
+| Alarm Angebotslinks | `alert:offer-links:<projekt>:not-found\|no-deal\|deal-not-found`, `alert:offer-links-patch:<dealId>`, `alert:offer-links:internal-denied` |
+| Aufgabe Unterschrift zurückgezogen | `task:order-signature-withdrawn:<signatur>` |
 | Aufgabe Probleme | `task:order-problems:<signatur>` |
 | Aufgabe zweite Unterschrift | `task:order-second-signature:<signatur>` |
 | Aufgabe fremde Artikel | `task:order-foreign-items:<signatur>` |
@@ -126,7 +174,11 @@ Zusammenfassung nach den Regeln des Reonic-Adapters (gleiche Komponenten addiert
 | keine `signedVariantId`, Variante 404, keine Positionen | Aufgabe, nichts übertragen (auch keine NAB-Karte) |
 | Position ohne Bruttopreis, kein bzw. nicht abrufbares PDF, Katalogprobleme | Übertragung läuft, eine Aufgabe mit allen Problemen |
 | technisch (5xx nach Backoff, Netzwerk, 401/403, Schreibfehler) | Exception → Hangfire-Retry (30 s/2/10/30 min); letzter Versuch → Alarm-Mail (Projekt-ID, Signatur-ID, Exception-Typ; bei `HttpRequestException` zusätzlich Statuscode und Message, die nur Pfad und Status enthält), Job endet ohne Fehler |
-| Webhook `residentialOffer_signatureWithdrawn` | ignoriert (Info-Log) |
+| Webhook `residentialOffer_signatureWithdrawn` | Job (gleiches Lock und Retries wie die Übernahme): Aufgabe „Unterschrift in Reonic zurückgezogen – Auftrag prüfen“ am Deal, einmal je Signatur; **kein automatisches Zurücksetzen** (Daten, Deal-Stage, Reonic-Spalte bleiben). Projekt bzw. Deal fehlt → einmal Alarm wie bei der Übernahme |
+| Reonic-Verschiebung mit 4xx (außer 429), z. B. Spalte falsch oder Scope `projects:write` fehlt | Error-Log, einmal Alarm (`alert:reonic-move:<signatur>`), HubSpot-Schritt läuft weiter; `planningMove = Rejected` |
+| Reonic-Verschiebung mit 5xx bzw. 429 nach dem Backoff | technisch: Retry (der Zustand wird erneut gelesen, nichts doppelt) |
+| `PATCH` Deal-Stage/Projekt-ID mit 400, 404, 409 oder 422 | Error-Log, einmal Alarm (`alert:order-received-patch:<signatur>`) mit Nachhol-Weg über den Admin-Endpunkt |
+| Deal steht in einer Stage außerhalb von `OrderReceivedFromStages` | nichts (Info-Log), nie zurück |
 
 Ohne `HubSpot__WriteEnabled=true` schreibt nichts nach HubSpot (auch keine Aufgaben, keine NAB-Karte); Ergebnis `Written=false`, `SkipReason=WriteEnabled=false` mit Vorschau (Anzahl Artikel, Property-Namen, PDF ja/nein, fremde Artikel). Die Planungsdaten werden trotzdem gelesen und die Karte erzeugt, damit die Vorschau `nabCardComplete` zeigt (`nabCardWritten=false`). Gelesen werden Deal, Artikel-Verknüpfungen und die Reonic-Planungsdaten. Alarme gehen unabhängig davon (Betreiber, nicht HubSpot).
 
@@ -142,13 +194,17 @@ Ohne `HubSpot__WriteEnabled=true` schreibt nichts nach HubSpot (auch keine Aufga
 | ungültiges JSON | 400 |
 | `residentialOffer_signed` ohne `projectId`/`signatureRequestId` | 400 |
 | `residentialOffer_signed` | Job eingereiht, 200 |
-| `residentialOffer_signatureWithdrawn`, andere Typen (inkl. `test`) | 200 ohne Job |
+| `project_kanbanColumnChanged`, `projectType = residential`, `newKanbanColumnId` = `Reonic:DetailplanungFertigColumnId` (getrimmt, ohne Groß-/Kleinschreibung) | Job „Angebotslinks“ mit Event-ID eingereiht, 200 |
+| `project_kanbanColumnChanged` eines Wohnprojekts ohne `projectId` | 400 |
+| `project_kanbanColumnChanged` mit anderer Spalte, `commercial` oder ohne konfigurierte Spalte | 200 ohne Job |
+| `residentialOffer_signatureWithdrawn` | Job „zurückgezogene Unterschrift“ eingereiht, 200; ohne `projectId`/`signatureRequestId` 400 |
+| andere Typen (inkl. `test`) | 200 ohne Job |
 
 Ohne Secret startet der Host trotzdem; das Start-Log warnt einmal „Reonic-Webhook deaktiviert“. Reonic erwartet eine Antwort < 5 s und wiederholt bis zu 2 Tage.
 
 ## Admin-Endpunkt
 
-`POST /admin/reonic/projects/{projectId}/order-sync?signatureRequestId=` (Header `X-Admin-Key`): führt die Übernahme synchron aus und antwortet mit `OrderTransferResult` (Projekt-, Signatur-, Deal-ID, `written`, `skipReason`, `lineItemCount`, `propertyNames`, `pdfStored`, `foreignLineItems`, `propertiesRejected`, `nabCardWritten`, `nabCardComplete`, `problems`). `nabCardWritten` = Karte steht am Deal (jetzt oder in einem früheren Lauf geschrieben); `nabCardComplete` = Planungsdaten ohne Lücken (auch in der Vorschau; `false`, wenn keine Karte erzeugt wurde). `projectId` und `signatureRequestId` werden getrimmt; leere `projectId` → 400, leere `signatureRequestId` = keine (die jüngste unterschriebene). Gemeldete Signatur nicht sichtbar → 409. Technischer Fehler → 502 mit Pfad und Status. Mit `WriteEnabled=false` reine Vorschau, lesend gegen echtes Reonic möglich.
+`POST /admin/reonic/projects/{projectId}/order-sync?signatureRequestId=` (Header `X-Admin-Key`): führt die Übernahme synchron aus und antwortet mit `OrderTransferResult` (Projekt-, Signatur-, Deal-ID, `written`, `skipReason`, `lineItemCount`, `propertyNames`, `pdfStored`, `foreignLineItems`, `propertiesRejected`, `nabCardWritten`, `nabCardComplete`, `planningMove`, `dealStageChanged`, `planningProjectIdSet`, `orderReceivedRejected`, `problems`). Der Aufruf holt auch „Auftrag erhalten“ nach (idempotent). `nabCardWritten` = Karte steht am Deal (jetzt oder in einem früheren Lauf geschrieben); `nabCardComplete` = Planungsdaten ohne Lücken (auch in der Vorschau; `false`, wenn keine Karte erzeugt wurde). `projectId` und `signatureRequestId` werden getrimmt; leere `projectId` → 400, leere `signatureRequestId` = keine (die jüngste unterschriebene). Gemeldete Signatur nicht sichtbar → 409. Technischer Fehler → 502 mit Pfad und Status. Mit `WriteEnabled=false` reine Vorschau, lesend gegen echtes Reonic möglich.
 
 ## Logging
 
@@ -156,12 +212,15 @@ Information: Start/Ende je Schritt mit Projekt-, Signatur-, Deal-ID und Anzahlen
 
 ## Einrichtung
 
-- **Reonic:** Webhook-URL `https://<host>/webhooks/reonic`, Event `residentialOffer_signed` (optional `residentialOffer_signatureWithdrawn`), Secret als `Reonic__WebhookSecret` in Railway. Der API-Key braucht Leserechte auf Projekte inkl. Signaturanfragen.
+- **Reonic:** Webhook-URL `https://<host>/webhooks/reonic`, Events `residentialOffer_signed`, `project_kanbanColumnChanged` und `residentialOffer_signatureWithdrawn`, Secret als `Reonic__WebhookSecret` in Railway. Der API-Key braucht Leserechte auf Projekte inkl. Signaturanfragen, `links:read` (interner Angebotslink) und für die Verschiebung `projects:write` (nur mit `Reonic__WriteEnabled=true`). Spalten-IDs „Detailplanung fertig“ und „Auftrag erhalten“ aus `GET /kanbanBoards`, URL-Muster des Web-Angebots am Testprojekt ablesen und in `instance.json` eintragen.
+- **HubSpot (Feature C):** Stage-IDs „Auftrag erhalten“ und der erlaubten Ausgangs-Stages (Sales-Pipeline) über `GET /admin/hubspot/structure` lesen und als `OrderReceivedDealStage`/`OrderReceivedFromStages` eintragen; Link-Properties für `ReonicAngebotExtern`/`ReonicAngebotIntern` anlegen (Text) und zuordnen.
 - **HubSpot:** Scopes zusätzlich `crm.objects.line_items.read` und `crm.objects.line_items.write`. `Auftrag*`-Properties am Deal anlegen (Michael; Typen Datum, Zahl, Text, Checkbox) und in `instance.json` eintragen. Die `nab__`-Felder gibt es bei reinsolar schon (`nab__datenkarte`, `nab__status` als Auswahl mit „Karte bereit“/„Daten fehlen“, `nab__fehlende_daten`, `nab__zuletzt_aktualisiert`); Zuordnung und Optionswerte stehen in `instance.json`. Erwartete Typen: mehrzeiliger Text bzw. Datum-Uhrzeit für den Zeitstempel (eine reine Datums-Property lehnt Epoch-ms mit Uhrzeit ab → Alarm `nabcard-patch`); vor `WriteEnabled` über `GET /admin/hubspot/structure` prüfen.
 - **Bisherige KI-Übertragung bzw. Handpflege der `nab__`-Felder abschalten** (Michael): der Autopilot befüllt sie bei jeder neuen Unterschrift.
 - **Bisherige KI-Übertragung abschalten** (Michael), sonst doppelte Artikel; die Aufgabe „fremde Artikel“ macht Dubletten sichtbar.
 
 ## Offen
+
+- **Vor dem Umstieg auf das HubSpot-Projekt als Arbeitsobjekt:** `ReonicAngebotExtern`/`ReonicAngebotIntern` werden immer an den Deal `0-3` geschrieben (wie Stage und Projekt-ID). Klären, ob die Links dann am Projekt stehen sollen; bis dahin gilt die Echo-Prüfung dieser Properties nur bei `ObjectTypeId` `0-3`.
 
 - `integrations.hubspotDealId` nach dem Zusammenführen doppelter Deals gegen echte Daten prüfen (Reonic-Deal ist Master).
 - Paginierung von `signatureRequests` ist nicht berücksichtigt (eine Seite angenommen).

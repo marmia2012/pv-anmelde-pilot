@@ -1,3 +1,4 @@
+using PvAutopilot.Core.Notifications;
 using PvAutopilot.Core.Processes;
 using PvAutopilot.Core.Processes.Steps;
 using PvAutopilot.Core.Submission;
@@ -272,7 +273,10 @@ public class ProcessStepTests
         await step.ExecuteAsync(process, default);
 
         _h.Submission.Mode = SubmissionMode.Live;
-        Assert.Same(StepResult.Continue, await step.ExecuteAsync(process, default));
+        var submitted = Assert.IsType<StepResult.ContinueResult>(await step.ExecuteAsync(process, default));
+        Assert.Equal(new SubmissionAuditDetails(SubmissionKind.Netzanmeldung, _h.Adapter.FakeChannel.Name, DryRun: false, "NB-4711"),
+            submitted.Submission! with { Files = null });
+        Assert.Equal(["Netzanmeldung.pdf"], submitted.Submission.Files);
 
         Assert.Equal(ProcessState.NetzanmeldungSubmitted, process.State);
         Assert.Single(_h.Adapter.FakeChannel.Sent);
@@ -313,7 +317,7 @@ public class ProcessStepTests
 
         var result = await _h.MastrStep().ExecuteAsync(process, default);
 
-        Assert.Same(StepResult.Continue, result);
+        Assert.Equal(SubmissionKind.Mastr, Assert.IsType<StepResult.ContinueResult>(result).Submission?.Kind);
         Assert.Equal(ProcessState.MastrRegistered, process.State);
         Assert.Equal(("SEE900000000001", "SSE900000000002"), (process.MastrNummerAnlage, process.MastrNummerSpeicher));
         Assert.Equal(1, _h.Registrar.Calls);
@@ -339,6 +343,41 @@ public class ProcessStepTests
     }
 
     [Fact]
+    public async Task Mastr_login_that_cannot_be_read_names_the_reason_in_the_task()
+    {
+        _h.Credentials.Logins.Clear();
+        _h.Credentials.Problem = "mehrere verknüpfte Deals am Vorgang (2), genau einen verknüpfen";
+        var process = ZaehlerwechselCompleted();
+
+        var action = Assert.IsType<StepResult.HumanActionResult>(await _h.MastrStep().ExecuteAsync(process, default));
+
+        Assert.Equal($"mastr-login-missing:{process.Id:N}", action.TaskKey);
+        Assert.Contains("mehrere verknüpfte Deals", action.Title);
+        Assert.Contains("mehrere verknüpfte Deals", action.Body);
+        Assert.Equal(0, _h.Registrar.Calls);
+    }
+
+    [Fact]
+    public void File_list_names_generated_documents_and_only_the_kind_of_attachments()
+    {
+        var package = new ApplicationPackage(Guid.NewGuid(), SubmissionKind.Netzanmeldung, FakeAdapter.TestCode,
+            [
+                new GeneratedDocument("E1_Antragstellung.pdf", "application/pdf", [1]),
+                new GeneratedDocument("E2_Datenblatt_Erzeugungsanlage.pdf", "application/pdf", [2]),
+            ],
+            [
+                new PvAutopilot.Core.DataCard.DocumentRef(PvAutopilot.Core.DataCard.DocumentKind.EvuVollmacht, "hubspot", "https://signed/x", "Vollmacht Mustermann.pdf"),
+                new PvAutopilot.Core.DataCard.DocumentRef(PvAutopilot.Core.DataCard.DocumentKind.Datenblatt, "reonic", "r1", "Modul.pdf"),
+                new PvAutopilot.Core.DataCard.DocumentRef(PvAutopilot.Core.DataCard.DocumentKind.Datenblatt, "reonic", "r2", "WR.pdf"),
+            ]);
+
+        var files = SubmissionStepBase.FileList(package);
+
+        Assert.Equal(["E1_Antragstellung.pdf", "E2_Datenblatt_Erzeugungsanlage.pdf", "Anhang EvuVollmacht", "Anhang Datenblatt (2×)"], files);
+        Assert.DoesNotContain(files, f => f.Contains("Mustermann", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Mastr_rerun_after_already_sent_restores_numbers_without_login_and_deletes_again()
     {
         // Erster Lauf hat registriert und das Passwort gelöscht, ist aber vor dem Speichern des Zustands abgebrochen.
@@ -349,7 +388,7 @@ public class ProcessStepTests
 
         var result = await _h.MastrStep().ExecuteAsync(process, default);
 
-        Assert.Same(StepResult.Continue, result);
+        Assert.Equal(SubmissionKind.Mastr, Assert.IsType<StepResult.ContinueResult>(result).Submission?.Kind);
         Assert.Equal(ProcessState.MastrRegistered, process.State);
         Assert.Equal(("SEE900000000001", "SSE900000000002"), (process.MastrNummerAnlage, process.MastrNummerSpeicher));
         Assert.Equal(0, _h.Registrar.Calls);

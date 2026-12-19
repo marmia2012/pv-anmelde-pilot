@@ -39,7 +39,7 @@ public sealed class AdminOrderSyncEndpointTests : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Admin:ApiKey"] = AdminKey });
         var h = new ProcessHarness();
-        builder.Services.AddSingleton(new OrderTransferService(_source, new FakePlanningSource(), _sink, _alert, new InMemoryCrmWriteLedger(), TimeProvider.System,
+        builder.Services.AddSingleton(new OrderTransferService(_source, new FakePlanningSource(), _sink, _alert, new InMemoryCrmWriteLedger(), TimeProvider.System, new PvAutopilot.Tests.Core.FakePlanningBoard(), PvAutopilot.Tests.Core.OrderFlowFakes.Switches(),
             NullLogger<OrderTransferService>.Instance));
         builder.Services.AddSingleton<IProcessRunLock>(_lock);
         var rig = new HubSpotRig();
@@ -121,7 +121,8 @@ public sealed class AdminOrderSyncEndpointTests : IAsyncLifetime
         Assert.Equal(
             new[]
             {
-                "crmProjectId", "foreignLineItems", "lineItemCount", "nabCardComplete", "nabCardWritten", "pdfStored", "planningProjectId", "problems",
+                "crmProjectId", "dealStageChanged", "foreignLineItems", "lineItemCount", "nabCardComplete", "nabCardWritten", "orderReceivedRejected", "pdfStored", "planningMove",
+                "planningProjectId", "planningProjectIdSet", "problems",
                 "propertiesRejected", "propertyNames", "signatureRequestId", "skipReason", "written",
             },
             json.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));

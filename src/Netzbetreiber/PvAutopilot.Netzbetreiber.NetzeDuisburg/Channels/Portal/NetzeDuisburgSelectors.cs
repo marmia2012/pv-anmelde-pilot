@@ -122,6 +122,9 @@ internal static class NetzeDuisburgSelectors
         public static readonly PortalLocator Einspeisung = PortalLocator.ByRole(AriaRole.Combobox, "Einspeisung");
         public static readonly PortalLocator Erzeugungsleistung = PortalLocator.ByRole(AriaRole.Textbox, "Erzeugungsleistung in kW");
         public static readonly PortalLocator Messkonzept = PortalLocator.ByRole(AriaRole.Combobox, "Messkonzept");
+
+        /// <summary>Kommentar-/Bemerkungsfeld der Seite Anlage (Platzhalter bis zur Nachaufnahme; <see cref="PortalLocator.None"/> = nicht ausfüllen).</summary>
+        public static readonly PortalLocator Kommentar = PortalLocator.None;
     }
 
     /// <summary>
@@ -177,6 +180,7 @@ internal static class NetzeDuisburgSelectors
                 [NetzeDuisburgForm.E1] = Zeile(1),
                 [NetzeDuisburgForm.E2] = Zeile(2),
                 [NetzeDuisburgForm.E3] = PortalLocator.None, // Nachaufnahme
+                [NetzeDuisburgForm.Mantelbogen] = PortalLocator.None, // Platzhalter: Nachaufnahme; nur bei Wallbox über der Schwelle nötig
             };
 
         /// <summary>Alle Anhänge der Netzanmeldung inkl. Default-Pflichtanhänge; alle noch ohne Zeile.</summary>
@@ -279,7 +283,8 @@ internal static class NetzeDuisburgSelectors
     public static bool CanSubmit =>
         CanRehearse
         && Absenden.Button.IsSet && Absenden.Vorgangsnummer.IsSet
-        && Upload.Formulare.Values.All(s => s.IsSet)
+        // Der Mantelbogen gehört nur zu Anlagen mit Wallbox über der Schwelle; fehlt dafür die Zeile, bricht der Versand beim Upload ab.
+        && Upload.Formulare.Where(f => f.Key != NetzeDuisburgForm.Mantelbogen).All(f => f.Value.IsSet)
         && NetzanmeldungDocumentKinds.All(k => Upload.Anhaenge.TryGetValue(k, out var row) && row.IsSet)
         && Enum.GetValues<Einspeiseart>().All(e => HasOption(Optionen.Einspeisung, e))
         && NetzeDuisburgMesskonzepte.Nummern.All(n => HasOption(Optionen.Messkonzept, n))

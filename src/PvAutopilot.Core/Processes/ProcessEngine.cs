@@ -43,8 +43,12 @@ public abstract record StepResult
     public static StepResult HumanAction(string taskKey, string title, string body) =>
         new HumanActionResult(taskKey, title, body);
 
+    /// <summary>Eingereicht (bzw. im DryRun simuliert): weiter wie <see cref="Continue"/>, mit den Versandangaben fürs Audit.</summary>
+    public static StepResult Submitted(SubmissionAuditDetails submission) => new ContinueResult(submission);
+
     /// <summary>Zustand wurde geändert, nächster Schritt kann sofort laufen.</summary>
-    public sealed record ContinueResult : StepResult;
+    /// <param name="Submission">Versandangaben, wenn der Wechsel eine Einreichung war; landen im Audit-Ereignis des Zustandswechsels.</param>
+    public sealed record ContinueResult(SubmissionAuditDetails? Submission = null) : StepResult;
 
     /// <summary>Wartet auf ein externes Ereignis (Mail, Webhook, Freigabe).</summary>
     public sealed record WaitResult(string Reason) : StepResult;
@@ -148,7 +152,7 @@ public sealed class ProcessEngine
             await _store.SaveAsync(process, ct);
 
             if (process.State != before)
-                await StateChangedAsync(process, before, run, ct);
+                await StateChangedAsync(process, before, run, ct, (result as StepResult.ContinueResult)?.Submission);
 
             switch (result)
             {
@@ -196,10 +200,11 @@ public sealed class ProcessEngine
     /// Die Audit-Notiz ist nicht best effort: scheitert sie, bricht der Lauf ab und der Retry sieht keinen Wechsel mehr,
     /// die Notiz fehlt dann (akzeptiert, Serilog hat den Eintrag). Der Status wird am Ende des Retry-Laufs nachgeholt.
     /// </remarks>
-    private async Task StateChangedAsync(AnmeldeProcess process, ProcessState before, RunState run, CancellationToken ct)
+    private async Task StateChangedAsync(AnmeldeProcess process, ProcessState before, RunState run, CancellationToken ct,
+        SubmissionAuditDetails? submission = null)
     {
         await _audit.RecordAsync(process,
-            new AuditEvent("state-changed", $"{before} → {process.State}", AuditLevels.ForStateChange(process.State)), ct);
+            new AuditEvent("state-changed", $"{before} → {process.State}", AuditLevels.ForStateChange(process.State), submission), ct);
         await TryPublishAsync(process, run, ct);
     }
 

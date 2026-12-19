@@ -1,3 +1,4 @@
+using PdfSharp.Drawing;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.Advanced;
 using PdfSharp.Pdf.IO;
@@ -26,6 +27,7 @@ internal sealed class PdfFormFiller : IDisposable
     private readonly Dictionary<string, PdfDictionary> _fields;
     private readonly HashSet<string> _set = new(StringComparer.Ordinal);
     private readonly HashSet<string> _truncated = new(StringComparer.Ordinal);
+    private readonly List<IDisposable> _images = [];
 
     private PdfFormFiller(string formName, PdfDocument document)
     {
@@ -115,6 +117,30 @@ internal sealed class PdfFormFiller : IDisposable
         _set.Add(name);
     }
 
+    /// <summary>
+    /// Legt ein Bild (PNG/JPEG) in das Rechteck <paramref name="slot"/> der Seite: proportional eingepasst, am linken Rand und
+    /// vertikal zentriert. Das Bild liegt im Seiteninhalt, nicht in einem Feld.
+    /// </summary>
+    public void PlaceImage(byte[] image, SignatureSlot slot)
+    {
+        if (slot.Page < 0 || slot.Page >= _document.PageCount)
+            throw new InvalidOperationException($"{FormName}: Seite {slot.Page + 1} gibt es in der Vorlage nicht.");
+        var page = _document.Pages[slot.Page];
+
+        var stream = new MemoryStream(image, 0, image.Length, writable: false, publiclyVisible: true); // PDFsharp liest über GetBuffer
+        var picture = XImage.FromStream(stream);
+        _images.Add(stream);
+        _images.Add(picture);
+
+        var scale = Math.Min(slot.Width / picture.PointWidth, slot.Height / picture.PointHeight);
+        var width = picture.PointWidth * scale;
+        var height = picture.PointHeight * scale;
+        // PDF-Koordinaten: Ursprung unten links; XGraphics zeichnet von oben links.
+        var top = page.Height.Point - (slot.Y + (slot.Height - height) / 2) - height;
+        using var graphics = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
+        graphics.DrawImage(picture, slot.X, top, width, height);
+    }
+
     /// <summary>Speichert das Formular (Felder editierbar, <c>NeedAppearances</c> gesetzt).</summary>
     public byte[] Save()
     {
@@ -127,7 +153,12 @@ internal sealed class PdfFormFiller : IDisposable
         return stream.ToArray();
     }
 
-    public void Dispose() => _document.Dispose();
+    public void Dispose()
+    {
+        _document.Dispose();
+        foreach (var image in _images)
+            image.Dispose();
+    }
 
     private enum FieldKind { Text, CheckBox, Radio }
 

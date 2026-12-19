@@ -36,7 +36,7 @@ public class HubSpotNabCardSinkTests
         return new HubSpotOrderSink(_rig.Api, once, _ledger,
             new HubSpotTaskSink(_rig.Api, once, options, new FixedTime(TestData.Now), NullLogger<HubSpotTaskSink>.Instance),
             new HubSpotDocumentArchive(_rig.Api, once, options, new FixedTime(TestData.Now), NullLogger<HubSpotDocumentArchive>.Instance),
-            _alert, options, _log);
+            _alert, options, PvAutopilot.Tests.Core.OrderFlowFakes.Switches(), _log);
     }
 
     private static NabCard Card(bool complete = true, string text = "Kartentext", string missing = "") =>

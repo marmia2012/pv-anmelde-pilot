@@ -3,9 +3,11 @@ using PvAutopilot.Core.DataCard;
 namespace PvAutopilot.Sources.Reonic.Checklist;
 
 /// <summary>
-/// Interne Checkliste „Netzanmeldung“ mit angewendeten Verbesserungen (docs/konzept/reonic-checkliste.md, 4.1/4.3/4.7):
-/// Komponenten und Datenblätter kommen aus der unterschriebenen Variante + Katalog, die Hauptzählernummer aus dem Projektfeld.
-/// In der Checkliste bleiben nur die Vor-Ort-Angaben (Zeilen #2–33 und #67 des Konzepts).
+/// Reonic-Checkliste „Beratung“ (Segment „Netzanmeldung – Zähler und Messkonzept“, Termin 5 vom 09.12.2026): Komponenten kommen aus der
+/// unterschriebenen Variante + Katalog, die Hauptzählernummer aus dem Projektfeld. Aus der Checkliste kommen die Vor-Ort-Angaben:
+/// Bestandszähler 1–4 mit Nutzung und Schicksal, weitere Zähler (Freitext), Kaskade, Neuerrichtung/Erweiterung, Messkonzept, Fotos.
+/// Zugeordnet wird über den Titel der Items (Fallback, wenn die Beschreibung keinen <c>[key: …]</c> trägt); Titel und Schlüssel stehen
+/// nur hier.
 /// </summary>
 public static class NetzanmeldungChecklist
 {
@@ -17,38 +19,45 @@ public static class NetzanmeldungChecklist
         public const string FotoZaehlerschrank = "na.foto.zaehlerschrank";
         public const string FotoHak = "na.foto.hak";
         public const string Kaskade = "na.kaskade";
+        public const string KaskadeWaermepumpeZaehlernummer = "na.kaskade.zaehlernummer";
+
+        /// <summary>„Wie viele Netzbetreiberzähler sind aktuell vorhanden?“ – soll in Reonic entfallen und wird nie verlangt.</summary>
         public const string ZaehlerAnzahl = "na.zaehler.anzahl";
+
+        public const string WeitereZaehler = "na.zaehler.weitere";
+        public const string WeitereZaehlerText = "na.zaehler.weitere.text";
         public const string AnlageArt = "na.anlage.art";
         public const string Messkonzept = "na.messkonzept";
         public const string MesskonzeptBemerkung = "na.messkonzept.bemerkung";
         public const string Schaltplan = "na.schaltplan";
 
-        public static string ZaehlerTyp(int n) => $"na.zaehler{n}.typ";
         public static string ZaehlerNummer(int n) => $"na.zaehler{n}.nummer";
+
+        /// <summary>„Was versorgt er derzeit?“</summary>
         public static string ZaehlerVerbrauchsstelle(int n) => $"na.zaehler{n}.verbrauchsstelle";
+
+        /// <summary>„Genaue Bezeichnung“</summary>
         public static string ZaehlerVerbrauchsstelleText(int n) => $"na.zaehler{n}.verbrauchsstelle.text";
-        public static string ZaehlerEinbauort(int n) => $"na.zaehler{n}.einbauort";
-        public static string ZaehlerBefestigung(int n) => $"na.zaehler{n}.befestigung";
+
+        /// <summary>„Was passiert mit dem bisherigen Zähler?“</summary>
+        public static string ZaehlerAktion(int n) => $"na.zaehler{n}.aktion";
+
+        /// <summary>„Gibt es einen zweiten/dritten/vierten Netzbetreiberzähler?“ (n = 2–4); steuert nur die Sichtbarkeit in Reonic.</summary>
+        public static string ZaehlerVorhanden(int n) => $"na.zaehler{n}.vorhanden";
     }
 
-    /// <summary>
-    /// Fallback, wenn ein Feld keinen <c>[key: …]</c> in der Beschreibung hat: Feldtitel (wie im Konzept) → Schlüssel.
-    /// Verglichen wird normalisiert (siehe <see cref="ChecklistText.Normalize"/>).
-    /// </summary>
+    /// <summary>Titel der Items → Schlüssel. Verglichen wird normalisiert (siehe <see cref="ChecklistText.Normalize"/>).</summary>
     public static readonly IReadOnlyDictionary<string, string> TitleFallback = BuildTitleFallback();
 
-    public static readonly IReadOnlyDictionary<string, ZaehlerwechselTyp> ZaehlerTypen = Options(
-        ("Tausch gegen Zweirichtungszähler", ZaehlerwechselTyp.TauschZweirichtungszaehler),
-        ("Ausbau – Zähler abmelden", ZaehlerwechselTyp.Ausbau),
-        ("Neusetzung zusätzlicher Zähler", ZaehlerwechselTyp.Neusetzung),
-        ("Umbau auf Kaskade (Erzeugungszähler)", ZaehlerwechselTyp.UmbauKaskade),
-        ("Kein Wechsel (nur Bestand)", ZaehlerwechselTyp.KeinWechsel));
-
-    /// <summary><c>null</c> = „Unbekannt“.</summary>
-    public static readonly IReadOnlyDictionary<string, Zaehlerbauform?> Befestigungen = Options<Zaehlerbauform?>(
-        ("3-Punkt", Zaehlerbauform.DreiPunkt),
-        ("eHZ", Zaehlerbauform.Ehz),
-        ("Unbekannt", null));
+    /// <summary>
+    /// „Was passiert mit dem bisherigen Zähler?“: Bleibt → keine Änderung, Wird gewechselt → Zählerwechsel,
+    /// Wird abgemeldet und ausgebaut → Abmeldung. <c>null</c> („Noch zu prüfen“) ist ein fachliches Problem.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, ZaehlerwechselTyp?> ZaehlerAktionen = Options<ZaehlerwechselTyp?>(
+        ("Bleibt bestehen", ZaehlerwechselTyp.KeinWechsel),
+        ("Wird gewechselt", ZaehlerwechselTyp.TauschZweirichtungszaehler),
+        ("Wird abgemeldet und ausgebaut", ZaehlerwechselTyp.Ausbau),
+        ("Noch zu prüfen", null));
 
     public static readonly IReadOnlyDictionary<string, Installationsart> AnlagenArten = Options(
         ("Neuerrichtung", Installationsart.Neuerrichtung),
@@ -68,28 +77,44 @@ public static class NetzanmeldungChecklist
         MesskonzeptSonstiges,
     ];
 
+    /// <summary>Volleinspeisung (MK 1); jedes andere Messkonzept gilt als Teileinspeisung.</summary>
+    public const string MesskonzeptVolleinspeisung = "Volleinspeisung – Erzeugungszähler";
+
+    /// <summary>Optionstexte der Frage „Geplantes Messkonzept“ → kanonischer Wert (<see cref="Messkonzepte"/>).</summary>
+    public static readonly IReadOnlyDictionary<string, string> MesskonzeptOptionen = Options(
+        ("Volleinspeisung (MK1)", MesskonzeptVolleinspeisung),
+        ("Überschusseinspeisung (MK2)", "Überschusseinspeisung – Zweirichtungszähler"),
+        ("Kaskade mit Haushalt und Wärmepumpe bzw. steuerbarer Verbrauchseinrichtung (MK8)",
+            "Überschuss + separater Zähler steuerbare Verbrauchseinrichtung (§ 14a)"));
+
     private static Dictionary<string, string> BuildTitleFallback()
     {
         var titles = new Dictionary<string, string>
         {
             ["Foto Hauptstromzähler (Nummer lesbar)"] = Keys.FotoHauptzaehler,
             ["Foto Zählerschrank (geöffnet, komplett)"] = Keys.FotoZaehlerschrank,
+            ["Fotos vom Zählerschrank"] = Keys.FotoZaehlerschrank,
             ["Foto Hausanschlusskasten (HAK) mit Sicherungen"] = Keys.FotoHak,
-            ["Kaskadenschaltung"] = Keys.Kaskade,
-            ["Anzahl Zähler mit Wechsel, Abmeldung oder Neusetzung"] = Keys.ZaehlerAnzahl,
-            ["Neuerrichtung oder Erweiterung"] = Keys.AnlageArt,
-            ["Messkonzept"] = Keys.Messkonzept,
+            ["HAK"] = Keys.FotoHak,
+            ["Wie viele Netzbetreiberzähler sind aktuell vorhanden?"] = Keys.ZaehlerAnzahl,
+            ["Gibt es noch weitere Netzbetreiberzähler?"] = Keys.WeitereZaehler,
+            ["Weitere Zähler – Nummer und derzeitige Nutzung"] = Keys.WeitereZaehlerText,
+            ["Ist eine Kaskadenschaltung geplant?"] = Keys.Kaskade,
+            ["Welche vorhandene Zählernummer gehört zur Wärmepumpe?"] = Keys.KaskadeWaermepumpeZaehlernummer,
+            ["PV-Anlage: Neuerrichtung oder Erweiterung einer bestehenden PV-Anlage?"] = Keys.AnlageArt,
+            ["Geplantes Messkonzept"] = Keys.Messkonzept,
             ["Bemerkung Messkonzept"] = Keys.MesskonzeptBemerkung,
             ["Übersichtsschaltplan"] = Keys.Schaltplan,
         };
+        string[] ordinal = ["", "", "zweiten", "dritten", "vierten"];
         for (var n = 1; n <= MaxZaehler; n++)
         {
-            titles[$"Zähler {n}: Typ Zählerwechsel"] = Keys.ZaehlerTyp(n);
-            titles[$"Zähler {n}: Zählernummer"] = Keys.ZaehlerNummer(n);
-            titles[$"Zähler {n}: Lage der Verbrauchsstelle"] = Keys.ZaehlerVerbrauchsstelle(n);
-            titles[$"Zähler {n}: Bezeichnung Verbrauchsstelle"] = Keys.ZaehlerVerbrauchsstelleText(n);
-            titles[$"Zähler {n}: Einbauort"] = Keys.ZaehlerEinbauort(n);
-            titles[$"Zähler {n}: Befestigung"] = Keys.ZaehlerBefestigung(n);
+            titles[$"Bestandszähler {n} – Zählernummer"] = Keys.ZaehlerNummer(n);
+            titles[$"Bestandszähler {n} – Was versorgt er derzeit?"] = Keys.ZaehlerVerbrauchsstelle(n);
+            titles[$"Bestandszähler {n} – Genaue Bezeichnung"] = Keys.ZaehlerVerbrauchsstelleText(n);
+            titles[$"Bestandszähler {n} – Was passiert mit dem bisherigen Zähler?"] = Keys.ZaehlerAktion(n);
+            if (n >= 2)
+                titles[$"Gibt es einen {ordinal[n]} Netzbetreiberzähler?"] = Keys.ZaehlerVorhanden(n);
         }
         return titles.ToDictionary(t => ChecklistText.Normalize(t.Key), t => t.Value);
     }

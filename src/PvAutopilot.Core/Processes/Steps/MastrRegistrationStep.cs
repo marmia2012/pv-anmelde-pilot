@@ -26,17 +26,26 @@ public sealed class MastrRegistrationStep(
         // Im DryRun wird nichts versendet, der Login wird also weder gelesen noch verlangt –
         // so läuft die Demo auf Staging auch ohne Kundenzugang durch.
         var dryRun = Options.Value.Mode == SubmissionMode.DryRun;
-        var login = dryRun ? null : await credentials.GetAsync(process.CrmProjectId, ct);
+        var lookup = dryRun ? null : await credentials.LookupAsync(process.CrmProjectId, ct);
+        var login = lookup?.Credentials;
 
         // Ist schon versendet (oder unklar), entscheidet das Gate; der Login kann dann bereits gelöscht sein.
         if (login is null && !dryRun
             && (await ledger.FindAsync(key.Value, ct))?.Status is not (SubmissionStatus.Sent or SubmissionStatus.Sending))
         {
-            return StepResult.HumanAction(
-                $"mastr-login-missing:{process.Id:N}",
-                "MaStR-Login fehlt",
-                "Für die MaStR-Registrierung fehlt der Zugang des Anlagenbetreibers. Bitte im Webformular hinterlegen; "
-                + "danach läuft die Registrierung automatisch weiter. Frist: 1 Monat nach Inbetriebnahme.");
+            // Kann der Login gar nicht gelesen werden (z. B. kein oder mehrere verknüpfte Deals), nennt die Aufgabe den Grund.
+            return lookup?.Problem is { } problem
+                ? StepResult.HumanAction(
+                    $"mastr-login-missing:{process.Id:N}",
+                    $"MaStR-Login nicht lesbar: {problem}",
+                    $"Für die MaStR-Registrierung kann der Zugang des Anlagenbetreibers nicht gelesen werden: {problem}. "
+                    + "Bitte die Verknüpfung am Vorgang korrigieren; danach läuft die Registrierung automatisch weiter. "
+                    + "Frist: 1 Monat nach Inbetriebnahme.")
+                : StepResult.HumanAction(
+                    $"mastr-login-missing:{process.Id:N}",
+                    "MaStR-Login fehlt",
+                    "Für die MaStR-Registrierung fehlt der Zugang des Anlagenbetreibers. Bitte im Webformular hinterlegen; "
+                    + "danach läuft die Registrierung automatisch weiter. Frist: 1 Monat nach Inbetriebnahme.");
         }
 
         var result = await gate.ExecuteAsync(
@@ -64,6 +73,7 @@ public sealed class MastrRegistrationStep(
             },
             "Die Daten für die MaStR-Registrierung liegen am Projekt. Nach Prüfung bitte freigeben.",
             ChannelName,
+            files: null,
             ct);
     }
 }

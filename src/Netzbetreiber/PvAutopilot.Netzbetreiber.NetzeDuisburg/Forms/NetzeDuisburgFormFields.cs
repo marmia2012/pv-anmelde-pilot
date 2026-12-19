@@ -403,4 +403,71 @@ internal static class NetzeDuisburgFormFields
             public const string Eigenerzeugung = "6";
         }
     }
+
+    /// <summary>
+    /// Mantelbogen „steuerbare Verbrauchseinrichtungen“ (Netze Duisburg, 01/2024). Die Vorlage nennt ihre Felder nur <c>Text1</c> …
+    /// <c>Text25</c> und <c>Group2</c> … <c>Group4</c>; die Lage (Seite 1, soweit nicht anders vermerkt) steht je Konstante.
+    /// </summary>
+    public static class Mantelbogen
+    {
+        public const string ObjektStrasse = "Text1"; // Anschlussobjekt Straße, Hausnummer
+        public const string ObjektPlzOrt = "Text2"; // Anschlussobjekt PLZ, Ort
+        public const string Flur = "Text3";
+        public const string Flurstueck = "Text4";
+        public const string Gemarkung = "Text5";
+
+        public const string NutzerName = "Text6"; // Anschlussnutzer Vorname, Name
+        public const string NutzerStrasse = "Text7";
+        public const string NutzerPlzOrt = "Text8";
+        public const string NutzerTelefon = "Text9";
+        public const string NutzerEmail = "Text10";
+
+        public const string NehmerName = "Text11"; // Anschlussnehmer/Hauseigentümer Vorname, Name
+        public const string NehmerStrasse = "Text12";
+        public const string NehmerPlzOrt = "Text13";
+        public const string NehmerTelefon = "Text14";
+        public const string NehmerEmail = "Text15";
+
+        /// <summary>Radio „Soll die steuerbare Verbrauchseinrichtung unter einem separaten Zähler angeschlossen werden?“, siehe <see cref="SeparaterZaehlerOption"/>.</summary>
+        public const string SeparaterZaehler = "Group2";
+
+        /// <summary>„Wenn nein, Angabe der vorhandenen Zählernummer“.</summary>
+        public const string VorhandeneZaehlernummer = "Text16";
+
+        /// <summary>„Wenn ja, Angabe des gewünschten Messkonzeptes“.</summary>
+        public const string GewuenschtesMesskonzept = "Text17";
+
+        /// <summary>Radio „Wahl der Netzentgeltreduzierung bei separater Messung“: Modul 1 (pauschal) / Modul 2 (prozentual); bleibt leer.</summary>
+        public const string Netzentgeltmodul = "Group3";
+
+        /// <summary>Radio „Technische Installationsfachunternehmen / Fachplaner/-in / Architekt/-in“, siehe <see cref="FachunternehmenOption"/>.</summary>
+        public const string Fachunternehmen = "Group4";
+
+        public const string FachFirma = "Text18";
+        public const string FachAnsprechpartner = "Text19";
+        public const string FachStrasse = "Text20";
+        public const string FachPlzOrt = "Text21";
+        public const string FachTelefon = "Text22";
+        public const string FachEmail = "Text23";
+
+        public const string Bemerkungen = "Text24";
+
+        /// <summary>„Ort, Datum“ auf Seite 2, links neben der Unterschrift.</summary>
+        public const string OrtDatum = "Text25";
+
+        /// <summary>Export-Werte des Radios <see cref="SeparaterZaehler"/>.</summary>
+        public static class SeparaterZaehlerOption
+        {
+            public const string Ja = "Auswahl1";
+            public const string Nein = "Auswahl2";
+        }
+
+        /// <summary>Export-Werte des Radios <see cref="Fachunternehmen"/> (von links nach rechts im Formular).</summary>
+        public static class FachunternehmenOption
+        {
+            public const string Installationsfachunternehmen = "Auswahl1";
+            public const string Fachplaner = "Auswahl2";
+            public const string Architekt = "Auswahl3";
+        }
+    }
 }

@@ -2,6 +2,10 @@ using PvAutopilot.Core.Processes;
 
 namespace PvAutopilot.Core.Mastr;
 
+/// <param name="Credentials">Der Login; <c>null</c>, wenn er fehlt.</param>
+/// <param name="Problem">Grund ohne personenbezogene Daten, warum kein Login gelesen werden konnte; <c>null</c> = kein besonderer Grund (Werte leer).</param>
+public sealed record MastrCredentialLookup(MastrCredentials? Credentials, string? Problem);
+
 /// <summary>Registrierung von Anlage und Speicher im Marktstammdatenregister.</summary>
 public interface IMastrRegistrar
 {
@@ -13,6 +17,13 @@ public interface IMastrCredentialStore
 {
     /// <returns><c>null</c>, wenn Benutzername oder Passwort fehlen.</returns>
     Task<MastrCredentials?> GetAsync(string crmProjectId, CancellationToken ct);
+
+    /// <summary>
+    /// Wie <see cref="GetAsync"/>, nennt aber den Grund, wenn kein Login gelesen werden konnte (z. B. kein oder mehrere
+    /// verknüpfte Deals), für die Aufgabe an den Menschen. Default: ohne Grund.
+    /// </summary>
+    async Task<MastrCredentialLookup> LookupAsync(string crmProjectId, CancellationToken ct) =>
+        new(await GetAsync(crmProjectId, ct), null);
 
     /// <summary>
     /// Wird nach erfolgreicher Registrierung aufgerufen (idempotent). Ob tatsächlich gelöscht wird, entscheidet die

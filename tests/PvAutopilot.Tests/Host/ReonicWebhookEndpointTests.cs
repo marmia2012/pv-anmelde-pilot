@@ -22,6 +22,8 @@ internal sealed class RecordingOrderScheduler : IOrderTransferScheduler
 {
     public List<(string Project, string? Signature)> Enqueued { get; } = [];
     public void Enqueue(string planningProjectId, string? signatureRequestId) => Enqueued.Add((planningProjectId, signatureRequestId));
+    public List<(string Project, string Signature)> Withdrawn { get; } = [];
+    public void EnqueueSignatureWithdrawn(string planningProjectId, string signatureRequestId) => Withdrawn.Add((planningProjectId, signatureRequestId));
 }
 
 /// <summary>Verarbeitung von <c>POST /webhooks/reonic</c> ohne HTTP-Pipeline (Rohbody und Header rein, Ergebnis raus).</summary>
@@ -115,11 +117,20 @@ public class ReonicWebhookEndpointTests
     }
 
     [Fact]
-    public void Withdrawn_signature_returns_200_without_enqueue()
+    public void Withdrawn_signature_enqueues_the_task_job_but_no_transfer()
     {
         Assert.Equal(200, Post("""{"type":"residentialOffer_signatureWithdrawn","data":{"projectId":"proj-1","signatureRequestId":"sig-1"}}"""));
 
         Assert.Empty(_scheduler.Enqueued);
+        Assert.Equal([("proj-1", "sig-1")], _scheduler.Withdrawn);
+    }
+
+    [Fact]
+    public void Withdrawn_signature_without_ids_is_rejected()
+    {
+        Assert.Equal(400, Post("""{"type":"residentialOffer_signatureWithdrawn","data":{"projectId":"proj-1"}}"""));
+
+        Assert.Empty(_scheduler.Withdrawn);
     }
 
     [Theory]

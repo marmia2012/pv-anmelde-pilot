@@ -13,14 +13,16 @@ public sealed class AggregateDataCardStep(
 {
     /// <summary>
     /// JSON der abgelegten Datenkarte. <see cref="DocumentRef.Reference"/> (signierte URLs, Datei-IDs) wird weggelassen:
-    /// eine Datei im CRM soll keine wiederverwendbaren Zugriffslinks enthalten; Art, Quelle und Dateiname reichen.
+    /// eine Datei im CRM soll keine wiederverwendbaren Zugriffslinks enthalten; Art, Quelle und Dateiname reichen. Ebenso
+    /// <see cref="Person.Steuernummer"/> und <see cref="Person.Geburtsdatum"/> (nur für die MaStR-Klickstrecke, gehören nicht in
+    /// eine Datei, die im CRM für viele lesbar liegt).
     /// Die Prozess-DB speichert die Datenkarte vollständig (eigene Serialisierung im DbContext).
     /// </summary>
     private static readonly JsonSerializerOptions DataCardJson = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() },
         WriteIndented = true,
-        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { OmitDocumentReference } },
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { OmitDocumentReference, OmitTaxIdAndBirthDate } },
     };
 
     public bool CanHandle(ProcessState state) => state == ProcessState.Created;
@@ -80,6 +82,17 @@ public sealed class AggregateDataCardStep(
         foreach (var property in info.Properties)
         {
             if (property.AttributeProvider is System.Reflection.PropertyInfo { Name: nameof(DocumentRef.Reference) })
+                property.ShouldSerialize = static (_, _) => false;
+        }
+    }
+
+    private static void OmitTaxIdAndBirthDate(JsonTypeInfo info)
+    {
+        if (info.Type != typeof(Person))
+            return;
+        foreach (var property in info.Properties)
+        {
+            if (property.AttributeProvider is System.Reflection.PropertyInfo { Name: nameof(Person.Steuernummer) or nameof(Person.Geburtsdatum) })
                 property.ShouldSerialize = static (_, _) => false;
         }
     }

@@ -32,6 +32,9 @@ public enum ComponentProblemKind
 
     /// <summary>Konstellation, die die Netzanmeldung noch nicht automatisch abbildet (z. B. mehrere Speicher-/Wallbox-Typen).</summary>
     NotYetSupportedForNetzanmeldung,
+
+    /// <summary>Keine ZEREZ-ID am Wechselrichter bzw. Speicher (nur mit konfiguriertem <see cref="ZerezIdExtractor"/>).</summary>
+    MissingZerezId,
 }
 
 public sealed record ComponentProblem(ComponentProblemKind Kind, string Text);
@@ -54,7 +57,12 @@ public static class ComponentMapper
         "module", "inverter", "microinverter", "allInOneEnergyStorageSystem", "batteryStorage", "evCharger",
     };
 
-    public static ComponentData Map(IReadOnlyList<PlannedComponent> components)
+    /// <param name="zerezId">
+    /// Liest die ZEREZ-ID aus der Komponente. Ist er gesetzt, ist sie für Wechselrichter und Speicher Pflicht (fachliches Problem
+    /// <see cref="ComponentProblemKind.MissingZerezId"/>), für Wallboxen optional. <c>null</c> = ZEREZ wird nicht ausgewertet
+    /// (z. B. Auftragsübernahme).
+    /// </param>
+    public static ComponentData Map(IReadOnlyList<PlannedComponent> components, ZerezIdExtractor? zerezId = null)
     {
         var problems = new List<ComponentProblem>();
         var module = new List<ModulPosition>();
@@ -73,6 +81,9 @@ public static class ComponentMapper
                 problems.Add(new(ComponentProblemKind.QuantityUnit, $"Reonic-Planung: {label} hat Mengeneinheit „{unit}“ statt Stück"));
 
             var attributes = component.Attributes;
+            var zerez = zerezId?.Extract(item, component);
+            if (zerezId is not null && zerez is null && item.ComponentType is not ("module" or "evCharger"))
+                problems.Add(new(ComponentProblemKind.MissingZerezId, $"Reonic-Planung: {label} ohne ZEREZ-ID (Feld an der Komponente prüfen)"));
             switch (item.ComponentType)
             {
                 case "module":
@@ -83,21 +94,21 @@ public static class ComponentMapper
                     break;
 
                 case "inverter" or "microinverter":
-                    AddInverter(item, attributes, label, Datasheet(item, component), wechselrichter, problems);
+                    AddInverter(item, attributes, label, Datasheet(item, component), zerez, wechselrichter, problems);
                     break;
 
                 case "allInOneEnergyStorageSystem":
-                    AddInverter(item, attributes, label, Datasheet(item, component), wechselrichter, problems);
-                    AddStorage(item, attributes, label, Datasheet(item, component), speicher, problems);
+                    AddInverter(item, attributes, label, Datasheet(item, component), zerez, wechselrichter, problems);
+                    AddStorage(item, attributes, label, Datasheet(item, component), zerez, speicher, problems);
                     break;
 
                 case "batteryStorage":
-                    AddStorage(item, attributes, label, Datasheet(item, component), speicher, problems);
+                    AddStorage(item, attributes, label, Datasheet(item, component), zerez, speicher, problems);
                     break;
 
                 case "evCharger":
                     if (attributes?.MaxChargingPower is { } w and > 0)
-                        wallboxen.Add(new Wallbox(item.Brand, item.Name, w / 1000m, item.Quantity));
+                        wallboxen.Add(new Wallbox(item.Brand, item.Name, w / 1000m, item.Quantity, zerez));
                     else
                         problems.Add(new(ComponentProblemKind.CatalogValue, $"Reonic-Katalog: {label} ohne Ladeleistung"));
                     break;
@@ -141,17 +152,18 @@ public static class ComponentMapper
     }
 
     private static void AddInverter(
-        ReonicLineItem item, ReonicComponentAttributes? attributes, string label, DocumentRef? datasheet,
+        ReonicLineItem item, ReonicComponentAttributes? attributes, string label, DocumentRef? datasheet, string? zerezId,
         List<WechselrichterPosition> target, List<ComponentProblem> problems)
     {
         if (attributes?.NominalOutputPower is { } w and > 0)
-            target.Add(new WechselrichterPosition(item.Brand, item.Name, null, w, item.Quantity, null, attributes.NumberOfPhases, datasheet));
+            target.Add(new WechselrichterPosition(item.Brand, item.Name, null, w, item.Quantity, null, attributes.NumberOfPhases, datasheet,
+                ZerezId: zerezId));
         else
             problems.Add(new(ComponentProblemKind.CatalogValue, $"Reonic-Katalog: {label} ohne AC-Nennleistung"));
     }
 
     private static void AddStorage(
-        ReonicLineItem item, ReonicComponentAttributes? attributes, string label, DocumentRef? datasheet,
+        ReonicLineItem item, ReonicComponentAttributes? attributes, string label, DocumentRef? datasheet, string? zerezId,
         List<Batteriespeicher> target, List<ComponentProblem> problems)
     {
         if (attributes?.Capacity is not { } wh || wh <= 0)
@@ -159,13 +171,14 @@ public static class ComponentMapper
             problems.Add(new(ComponentProblemKind.CatalogValue, $"Reonic-Katalog: {label} ohne Kapazität"));
             return;
         }
-        // Modulare Speicher: Kapazität je Stück × Anzahl. Kopplung AC/DC kommt aus dem Datenblatt (Konzept 4.7).
+        // Modulare Speicher: Gesamtkapazität = Summe der Positionen (Kapazität je Stück × Anzahl), Beschluss 09.12.2026: Michael verkauft
+        // den Speicher als Ganzes. Kopplung AC/DC kommt aus dem Datenblatt (Konzept 4.7).
         var kwh = wh * item.Quantity / 1000m;
         var existing = target.FindIndex(s => s.Hersteller == item.Brand && s.Modell == item.Name);
         if (existing >= 0)
             target[existing] = target[existing] with { KapazitaetKwh = target[existing].KapazitaetKwh + kwh };
         else
-            target.Add(new Batteriespeicher(item.Brand, item.Name, kwh, null, datasheet));
+            target.Add(new Batteriespeicher(item.Brand, item.Name, kwh, null, datasheet, ZerezId: zerezId));
     }
 
     /// <summary>Gleiche Komponente in mehreren Positionen (z. B. Dachflächen, Zusatzpaket) zusammenfassen.</summary>

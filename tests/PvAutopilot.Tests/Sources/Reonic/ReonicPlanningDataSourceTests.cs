@@ -20,14 +20,14 @@ public class ReonicPlanningDataSourceTests
         _handler.Routes[$"residentialProjects/{ProjectId}"] = Ok(Project());
         _handler.Routes[$"residentialProjects/{ProjectId}/variants/{VariantId}"] = Ok(Variant());
         _handler.Routes[$"residentialProjects/{ProjectId}/signatureRequests"] = Ok(SignatureRequests());
-        _handler.Routes[$"checklists/{ProjectId}"] = Ok(Checklist());
+        _handler.Routes[ChecklistPath(ProjectId)] = Ok(Checklist());
         foreach (var (path, json) in Components)
             _handler.Routes[path] = Ok(json);
     }
 
-    private ReonicPlanningDataSource Source(string stage = "offer") =>
+    private ReonicPlanningDataSource Source() =>
         new(new ReonicApiClient(new HttpClient(_handler) { BaseAddress = new Uri(BaseUrl) }),
-            Options.Create(new ReonicOptions { ChecklistStage = stage }),
+            Options.Create(new ReonicOptions { ChecklistTemplateId = ChecklistTemplateId }),
             NullLogger<ReonicPlanningDataSource>.Instance);
 
     [Fact]
@@ -44,13 +44,14 @@ public class ReonicPlanningDataSourceTests
         Assert.Equal(new ModulPosition("Hersteller A", "Modul 450", 450m, 20m), Assert.Single(data.Module));
         var wr = Assert.Single(data.Wechselrichter);
         Assert.Equal((8000m, 1m, 3), (wr.LeistungW, wr.Anzahl, wr.Phasen));
-        Assert.Equal(new Batteriespeicher("Hersteller C", "Speicher 2.56", 10.24m, null), data.Speicher! with { Datenblatt = null });
+        Assert.Equal(new Batteriespeicher("Hersteller C", "Speicher 2.56", 10.24m, null, ZerezId: "ZEREZ-comp-battery"), data.Speicher! with { Datenblatt = null });
         Assert.Equal(DocumentKind.Datenblatt, data.Speicher.Datenblatt?.Kind);
-        Assert.Equal(new Wallbox("Hersteller D", "Wallbox 11", 11m), data.Wallbox);
+        Assert.Equal(new Wallbox("Hersteller D", "Wallbox 11", 11m, ZerezId: "ZEREZ-comp-wallbox"), data.Wallbox);
 
         var zaehler = Assert.Single(data.Zaehler);
         Assert.Equal(ZaehlerwechselTyp.TauschZweirichtungszaehler, zaehler.Wechseltyp);
-        Assert.Equal(Zaehlerbauform.DreiPunkt, zaehler.Bauform);
+        Assert.Null(zaehler.Bauform); // nicht mehr in der Checkliste
+        Assert.Equal(Einspeiseart.Teileinspeisung, data.Einspeiseart); // aus MK2
 
         Assert.Equal(4, data.Dokumente.Count(d => d.Kind == DocumentKind.Datenblatt));
         Assert.Contains(data.Dokumente, d => d.Kind == DocumentKind.Schaltplan && d.Reference == "https://files.example/schaltplan.pdf");
@@ -79,14 +80,13 @@ public class ReonicPlanningDataSourceTests
         Assert.Empty(data.Problems);
     }
 
-    [Theory]
-    [InlineData("offer")]
-    [InlineData("installation")]
-    public async Task Checklist_is_requested_for_configured_stage(string stage)
+    [Fact]
+    public async Task Checklist_is_requested_for_configured_template()
     {
-        await Source(stage).GetPlanningDataAsync(ProjectId, default);
+        await Source().GetPlanningDataAsync(ProjectId, default);
 
-        Assert.Contains(_handler.Requests, r => r.AbsolutePath.EndsWith($"/checklists/{ProjectId}") && r.Query == $"?stage={stage}");
+        Assert.Contains(_handler.Requests, r => r.AbsolutePath.EndsWith($"/checklists/{ProjectId}/{ChecklistTemplateId}"));
+        Assert.DoesNotContain(_handler.Requests, r => r.Query.Contains("stage="));
     }
 
     [Fact]
@@ -134,13 +134,13 @@ public class ReonicPlanningDataSourceTests
     }
 
     [Fact]
-    public async Task Missing_checklist_is_reported_with_stage()
+    public async Task Missing_checklist_is_reported_with_template()
     {
-        _handler.Routes.Remove($"checklists/{ProjectId}");
+        _handler.Routes.Remove(ChecklistPath(ProjectId));
 
         var data = await Source().GetPlanningDataAsync(ProjectId, default);
 
-        Assert.Contains(data.Problems, p => p.Contains("keine Checkliste") && p.Contains("offer"));
+        Assert.Contains(data.Problems, p => p.Contains("Checkliste „Beratung“ nicht im Projekt"));
         Assert.Empty(data.Zaehler);
         Assert.Null(data.Installationsart);
         Assert.Single(data.Module); // Komponenten trotzdem gelesen
@@ -159,11 +159,12 @@ public class ReonicPlanningDataSourceTests
     [Fact]
     public async Task Checklist_gaps_are_passed_through()
     {
-        _handler.Routes[$"checklists/{ProjectId}"] = Ok(Checklist(zaehlerAnzahl: "2"));
+        _handler.Routes[ChecklistPath(ProjectId)] = Ok(Checklist(zaehler2Aktion: "Wird gewechselt", zaehler2Nummer: null));
 
         var data = await Source().GetPlanningDataAsync(ProjectId, default);
 
-        Assert.Contains(data.Problems, p => p.Contains("Zähler 2:"));
+        Assert.Contains(data.Problems, p => p.Contains("Bestandszähler 2:"));
+        Assert.Equal(Einspeiseart.Teileinspeisung, data.Einspeiseart);
     }
 
     [Fact]

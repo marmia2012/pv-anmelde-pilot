@@ -92,6 +92,17 @@ Welche Property welches Ereignis auslöst, ist pro Instanz konfiguriert (`HubSpo
 
 Das E.8 meldet eine erfolgte Inbetriebnahme. Der Vorgang geht deshalb erst von `EinspeisezusageReceived` weiter, wenn das Inbetriebnahmedatum bekannt **und erreicht** ist (Datum in deutscher Zeit, Europe/Berlin). Ein vorab gemeldetes Datum in der Zukunft wartet; der Watchdog plant den Vorgang an diesem Tag neu ein (bei werktäglichem Lauf ein Wochenend-Datum am folgenden Montag).
 
+## Änderungen vor der Fertigmeldung (Konzept, Termin 5, noch nicht umgesetzt)
+
+Zwischen Netzanmeldung und Fertigmeldung kann sich die Anlage ändern (andere Module, Speicher, Wechselrichter oder ein anderes Messkonzept). Gemeldet werden muss der tatsächlich gebaute Stand. Vorschlag:
+
+1. Bevor das E.8 bzw. die Fertigmeldung erzeugt wird, geht der Vorgang in einen Wartezustand „Prüfung vor Fertigmeldung“. Der Autopilot setzt den Status am Projekt und legt eine Aufgabe an, die das Gemeldete zusammenfasst: Module, Wechselrichter, Speicher, Messkonzept. Diese Werte stammen aus der Netzanmeldung.
+2. Michael antwortet über eine Auswahl-Property am Projekt: „passt“ oder „geändert: Module | Speicher | WR | Messkonzept“ (Mehrfachauswahl). Die Property ist eine Trigger-Regel. Für sie gilt die Echo-Regel: Der Autopilot schreibt sie nie.
+3. Bei „passt“ läuft die Fertigmeldung mit dem gemeldeten Stand weiter. Bei „geändert“ liest der Autopilot die geänderten Werte aus der Baustellendokumentation in Reonic, aggregiert die Datenkarte für die Fertigmeldung neu und vermerkt die Abweichungen in der Notiz.
+4. Später optional: eine HubSpot-App-Karte mit Button statt der Auswahl-Property (Michaels Wunsch).
+
+Offen: In welchem Feld der Baustellendokumentation stehen die Änderungen (Michael legt es an)? Braucht der Netzbetreiber bei geänderten Komponenten neben dem E.8 eine Änderungsmeldung?
+
 ## Storno
 
 Fakt „Storno“. Beim nächsten Lauf geht der Vorgang nach `Cancelled`, auch aus `Blocked`. Wurde schon etwas beim Netzbetreiber eingereicht, entsteht ein Task „Antrag beim Netzbetreiber zurückziehen“. Das erledigt ein Mensch. Maßgeblich ist das Versand-Ledger: Einträge mit Status `Sent` oder `Sending` (unklar) zählen, DryRun-Einträge nicht.

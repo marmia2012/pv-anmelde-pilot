@@ -17,6 +17,12 @@ public enum NetzeDuisburgForm
 
     /// <summary>Antrag auf Zählermontage – Netznutzung Strom.</summary>
     Zaehlerantrag,
+
+    /// <summary>
+    /// Mantelbogen „steuerbare Verbrauchseinrichtungen“ (Stand 01/2024): nötig, wenn die Wallbox-Leistung über
+    /// <see cref="NetzeDuisburgOptions.MantelbogenWallboxKw"/> liegt (§ 14a EnWG).
+    /// </summary>
+    Mantelbogen,
 }
 
 /// <summary>
@@ -34,6 +40,7 @@ internal static class NetzeDuisburgTemplates
         NetzeDuisburgForm.E3 => "E3_Datenblatt_Speicher.pdf",
         NetzeDuisburgForm.E8 => "E8_Inbetriebsetzungsprotokoll.pdf",
         NetzeDuisburgForm.Zaehlerantrag => "Zaehlerantrag.pdf",
+        NetzeDuisburgForm.Mantelbogen => "Mantelbogen_steuerbare_Verbrauchseinrichtung.pdf",
         _ => throw new ArgumentOutOfRangeException(nameof(form), form, null),
     };
 

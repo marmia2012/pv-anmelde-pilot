@@ -32,6 +32,14 @@ public sealed class ErrichterOptions
     public string AnsprechpartnerVorname { get; set; } = string.Empty;
     public string AnsprechpartnerNachname { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Unterschrift des Errichters als Bild (PNG/JPEG) für die Unterschriftsfelder des Errichters bzw. Fachplaners. Pfad einer Datei
+    /// (z. B. auf dem Railway-Volume) <b>oder</b> Base64-Inhalt; die Datei hat Vorrang. Beides nur über Umgebungsvariablen
+    /// (<c>Errichter__UnterschriftBildPfad</c> / <c>Errichter__UnterschriftBildBase64</c>), nie im Repo. Leer = Felder bleiben leer.
+    /// </summary>
+    public string UnterschriftBildPfad { get; set; } = string.Empty;
+    public string UnterschriftBildBase64 { get; set; } = string.Empty;
+
     /// <summary><c>null</c>, solange Firma oder Ort nicht konfiguriert sind.</summary>
     public Anlagenerrichter? ToErrichter() =>
         string.IsNullOrWhiteSpace(Firma) || string.IsNullOrWhiteSpace(Ort)

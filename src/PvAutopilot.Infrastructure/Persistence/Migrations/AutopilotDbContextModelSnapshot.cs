@@ -193,6 +193,40 @@ namespace PvAutopilot.Infrastructure.Persistence.Migrations
                     b.ToTable("processes", (string)null);
                 });
 
+            modelBuilder.Entity("PvAutopilot.Core.Registry.ZerezUnitEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ZerezId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ZerezId")
+                        .IsUnique();
+
+                    b.ToTable("zerez_units", (string)null);
+                });
+
             modelBuilder.Entity("PvAutopilot.Core.Submission.SubmissionRecord", b =>
                 {
                     b.Property<string>("IdempotencyKey")

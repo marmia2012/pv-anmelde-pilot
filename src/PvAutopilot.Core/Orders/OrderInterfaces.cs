@@ -38,12 +38,31 @@ public interface ICrmOrderSink
     /// Schreibfreigabe, ohne konfigurierte Felder oder bei dauerhaft abgelehntem Schreiben.
     /// </returns>
     Task<bool> PublishNabCardAsync(string dealId, string signatureRequestId, NabCard card, CancellationToken ct);
+
+    /// <summary>
+    /// Schritt „Auftrag erhalten“ am Deal: Deal-Stage nur aus erlaubten Stages vorwärts setzen (nie zurück) und die
+    /// Projekt-ID der Planungssoftware eintragen, wenn sie am Deal fehlt. Idempotent (Zustand wird vorher gelesen);
+    /// ohne Schreibfreigabe nur Vorschau.
+    /// </summary>
+    Task<OrderReceivedResult> MarkOrderReceivedAsync(string dealId, string planningProjectId, string signatureRequestId, CancellationToken ct);
+
+    /// <summary>
+    /// Schreibt die Angebotslinks an den Deal (nur zugeordnete Properties, nur geänderte Werte). Ohne Schreibfreigabe nur Vorschau.
+    /// <c>null</c> = Link nicht vorhanden, die Property bleibt unverändert.
+    /// </summary>
+    Task<OfferLinksOutcome> PublishOfferLinksAsync(string dealId, string? externalUrl, string? internalUrl, CancellationToken ct);
+
+    /// <summary>Mindestens eine Link-Property ist zugeordnet; sonst liest der Dienst die Planungssoftware gar nicht erst.</summary>
+    bool OfferLinksConfigured { get; }
 }
 
 /// <summary>Plant die Übertragung eines Auftrags als Hintergrund-Job ein (Instanz: Hangfire).</summary>
 public interface IOrderTransferScheduler
 {
     void Enqueue(string planningProjectId, string? signatureRequestId);
+
+    /// <summary>Unterschrift zurückgezogen: Job, der am Deal eine Aufgabe anlegt (kein automatisches Zurücksetzen).</summary>
+    void EnqueueSignatureWithdrawn(string planningProjectId, string signatureRequestId);
 }
 
 /// <summary>
@@ -114,6 +133,21 @@ public sealed record OrderTransferResult
     /// <c>false</c>, wenn keine Karte erzeugt wurde (Übernahme vorher beendet).
     /// </summary>
     public bool NabCardComplete { get; init; }
+
+    /// <summary>
+    /// Ergebnis der Verschiebung in der Planungssoftware („Auftrag erhalten“, <see cref="PlanningMoveOutcome"/>);
+    /// <c>null</c>, wenn der Schritt nicht erreicht wurde (Übernahme vorher beendet, zweite Unterschrift).
+    /// </summary>
+    public string? PlanningMove { get; init; }
+
+    /// <summary>Deal-Stage auf „Auftrag erhalten“ gesetzt bzw. (Vorschau) würde gesetzt.</summary>
+    public bool DealStageChanged { get; init; }
+
+    /// <summary>Projekt-ID der Planungssoftware am Deal eingetragen bzw. (Vorschau) würde eingetragen.</summary>
+    public bool PlanningProjectIdSet { get; init; }
+
+    /// <summary>Das CRM hat „Auftrag erhalten“ am Deal dauerhaft abgelehnt (der Sink alarmiert einmal je Signatur).</summary>
+    public bool OrderReceivedRejected { get; init; }
 
     /// <summary>Fachliche Probleme (Produktnamen erlaubt, keine Werte).</summary>
     public IReadOnlyList<string> Problems { get; init; } = [];

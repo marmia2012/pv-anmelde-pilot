@@ -583,6 +583,5 @@ public class ReinsolarInstanceConfigTests
         Assert.Equal("reonic_projekt_id", o.PropertyName(K.ReonicProjectId));
         Assert.Equal("elektroinstallation", o.PropertyName(K.TerminElektroinstallation));
         Assert.Equal("dachmontage", o.PropertyName(K.TerminDachmontage));
-        Assert.Equal("pv_gesamtleistung_kwp", o.PropertyName(K.AuftragKwp));
     }
 }

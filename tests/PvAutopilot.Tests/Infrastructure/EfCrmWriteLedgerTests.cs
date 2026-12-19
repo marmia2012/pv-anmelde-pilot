@@ -86,6 +86,21 @@ public sealed class EfCrmWriteLedgerTests : IDisposable
     }
 
     [Fact]
+    public async Task Set_inserts_a_new_key_and_overwrites_an_existing_one()
+    {
+        using (var db = Db())
+        {
+            var ledger = Ledger(db);
+            await ledger.SetAsync("status-prop:p:pv_status", "angefordert", default);
+            await ledger.SetAsync("status-prop:p:pv_status", "eingereicht", default);
+        }
+
+        using var other = Db();
+        Assert.Equal("eingereicht", (await Ledger(other).FindAsync("status-prop:p:pv_status", default))!.ExternalId);
+        Assert.Equal(1, await other.CrmWrites.CountAsync());
+    }
+
+    [Fact]
     public async Task Recording_does_not_save_other_pending_changes_of_the_context()
     {
         using var db = Db();

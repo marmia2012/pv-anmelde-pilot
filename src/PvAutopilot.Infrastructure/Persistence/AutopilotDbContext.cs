@@ -7,6 +7,7 @@ using PvAutopilot.Core.DataCard;
 using PvAutopilot.Core.Datasheets;
 using PvAutopilot.Core.Notifications;
 using PvAutopilot.Core.Processes;
+using PvAutopilot.Core.Registry;
 using PvAutopilot.Core.Submission;
 
 namespace PvAutopilot.Infrastructure.Persistence;
@@ -18,6 +19,7 @@ public sealed class AutopilotDbContext(DbContextOptions<AutopilotDbContext> opti
     public DbSet<NetzbetreiberPlzEntry> NetzbetreiberPlz => Set<NetzbetreiberPlzEntry>();
     public DbSet<CrmWriteRecord> CrmWrites => Set<CrmWriteRecord>();
     public DbSet<ProductDatasheetValues> DatasheetValues => Set<ProductDatasheetValues>();
+    public DbSet<ZerezUnitEntry> ZerezUnits => Set<ZerezUnitEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -34,6 +36,7 @@ public sealed class AutopilotDbContext(DbContextOptions<AutopilotDbContext> opti
         });
 
         ConfigureDatasheetValues(modelBuilder.Entity<ProductDatasheetValues>());
+        ConfigureZerezUnits(modelBuilder.Entity<ZerezUnitEntry>());
 
         modelBuilder.Entity<NetzbetreiberPlzEntry>(b =>
         {
@@ -109,6 +112,21 @@ public sealed class AutopilotDbContext(DbContextOptions<AutopilotDbContext> opti
                 json => JsonSerializer.Deserialize<DatasheetValues>(json, DataCardJson)!);
         // Ein Eintrag je Produkt und Datenblattstand; parallele Läufe laufen in diesen Konflikt und lesen den Gewinner.
         b.HasIndex(e => new { e.Hersteller, e.Modell, e.DatasheetHash }).IsUnique();
+    }
+
+    private static void ConfigureZerezUnits(EntityTypeBuilder<ZerezUnitEntry> b)
+    {
+        b.ToTable("zerez_units");
+        b.HasKey(e => e.Id);
+        b.Property(e => e.ZerezId).HasMaxLength(EfZerezUnitStore.MaxIdLength);
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.Unit)
+            .HasColumnType("jsonb")
+            .HasConversion(
+                unit => JsonSerializer.Serialize(unit, DataCardJson),
+                json => JsonSerializer.Deserialize<RegisteredUnit>(json, DataCardJson)!);
+        // Ein Eintrag je ZEREZ-ID; parallele Läufe laufen in diesen Konflikt und lesen den Gewinner.
+        b.HasIndex(e => e.ZerezId).IsUnique();
     }
 
     private static void ConfigureSubmission(EntityTypeBuilder<SubmissionRecord> b)

@@ -127,4 +127,27 @@ public class HubSpotDependencyInjectionTests
 
         Assert.Empty(handler.Requests);
     }
+
+    [Theory]
+    [InlineData("deals", "0-3")]
+    [InlineData(" Deals ", "0-3")]
+    [InlineData(" 0-3 ", "0-3")]
+    [InlineData("0-970", "0-970")]
+    public void Object_type_is_normalized_on_load(string configured, string expected)
+    {
+        using var provider = Build(new HubSpotHandler(), out _, new() { ["HubSpot:ObjectTypeId"] = configured });
+
+        var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<HubSpotOptions>>().Value;
+
+        Assert.Equal(expected, options.ObjectTypeId);
+        Assert.Equal(expected == "0-3", options.ObjectIsDeal);
+    }
+
+    [Fact]
+    public void Object_is_deal_only_for_the_id_not_for_the_unnormalized_name()
+    {
+        Assert.True(new HubSpotOptions { ObjectTypeId = "0-3" }.ObjectIsDeal);
+        Assert.False(new HubSpotOptions { ObjectTypeId = "deals" }.ObjectIsDeal);
+        Assert.False(new HubSpotOptions { ObjectTypeId = "0-970" }.ObjectIsDeal);
+    }
 }

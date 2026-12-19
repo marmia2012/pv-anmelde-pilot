@@ -85,7 +85,7 @@ internal static class ReonicFixtures
 
     public static string Component(string id, string versionId, string type, string name, string brand, string attributes) => $$"""
         {
-          "id": "{{id}}", "versionId": "{{versionId}}", "name": "{{name}}", "description": null, "brand": "{{brand}}",
+          "id": "{{id}}", "versionId": "{{versionId}}", "name": "{{name}}", "description": null, "articleNumber": "ZEREZ-{{id}}", "brand": "{{brand}}",
           "salesPrice": 100, "vatRate": 0, "purchasePrice": null, "quantityUnit": "item", "imageUrl": null,
           "datasheetUrl": "https://files.example/{{id}}.pdf", "warrantyUrl": null, "instructionsUrl": null,
           "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": null, "archivedAt": null,
@@ -107,102 +107,80 @@ internal static class ReonicFixtures
         ["components/comp-optimizer/versions/ver-optimizer"] = Component("comp-optimizer", "ver-optimizer", "optimizer", "Optimierer", "Hersteller G", "{}"),
     };
 
-    public static string Checklist(string zaehlerAnzahl = "1") => $$"""
+    /// <summary>Vorlage „Beratung“ (Version 15), aus der die Netzanmeldungsdaten gelesen werden.</summary>
+    public const string ChecklistTemplateId = "0b10b277-5aed-4193-9f74-a91155c959f1";
+
+    public static string ChecklistPath(string projectId) => $"checklists/{projectId}/{ChecklistTemplateId}";
+
+    /// <summary>
+    /// Antwort von <c>GET /checklists/{projectId}/{templateId}</c> (Typen selection/freetext/files, <c>visible</c>), nur fiktive Werte.
+    /// Zuordnung über die Titel (kein <c>[key: …]</c>). Zähler 2 ist nur ausgefüllt, wenn <paramref name="zaehler2Aktion"/> gesetzt ist,
+    /// sonst ausgeblendet; <paramref name="zaehler2Nummer"/> <c>null</c> = Zählernummer leer.
+    /// </summary>
+    public static string Checklist(string? zaehler2Aktion = null, string? zaehler2Nummer = null) => $$"""
         {
-          "stage": "offer",
-          "version": 3,
-          "updatedAt": "2026-11-02T10:00:00.000Z",
-          "updatedById": "user-1",
-          "blocks": [
-            {
-              "id": "block-allgemein", "name": "Beratung", "position": 0, "backgroundColor": "#ffffff", "textColor": "#000000", "versionHash": "a1",
-              "segments": [
-                {
-                  "id": "seg-dach", "name": "Dach", "position": 0, "backgroundColor": "#ffffff", "textColor": "#000000", "versionHash": "a2",
-                  "completedAt": null, "completedById": null,
-                  "items": [
-                    { "type": "title", "title": "Dach" },
-                    { "type": "radio", "title": "Dachneigung", "description": null, "required": false,
-                      "items": [ { "text": "30°", "checked": true } ], "markedIrrelevant": false, "markedIrrelevantReason": null },
-                    { "type": "plannedLayout", "title": "Belegung" }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "block-na", "name": "Netzanmeldung", "position": 1, "backgroundColor": "#ffffff", "textColor": "#000000", "versionHash": "b1",
-              "segments": [
-                {
-                  "id": "seg-za", "name": "NA – Zähleranlage", "position": 0, "backgroundColor": "#ffffff", "textColor": "#000000", "versionHash": "b2",
-                  "completedAt": "2026-11-02T10:00:00.000Z", "completedById": "user-1",
-                  "items": [
-                    { "type": "image", "title": "Fotos Zähleranlage", "description": null, "markedIrrelevant": false, "markedIrrelevantReason": null,
-                      "items": [
-                        {{Photo("Foto Hauptstromzähler (Nummer lesbar)", "na.foto.hauptzaehler", "image", "https://files.example/hz.jpg")}},
-                        {{Photo("Foto Zählerschrank (geöffnet, komplett)", "na.foto.zaehlerschrank", "image", "https://files.example/zs.jpg")}},
-                        {{Photo("Foto Hausanschlusskasten (HAK) mit Sicherungen", "na.foto.hak", "image", "https://files.example/hak.jpg")}}
+          "data": {
+            "blocks": [
+              {
+                "name": "Beratung", "visible": true,
+                "segments": [
+                  {
+                    "name": "Dach", "visible": true,
+                    "items": [
+                      { "type": "selection", "title": "Dachneigung", "visible": true, "selectedOptionId": "o1",
+                        "options": [ { "id": "o1", "title": "30°" }, { "id": "o2", "title": "45°" } ] },
+                      { "type": "freetext", "title": "Bemerkung Dach", "visible": true, "text": "steil" }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "Netzanmeldung", "visible": true,
+                "segments": [
+                  {
+                    "name": "Netzanmeldung – Zähler und Messkonzept", "visible": true,
+                    "items": [
+                      { "type": "files", "title": "Fotos Zähleranlage", "visible": true, "slots": [
+                        {{Slot("Foto Hauptstromzähler (Nummer lesbar)", "image", "https://files.example/hz.jpg")}},
+                        {{Slot("Foto Zählerschrank (geöffnet, komplett)", "image", "https://files.example/zs.jpg")}},
+                        {{Slot("Foto Hausanschlusskasten (HAK) mit Sicherungen", "image", "https://files.example/hak.jpg")}}
                       ] },
-                    {{Radio("Kaskadenschaltung", "na.kaskade", "Nein", "Ja", "Nein")}},
-                    {{Radio("Anzahl Zähler mit Wechsel, Abmeldung oder Neusetzung", "na.zaehler.anzahl", zaehlerAnzahl, "0", "1", "2", "3", "4")}},
-                    { "type": "signature", "title": "Unterschrift Monteur", "description": null, "required": false, "locksSegment": false,
-                      "image": null, "signingPersonType": null, "signingPersonName": null, "signedAt": null,
-                      "markedIrrelevant": false, "markedIrrelevantReason": null }
-                  ]
-                },
-                {
-                  "id": "seg-z1", "name": "NA – Zähler 1", "position": 1, "backgroundColor": "#ffffff", "textColor": "#000000", "versionHash": "b3",
-                  "completedAt": null, "completedById": null,
-                  "items": [
-                    {{Radio("Zähler 1: Typ Zählerwechsel", "na.zaehler1.typ", "Tausch gegen Zweirichtungszähler", "Tausch gegen Zweirichtungszähler", "Ausbau – Zähler abmelden", "Neusetzung zusätzlicher Zähler", "Umbau auf Kaskade (Erzeugungszähler)", "Kein Wechsel (nur Bestand)")}},
-                    {{Text("Zähler 1: Zählernummer", "na.zaehler1.nummer", "1ESY0000000099")}},
-                    {{Radio("Zähler 1: Lage der Verbrauchsstelle", "na.zaehler1.verbrauchsstelle", "Wohnung", "Wohnung", "Allgemeinstrom (Haus)")}},
-                    {{Text("Zähler 1: Bezeichnung Verbrauchsstelle", "na.zaehler1.verbrauchsstelle.text", null)}},
-                    {{Radio("Zähler 1: Einbauort", "na.zaehler1.einbauort", "Keller", "Keller", "Flur")}},
-                    {{Radio("Zähler 1: Befestigung", "na.zaehler1.befestigung", "3-Punkt", "3-Punkt", "eHZ", "Unbekannt")}}
-                  ]
-                },
-                {
-                  "id": "seg-anlage", "name": "NA – Anlage", "position": 2, "backgroundColor": "#ffffff", "textColor": "#000000", "versionHash": "b4",
-                  "completedAt": null, "completedById": null,
-                  "items": [
-                    {{Radio("Neuerrichtung oder Erweiterung", "na.anlage.art", "Neuerrichtung", "Neuerrichtung", "Erweiterung einer bestehenden Anlage")}},
-                    {{Radio("Messkonzept", "na.messkonzept", "Überschusseinspeisung – Zweirichtungszähler", "Überschusseinspeisung – Zweirichtungszähler", "Sonstiges (siehe Bemerkung)")}},
-                    {{Text("Bemerkung Messkonzept", "na.messkonzept.bemerkung", null)}}
-                  ]
-                },
-                {
-                  "id": "seg-unterlagen", "name": "NA – Unterlagen", "position": 3, "backgroundColor": "#ffffff", "textColor": "#000000", "versionHash": "b5",
-                  "completedAt": null, "completedById": null,
-                  "items": [
-                    { "type": "image", "title": "Unterlagen", "description": null, "markedIrrelevant": false, "markedIrrelevantReason": null,
-                      "items": [ {{Photo("Übersichtsschaltplan", "na.schaltplan", "pdf", "https://files.example/schaltplan.pdf")}} ] },
-                    { "type": "circuitPlan", "title": "Schaltplan" },
-                    { "type": "datasheets", "title": "Datenblätter", "datasheetItemsToShow": null, "warrantyItemsToShow": null, "instructionItemsToShow": null },
-                    { "type": "componentList", "title": "Komponenten" }
-                  ]
-                }
-              ]
-            }
-          ]
+                      {{Selection("Bestandszähler 1 – Was versorgt er derzeit?", "Wohnung", "Wohnung", "Allgemeinstrom (Haus)")}},
+                      {{Text("Bestandszähler 1 – Zählernummer", "1ESY0000000099")}},
+                      {{Text("Bestandszähler 1 – Genaue Bezeichnung", null)}},
+                      {{Selection("Bestandszähler 1 – Was passiert mit dem bisherigen Zähler?", "Wird gewechselt", "Bleibt bestehen", "Wird gewechselt", "Wird abgemeldet und ausgebaut", "Noch zu prüfen")}},
+                      {{Selection("Gibt es einen zweiten Netzbetreiberzähler?", zaehler2Aktion is null ? "Nein" : "Ja", "Ja", "Nein")}},
+                      {{Hide(zaehler2Aktion is null, Text("Bestandszähler 2 – Zählernummer", zaehler2Nummer))}},
+                      {{Hide(zaehler2Aktion is null, Selection("Bestandszähler 2 – Was passiert mit dem bisherigen Zähler?", zaehler2Aktion, "Bleibt bestehen", "Wird gewechselt", "Wird abgemeldet und ausgebaut", "Noch zu prüfen"))}},
+                      {{Selection("Ist eine Kaskadenschaltung geplant?", "Nein", "Ja", "Nein")}},
+                      {{Selection("PV-Anlage: Neuerrichtung oder Erweiterung einer bestehenden PV-Anlage?", "Neuerrichtung", "Neuerrichtung", "Erweiterung einer bestehenden Anlage")}},
+                      {{Selection("Geplantes Messkonzept", "Überschusseinspeisung (MK2)", "Volleinspeisung (MK1)", "Überschusseinspeisung (MK2)", "Kaskade mit Haushalt und Wärmepumpe bzw. steuerbarer Verbrauchseinrichtung (MK8)")}},
+                      {{Text("Bemerkung Messkonzept", null)}},
+                      { "type": "files", "title": "Unterlagen", "visible": true, "slots": [ {{Slot("Übersichtsschaltplan", "pdf", "https://files.example/schaltplan.pdf")}} ] }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
         }
         """;
 
-    private static string Photo(string title, string key, string type, string url) => $$"""
-        { "title": "{{title}}", "description": "Bitte fotografieren.\n[key: {{key}}]", "required": false, "maxAttachments": 2,
-          "attachments": [ { "type": "{{type}}", "url": "{{url}}" } ], "exampleImage": null, "allowedAttachmentType": "Both",
-          "markedIrrelevant": false, "markedIrrelevantReason": null }
+    private static string Slot(string title, string type, string url) => $$"""
+        { "title": "{{title}}", "attachments": [ { "attachmentType": "{{type}}", "url": "{{url}}" } ] }
         """;
 
-    private static string Radio(string title, string key, string selected, params string[] options) => $$"""
-        { "type": "radio", "title": "{{title}}", "description": "[key: {{key}}]", "required": false,
-          "items": [ {{string.Join(", ", options.Select(o => $$"""{ "text": "{{o}}", "checked": {{(o == selected ? "true" : "false")}} }"""))}} ],
-          "markedIrrelevant": false, "markedIrrelevantReason": null }
+    private static string Selection(string title, string? selected, params string[] options) => $$"""
+        { "type": "selection", "title": "{{title}}", "visible": true,
+          "selectedOptionId": {{Json(selected is null ? null : "o-" + selected)}},
+          "options": [ {{string.Join(", ", options.Select(o => $$"""{ "id": "o-{{o}}", "title": "{{o}}" }"""))}} ] }
         """;
 
-    private static string Text(string title, string key, string? text) => $$"""
-        { "type": "freetext", "title": "{{title}}", "description": "[key: {{key}}]", "required": false, "rows": 1,
-          "text": {{Json(text)}}, "markedIrrelevant": false, "markedIrrelevantReason": null }
+    private static string Text(string title, string? text) => $$"""
+        { "type": "freetext", "title": "{{title}}", "visible": true, "text": {{Json(text)}} }
         """;
+
+    private static string Hide(bool hidden, string item) => hidden ? item.Replace("\"visible\": true", "\"visible\": false") : item;
 
     private static string Json(string? value) => value is null ? "null" : $"\"{value}\"";
 }

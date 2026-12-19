@@ -85,6 +85,21 @@ public class ProcessEngineTests
     }
 
     [Fact]
+    public async Task Submission_details_are_attached_only_to_the_audit_event_of_the_submission()
+    {
+        var process = Add();
+
+        await _h.Engine().RunAsync(process.Id, default);
+
+        var changes = _h.Audit.Events.Where(e => e.Type == "state-changed").ToList();
+        var submitted = Assert.Single(changes, e => e.Submission is not null);
+        Assert.EndsWith(nameof(ProcessState.NetzanmeldungSubmitted), submitted.Message);
+        Assert.Equal("fake", submitted.Submission!.Channel);
+        Assert.False(submitted.Submission.DryRun);
+        Assert.Equal("NB-4711", submitted.Submission.Reference);
+    }
+
+    [Fact]
     public async Task Waiting_run_publishes_current_state_once()
     {
         var process = Add(ProcessState.DataCardAggregated, ProcessState.NetzbetreiberResolved, ProcessState.NetzanmeldungSubmitted);
@@ -191,6 +206,7 @@ public class ProcessEngineTests
         services.AddSingleton<IPlanningDataSource, FakePlanningSource>();
         services.AddSingleton<IProductDocumentSource, NoProductDocuments>();
         services.AddSingleton<IProductDatasheetStore, InMemoryDatasheetStore>();
+        services.AddSingleton<PvAutopilot.Core.Registry.IZerezUnitStore, InMemoryZerezUnitStore>();
         services.AddSingleton<INetzbetreiberResolver>(new FakeResolver());
         services.AddSingleton<INetzbetreiberAdapter, FakeAdapter>();
         services.AddSingleton<ISubmissionLedger, InMemoryLedger>();

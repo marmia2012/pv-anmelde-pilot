@@ -27,10 +27,12 @@ public class ChecklistMapperTests
         Assert.False(data.Kaskadenschaltung);
         Assert.Equal(Installationsart.Neuerrichtung, data.Installationsart);
         Assert.Equal("Überschusseinspeisung – Zweirichtungszähler", data.Messkonzept);
+        Assert.Equal(Einspeiseart.Teileinspeisung, data.Einspeiseart);
         Assert.Null(data.MesskonzeptBemerkung);
 
+        // Einbauort und Bauform stehen nicht mehr in der Checkliste: leer, kein Problem.
         var zaehler = Assert.Single(data.Zaehler);
-        Assert.Equal(new Zaehler("1ESY0000000001", ZaehlerwechselTyp.TauschZweirichtungszaehler, "Wohnung", "Wohnung EG links", "Keller", Zaehlerbauform.Ehz), zaehler);
+        Assert.Equal(new Zaehler("1ESY0000000001", ZaehlerwechselTyp.TauschZweirichtungszaehler, "Wohnung", "Wohnung EG links", null, null), zaehler);
 
         Assert.Equal(5, data.Dokumente.Count);
         Assert.All(data.Dokumente, d => Assert.Equal(ChecklistMapper.DocumentSource, d.Source));
@@ -61,24 +63,44 @@ public class ChecklistMapperTests
     [InlineData("na.foto.hak", "Foto Hausanschlusskasten fehlt")]
     [InlineData("na.schaltplan", "Übersichtsschaltplan fehlt")]
     [InlineData("na.kaskade", "Kaskadenschaltung fehlt")]
-    [InlineData("na.zaehler.anzahl", "Anzahl Zähler fehlt")]
     [InlineData("na.anlage.art", "Neuerrichtung oder Erweiterung fehlt")]
     [InlineData("na.messkonzept", "Messkonzept fehlt")]
-    [InlineData("na.zaehler1.typ", "Zähler 1: Typ Zählerwechsel fehlt")]
-    [InlineData("na.zaehler1.nummer", "Zähler 1: Zählernummer fehlt")]
-    [InlineData("na.zaehler1.verbrauchsstelle", "Zähler 1: Lage der Verbrauchsstelle fehlt")]
-    [InlineData("na.zaehler1.einbauort", "Zähler 1: Einbauort fehlt")]
-    [InlineData("na.zaehler1.befestigung", "Zähler 1: Befestigung fehlt")]
     public void Each_missing_required_field_is_reported(string key, string expected)
     {
         var items = Complete();
-        items.Remove(key);
+        // Entfernt = die Frage fehlt/ist leer: Datei-Plätze und Auswahlen als leer, nicht als abwesend.
+        items[key] = items[key].Type == "files"
+            ? Image("Fotos", Request(items[key].Slots![0].Title, items[key].Slots![0].Description, "image"))
+            : Radio(items[key].Title, items[key].Description, null, "Ja", "Nein");
 
         var problems = Map(items).Problems;
 
         var problem = Assert.Single(problems);
         Assert.Contains(expected, problem);
         Assert.StartsWith("Checkliste:", problem);
+    }
+
+    [Fact]
+    public void Photos_and_schaltplan_are_not_required_when_the_checklist_has_no_such_slot()
+    {
+        var items = Complete();
+        items.Remove(Keys.FotoHak);
+        items.Remove(Keys.Schaltplan);
+
+        Assert.Empty(Map(items).Problems);
+    }
+
+    [Theory]
+    [InlineData("na.zaehler1.nummer", "Bestandszähler 1: Zählernummer fehlt")]
+    [InlineData("na.zaehler1.aktion", "Bestandszähler 1: Was passiert mit dem bisherigen Zähler? fehlt")]
+    public void Each_required_meter_field_is_reported(string key, string expected)
+    {
+        var items = Complete();
+        items[key] = items[key].Type == "freetext"
+            ? FreeText(items[key].Title, items[key].Description, null)
+            : Radio(items[key].Title, items[key].Description, null, "Wird gewechselt");
+
+        Assert.Contains(Map(items).Problems, p => p.Contains(expected));
     }
 
     [Fact]
@@ -94,10 +116,12 @@ public class ChecklistMapperTests
     }
 
     [Fact]
-    public void Meter_fields_beyond_the_count_are_ignored()
+    public void Hidden_items_are_ignored()
     {
         var items = Complete();
-        Set(items, Zaehler(3, "Ausbau – Zähler abmelden", "1ESY0000000003"));
+        // Zähler 2 ausgefüllt, aber durch die Bedingung in Reonic ausgeblendet (visible = false).
+        foreach (var (key, item) in Zaehler(2, "Wird abgemeldet und ausgebaut", "1ESY0000000002"))
+            items[key] = Hidden(item);
 
         var data = Map(items);
 
@@ -106,96 +130,95 @@ public class ChecklistMapperTests
     }
 
     [Fact]
-    public void Meter_fields_up_to_the_count_are_required()
-    {
-        var items = Complete();
-        items[Keys.ZaehlerAnzahl] = Radio("x", Key(Keys.ZaehlerAnzahl), "2", "0", "1", "2", "3", "4");
-
-        var problems = Map(items).Problems;
-
-        Assert.Equal(5, problems.Count);
-        Assert.All(problems, p => Assert.Contains("Zähler 2:", p));
-    }
-
-    [Fact]
     public void Four_meters_are_mapped_in_order()
     {
         var items = Complete();
-        items[Keys.ZaehlerAnzahl] = Radio("x", Key(Keys.ZaehlerAnzahl), "4");
-        Set(items, Zaehler(2, "Ausbau – Zähler abmelden", "1ESY0000000002", "3-Punkt"));
-        Set(items, Zaehler(3, "Umbau auf Kaskade (Erzeugungszähler)", "1ESY0000000003"));
-        Set(items, Zaehler(4, "Kein Wechsel (nur Bestand)", "1ESY0000000004"));
+        Set(items, Zaehler(2, "Wird abgemeldet und ausgebaut", "1ESY0000000002"));
+        Set(items, Zaehler(3, "Bleibt bestehen", "1ESY0000000003"));
+        Set(items, Zaehler(4, "Wird gewechselt", "1ESY0000000004"));
 
         var data = Map(items);
 
         Assert.Empty(data.Problems);
         Assert.Equal(
-            [ZaehlerwechselTyp.TauschZweirichtungszaehler, ZaehlerwechselTyp.Ausbau, ZaehlerwechselTyp.UmbauKaskade, ZaehlerwechselTyp.KeinWechsel],
+            [ZaehlerwechselTyp.TauschZweirichtungszaehler, ZaehlerwechselTyp.Ausbau, ZaehlerwechselTyp.KeinWechsel, ZaehlerwechselTyp.TauschZweirichtungszaehler],
             data.Zaehler.Select(z => z.Wechseltyp));
-        Assert.Equal(Zaehlerbauform.DreiPunkt, data.Zaehler[1].Bauform);
         Assert.True(data.Zaehler[1].Abmelden);
     }
 
     [Fact]
-    public void Zero_meters_is_valid()
+    public void Noch_zu_pruefen_is_a_problem()
     {
         var items = Complete();
-        items[Keys.ZaehlerAnzahl] = Radio("x", Key(Keys.ZaehlerAnzahl), "0");
+        Set(items, Zaehler(1, "Noch zu prüfen", "1ESY0000000001"));
 
         var data = Map(items);
 
-        Assert.Empty(data.Problems);
+        Assert.Contains(data.Problems, p => p.Contains("noch zu prüfen"));
         Assert.Empty(data.Zaehler);
     }
 
     [Fact]
-    public void Meter_number_is_optional_for_neusetzung()
+    public void Weitere_zaehler_text_is_a_problem()
     {
         var items = Complete();
-        Set(items, Zaehler(1, "Neusetzung zusätzlicher Zähler", null));
+        items[Keys.WeitereZaehler] = Radio("Gibt es noch weitere Netzbetreiberzähler?", Key(Keys.WeitereZaehler), "Ja", "Ja", "Nein");
+        items[Keys.WeitereZaehlerText] = FreeText("Weitere Zähler – Nummer und derzeitige Nutzung", Key(Keys.WeitereZaehlerText), "Zähler 5 Garage");
 
-        var data = Map(items);
+        var problem = Assert.Single(Map(items).Problems);
 
-        Assert.Empty(data.Problems);
-        var zaehler = Assert.Single(data.Zaehler);
-        Assert.Equal(ZaehlerwechselTyp.Neusetzung, zaehler.Wechseltyp);
-        Assert.Null(zaehler.Zaehlernummer);
+        Assert.Contains("weitere Zähler", problem);
+        Assert.DoesNotContain("Garage", problem);
     }
 
     [Fact]
-    public void Choice_values_tolerate_dash_and_case_variants()
+    public void No_meter_at_all_is_a_problem()
     {
         var items = Complete();
-        Set(items, Zaehler(1, "ausbau - zähler abmelden", "1ESY0000000001", "EHZ"));
+        foreach (var key in new[] { Keys.ZaehlerNummer(1), Keys.ZaehlerVerbrauchsstelle(1), Keys.ZaehlerVerbrauchsstelleText(1), Keys.ZaehlerAktion(1) })
+            items.Remove(key);
+
+        Assert.Contains(Map(items).Problems, p => p.Contains("kein Bestandszähler"));
+    }
+
+    [Theory]
+    [InlineData("Volleinspeisung (MK1)", "Volleinspeisung – Erzeugungszähler", Einspeiseart.Volleinspeisung)]
+    [InlineData("Überschusseinspeisung (MK2)", "Überschusseinspeisung – Zweirichtungszähler", Einspeiseart.Teileinspeisung)]
+    [InlineData("Kaskade mit Haushalt und Wärmepumpe bzw. steuerbarer Verbrauchseinrichtung (MK8)",
+        "Überschuss + separater Zähler steuerbare Verbrauchseinrichtung (§ 14a)", Einspeiseart.Teileinspeisung)]
+    public void Messkonzept_option_derives_canonical_value_and_einspeiseart(string option, string canonical, Einspeiseart einspeiseart)
+    {
+        var items = Complete();
+        items[Keys.Messkonzept] = Radio("x", Key(Keys.Messkonzept), option);
 
         var data = Map(items);
 
         Assert.Empty(data.Problems);
-        Assert.Equal(ZaehlerwechselTyp.Ausbau, Assert.Single(data.Zaehler).Wechseltyp);
-        Assert.Equal(Zaehlerbauform.Ehz, data.Zaehler[0].Bauform);
+        Assert.Equal(canonical, data.Messkonzept);
+        Assert.Equal(einspeiseart, data.Einspeiseart);
     }
 
     [Fact]
-    public void Befestigung_unbekannt_maps_to_null_without_problem()
+    public void Kaskade_requires_waermepumpe_meter_number_when_the_question_is_visible()
     {
         var items = Complete();
-        Set(items, Zaehler(1, "Tausch gegen Zweirichtungszähler", "1ESY0000000001", "Unbekannt"));
+        items[Keys.Kaskade] = Radio("x", Key(Keys.Kaskade), "Ja", "Ja", "Nein");
+        items[Keys.KaskadeWaermepumpeZaehlernummer] = FreeText("Welche vorhandene Zählernummer gehört zur Wärmepumpe?", Key(Keys.KaskadeWaermepumpeZaehlernummer), null);
 
+        Assert.Contains(Map(items).Problems, p => p.Contains("Wärmepumpe"));
+
+        items[Keys.KaskadeWaermepumpeZaehlernummer] = FreeText("x", Key(Keys.KaskadeWaermepumpeZaehlernummer), "1ESY0000000009");
         var data = Map(items);
 
         Assert.Empty(data.Problems);
-        Assert.Null(Assert.Single(data.Zaehler).Bauform);
+        Assert.Equal("1ESY0000000009", data.WaermepumpeZaehlernummer);
     }
 
     [Theory]
     [InlineData("na.kaskade", "Vielleicht", "Kaskadenschaltung hat einen unbekannten Wert")]
     [InlineData("na.anlage.art", "Abriss", "Neuerrichtung oder Erweiterung hat einen unbekannten Wert")]
     [InlineData("na.messkonzept", "Eigenes Konzept", "Messkonzept hat einen unbekannten Wert")]
-    [InlineData("na.zaehler.anzahl", "viele", "Anzahl Zähler hat einen unbekannten Wert")]
-    [InlineData("na.zaehler.anzahl", "5", "Anzahl Zähler hat einen unbekannten Wert")]
-    [InlineData("na.zaehler.anzahl", "-1", "Anzahl Zähler hat einen unbekannten Wert")]
-    [InlineData("na.zaehler1.typ", "Wandlermessung", "Zähler 1: Typ Zählerwechsel hat einen unbekannten Wert")]
-    [InlineData("na.zaehler1.befestigung", "Hutschiene", "Zähler 1: Befestigung hat einen unbekannten Wert")]
+    [InlineData("na.zaehler1.aktion", "Wandlermessung", "Was passiert mit dem bisherigen Zähler? hat einen unbekannten Wert")]
     public void Unknown_choice_values_are_reported(string key, string value, string expected)
     {
         var items = Complete();
@@ -205,15 +228,6 @@ public class ChecklistMapperTests
 
         Assert.Contains(problems, p => p.Contains(expected));
         Assert.DoesNotContain(problems, p => p.Contains(value, StringComparison.OrdinalIgnoreCase) && value.Length > 2);
-    }
-
-    [Fact]
-    public void Unknown_meter_type_does_not_add_the_meter()
-    {
-        var items = Complete();
-        items[Keys.ZaehlerTyp(1)] = Radio("x", Key(Keys.ZaehlerTyp(1)), "Wandlermessung");
-
-        Assert.Empty(Map(items).Zaehler);
     }
 
     [Fact]
@@ -269,25 +283,11 @@ public class ChecklistMapperTests
     }
 
     [Fact]
-    public void All_messkonzept_options_are_accepted()
-    {
-        foreach (var option in NetzanmeldungChecklist.Messkonzepte)
-        {
-            var items = Complete();
-            items[Keys.Messkonzept] = Radio("x", Key(Keys.Messkonzept), option);
-            items[Keys.MesskonzeptBemerkung] = FreeText("x", Key(Keys.MesskonzeptBemerkung), "Hinweis");
-
-            Assert.Empty(Map(items).Problems);
-        }
-    }
-
-    [Fact]
     public void Problems_never_contain_values()
     {
         var items = Complete();
-        items[Keys.ZaehlerAnzahl] = Radio("x", Key(Keys.ZaehlerAnzahl), "2");
-        Set(items, Zaehler(1, "GEHEIMTYP-4711", "SECRET-ZAEHLER-0815"));
-        items[Keys.ZaehlerNummer(2)] = FreeText("x", Key(Keys.ZaehlerNummer(2)), "SECRET-ZAEHLER-0816");
+        items[Keys.ZaehlerNummer(1)] = FreeText("x", Key(Keys.ZaehlerNummer(1)), "SECRET-ZAEHLER-0815");
+        items[Keys.ZaehlerAktion(1)] = Radio("x", Key(Keys.ZaehlerAktion(1)), "GEHEIMTYP-4711");
         items[Keys.MesskonzeptBemerkung] = FreeText("x", Key(Keys.MesskonzeptBemerkung), "SECRET-Bemerkung Familie Mustermann");
         items[Keys.Messkonzept] = Radio("x", Key(Keys.Messkonzept), "SECRET-Konzept");
 

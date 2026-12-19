@@ -52,6 +52,7 @@ public sealed class NetzbetreiberSubmissionStep(
             },
             $"Unterlagen für {adapter.Code} liegen am Projekt. Nach Prüfung bitte freigeben.",
             adapter.Channel.Name,
+            FileList(package),
             ct);
     }
 }

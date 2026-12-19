@@ -70,6 +70,8 @@ public class HubSpotTriggerRuleTests
         // dann ist jedes Setzen eine Änderung und löst ohne vorheriges Zurücksetzen aus.
         var options = new HubSpotOptions
         {
+            // Projekt als Arbeitsobjekt: dessen Stage-Property ist hs_pipeline_stage (am Deal wäre das eine Startwarnung).
+            ObjectTypeId = "0-970",
             TriggerRules =
             [
                 new() { Kind = ProcessTriggerKind.Start, PropertyName = "hs_pipeline_stage", Values = ["stage-vollmacht"] },

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using PvAutopilot.Core.Notifications;
 using PvAutopilot.Core.Submission;
 
 namespace PvAutopilot.Core.Processes.Steps;
@@ -23,6 +24,7 @@ public abstract class SubmissionStepBase(SubmissionStage stage, IOptions<Submiss
     /// <param name="archive">Legt die erzeugten Unterlagen am CRM-Projekt ab (nur beim ersten Erzeugen bzw. vor der Freigabe).</param>
     /// <param name="onSubmitted">Fakten aus der Einreichung festhalten; läuft bei Sent und AlreadySent, muss idempotent sein.</param>
     /// <param name="reviewBody">Text des Freigabe-Tasks (ohne personenbezogene Daten).</param>
+    /// <param name="files">Dateien der Stufe für die Versand-Notiz (<see cref="FileList"/>); <c>null</c> = keine Angabe.</param>
     protected async Task<StepResult> ApplyAsync(
         AnmeldeProcess process,
         SubmissionResult result,
@@ -31,6 +33,7 @@ public abstract class SubmissionStepBase(SubmissionStage stage, IOptions<Submiss
         Func<SubmissionResult, DateTimeOffset, CancellationToken, Task> onSubmitted,
         string reviewBody,
         string channelName,
+        IReadOnlyList<string>? files,
         CancellationToken ct)
     {
         var now = time.GetUtcNow();
@@ -43,7 +46,7 @@ public abstract class SubmissionStepBase(SubmissionStage stage, IOptions<Submiss
                 if (options.Value.ContinueAfterDryRun)
                 {
                     process.TransitionTo(stage.Submitted, now, "DryRun – nicht versendet, Ablauf simuliert");
-                    return StepResult.Continue;
+                    return StepResult.Submitted(new SubmissionAuditDetails(stage.Kind, channelName, DryRun: true, result.ExternalReference, files));
                 }
                 return StepResult.Wait($"DryRun – {Label} erzeugt, nicht versendet");
 
@@ -66,7 +69,8 @@ public abstract class SubmissionStepBase(SubmissionStage stage, IOptions<Submiss
             case SubmissionOutcome.Sent or SubmissionOutcome.AlreadySent:
                 await onSubmitted(result, now, ct);
                 process.TransitionTo(stage.Submitted, now, $"{Label} eingereicht über {channelName}");
-                return StepResult.Continue;
+                // Strukturiert fürs Audit (Versand-Notiz), unabhängig vom Text des Vermerks.
+                return StepResult.Submitted(new SubmissionAuditDetails(stage.Kind, channelName, DryRun: false, result.ExternalReference, files));
 
             case SubmissionOutcome.Uncertain:
                 process.Block($"{Label}: Versandstatus unklar – bitte manuell prüfen", now);
@@ -93,6 +97,19 @@ public abstract class SubmissionStepBase(SubmissionStage stage, IOptions<Submiss
     internal const string ReviewPropertyHint =
         "Zum Freigeben die Freigabe-Property dieser Stufe im Projekt setzen. Ist sie noch von einer früheren Freigabe "
         + "gesetzt, bitte erst zurücksetzen und dann neu setzen – nur eine Änderung löst die Freigabe aus.";
+
+    /// <summary>
+    /// Dateien eines Pakets für die Versand-Notiz: die Namen der erzeugten Dokumente (vom Adapter fest vergeben, z. B.
+    /// <c>E2_Datenblatt_Erzeugungsanlage.pdf</c>, <c>Zaehlerantrag_1.pdf</c>) und je Anhang aus der Datenkarte nur die
+    /// Dokumentart (<see cref="DataCard.DocumentKind"/>, mehrfach mit Anzahl) – deren Dateinamen können Kundennamen enthalten
+    /// („Vollmacht Mustermann.pdf“). Keine Inhalte.
+    /// </summary>
+    public static IReadOnlyList<string> FileList(ApplicationPackage package) =>
+        package.Documents.Select(d => d.FileName)
+            .Concat(package.Attachments
+                .GroupBy(a => a.Kind)
+                .Select(g => g.Count() == 1 ? $"Anhang {g.Key}" : $"Anhang {g.Key} ({g.Count()}×)"))
+            .ToList();
 
     private void EnsurePrepared(AnmeldeProcess process, DateTimeOffset now)
     {

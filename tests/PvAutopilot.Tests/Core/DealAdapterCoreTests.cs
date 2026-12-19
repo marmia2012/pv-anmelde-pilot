@@ -249,6 +249,27 @@ public class AggregateDataCardStepArchiveTests
     }
 
     [Fact]
+    public void Archived_json_omits_tax_number_and_birth_date_but_keeps_the_other_person_fields()
+    {
+        var card = TestData.Card();
+        card = card with
+        {
+            Anlagenbetreiber = card.Anlagenbetreiber with { Steuernummer = "123/456/78901", Geburtsdatum = new DateOnly(1971, 3, 14) },
+        };
+
+        var text = System.Text.Encoding.UTF8.GetString(AggregateDataCardStep.DataCardDocument(Guid.Empty, 0, card).Content);
+        var person = JsonDocument.Parse(text).RootElement.GetProperty("anlagenbetreiber");
+
+        Assert.False(person.TryGetProperty("steuernummer", out _));
+        Assert.False(person.TryGetProperty("geburtsdatum", out _));
+        Assert.DoesNotContain("123/456/78901", text);
+        Assert.DoesNotContain("1971", text);
+        Assert.Equal(card.Anlagenbetreiber.Nachname, person.GetProperty("nachname").GetString());
+        // In der Prozess-DB bleiben beide Werte (eigene Serialisierung); die Karte selbst ist unverändert.
+        Assert.Equal("123/456/78901", card.Anlagenbetreiber.Steuernummer);
+    }
+
+    [Fact]
     public void Same_card_gives_identical_bytes_so_that_the_archive_can_deduplicate()
     {
         var a = AggregateDataCardStep.DataCardDocument(Guid.Empty, 1, TestData.Card());

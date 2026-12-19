@@ -25,4 +25,11 @@ public interface ICrmWriteLedger
     /// (paralleler Lauf); der vorhandene Eintrag bleibt dann unverändert.
     /// </summary>
     Task<bool> RecordAsync(string key, string externalId, CancellationToken ct);
+
+    /// <summary>
+    /// Setzt den Wert eines Schlüssels, auch wenn er schon vorhanden ist (Upsert). Nur für Merker, die sich ändern dürfen
+    /// (der zuletzt geschriebene Optionswert einer Status-Property, <c>status-prop:…</c>) – die Anlege-Schlüssel von
+    /// Aufgaben, Notizen, Dateien und Alarmen bleiben insert-only (<see cref="RecordAsync"/>).
+    /// </summary>
+    Task SetAsync(string key, string externalId, CancellationToken ct);
 }

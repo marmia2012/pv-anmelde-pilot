@@ -42,6 +42,7 @@ public class ReonicSignedOrderSourceTests
 
     private readonly ReonicRoutes _routes = new();
     private readonly CapturingLogger<ReonicSignedOrderSource> _log = new();
+    private readonly PvAutopilot.Core.Orders.OrderTransferOptions _transfer = new();
 
     public ReonicSignedOrderSourceTests()
     {
@@ -55,7 +56,8 @@ public class ReonicSignedOrderSourceTests
     private ReonicSignedOrderSource Source()
     {
         var http = new HttpClient(_routes) { BaseAddress = new Uri("https://api.reonic.test/rest/v3/") };
-        return new ReonicSignedOrderSource(new ReonicApiClient(http), new ReonicFileDownloader(new HttpClient(_routes)), _log);
+        return new ReonicSignedOrderSource(new ReonicApiClient(http), new ReonicFileDownloader(new HttpClient(_routes)),
+            Microsoft.Extensions.Options.Options.Create(_transfer), _log);
     }
 
     private static string Request(string id, string status, string? variantId, string? pdfUrl, string? signedAt) => $$"""
@@ -370,7 +372,7 @@ public class ReonicSignedOrderSourceTests
     public async Task Server_error_is_not_swallowed()
     {
         var failing = new HttpClient(new ConstantHandler(HttpStatusCode.InternalServerError)) { BaseAddress = new Uri("https://api.reonic.test/rest/v3/") };
-        var source = new ReonicSignedOrderSource(new ReonicApiClient(failing), new ReonicFileDownloader(failing), _log);
+        var source = new ReonicSignedOrderSource(new ReonicApiClient(failing), new ReonicFileDownloader(failing), PvAutopilot.Tests.Core.OrderFlowFakes.Switches(), _log);
 
         await Assert.ThrowsAsync<HttpRequestException>(() => source.GetSignedOrderAsync(ProjectId, null, default));
     }

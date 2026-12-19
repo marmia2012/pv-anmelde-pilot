@@ -50,6 +50,17 @@ public class NabDataCardAggregatorTests
         Assert.NotNull(result.Card);
     }
 
+    [Fact]
+    public async Task Planning_warnings_are_passed_through_once_without_blocking()
+    {
+        _plan = _plan with { Warnings = ["Reonic: Schaltplan-Export nicht angestoßen", "Reonic: Schaltplan-Export nicht angestoßen"] };
+
+        var result = await Aggregate();
+
+        Assert.True(result.IsComplete);
+        Assert.Equal(["Reonic: Schaltplan-Export nicht angestoßen"], result.Warnings);
+    }
+
     [Theory]
     [InlineData(true, Installationsart.Neuerrichtung, true)]
     [InlineData(false, Installationsart.Erweiterung, true)]
@@ -64,6 +75,25 @@ public class NabDataCardAggregatorTests
 
         Assert.Equal(expected, result.MissingFields.Any(m => m.StartsWith("Widerspruch")));
         Assert.Equal(reonic, result.Card!.Installationsart);
+    }
+
+    [Theory]
+    [InlineData(Einspeiseart.Teileinspeisung, Einspeiseart.Volleinspeisung, true)]
+    [InlineData(Einspeiseart.Volleinspeisung, Einspeiseart.Teileinspeisung, true)]
+    [InlineData(Einspeiseart.Volleinspeisung, Einspeiseart.Volleinspeisung, false)]
+    [InlineData(Einspeiseart.Teileinspeisung, Einspeiseart.Teileinspeisung, false)]
+    [InlineData(null, Einspeiseart.Volleinspeisung, false)]
+    [InlineData(Einspeiseart.Teileinspeisung, null, false)]
+    public async Task Einspeiseart_contradiction_between_hubspot_and_reonic_messkonzept_is_reported(
+        Einspeiseart? hubSpot, Einspeiseart? reonic, bool expected)
+    {
+        _crm = _crm with { Einspeiseart = hubSpot };
+        _plan = _plan with { Einspeiseart = reonic };
+
+        var result = await Aggregate();
+
+        Assert.Equal(expected, result.MissingFields.Any(m => m.StartsWith("Widerspruch") && m.Contains("Einspeiseart")));
+        Assert.Equal(expected, !result.IsComplete);
     }
 
     [Fact]

@@ -22,7 +22,7 @@ public class ReonicSignedVariantSelectionTests
     {
         _routes.Json[$"residentialProjects/{ProjectId}"] = Project(primaryVariantId: PrimaryId);
         // Hauptvariante bewusst nicht geroutet (404): ein Abruf wäre sichtbar in Calls.
-        _routes.Json[$"checklists/{ProjectId}"] = Checklist();
+        _routes.Json[ChecklistPath(ProjectId)] = Checklist();
         foreach (var (path, json) in Components)
             _routes.Json[path] = json;
     }
@@ -39,7 +39,7 @@ public class ReonicSignedVariantSelectionTests
 
     private Task<PvAutopilot.Core.Sources.PlanningData> Read(string? signatureRequestId = null) =>
         new ReonicPlanningDataSource(new ReonicApiClient(new HttpClient(_routes) { BaseAddress = new Uri("https://api.reonic.test/rest/v3/") }),
-            Options.Create(new ReonicOptions { ChecklistStage = "offer" }), NullLogger<ReonicPlanningDataSource>.Instance)
+            Options.Create(new ReonicOptions { ChecklistTemplateId = ChecklistTemplateId }), NullLogger<ReonicPlanningDataSource>.Instance)
             .GetPlanningDataAsync(ProjectId, default, signatureRequestId);
 
     [Fact]

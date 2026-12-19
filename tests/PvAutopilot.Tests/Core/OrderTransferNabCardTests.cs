@@ -39,7 +39,7 @@ public class OrderTransferNabCardTests
 
     public OrderTransferNabCardTests() => _source.Order = Order();
 
-    private OrderTransferService Service() => new(_source, _planning, _sink, _alert, _ledger, _time, _log);
+    private OrderTransferService Service() => new(_source, _planning, _sink, _alert, _ledger, _time, new FakePlanningBoard(), OrderFlowFakes.Switches(), _log);
 
     private static SignedOrder Order(string? signature = Sig, bool signed = true, string? variant = "v1", int positions = 2,
         IReadOnlyList<string>? problems = null) => new()
@@ -219,7 +219,7 @@ public class OrderTransferNabCardTests
     public async Task Sink_exception_is_not_swallowed()
     {
         var sink = new ThrowingCardSink();
-        var service = new OrderTransferService(_source, _planning, sink, _alert, _ledger, _time, _log);
+        var service = new OrderTransferService(_source, _planning, sink, _alert, _ledger, _time, new FakePlanningBoard(), OrderFlowFakes.Switches(), _log);
 
         await Assert.ThrowsAsync<HttpRequestException>(() => service.TransferAsync(Project, Sig, default));
     }
@@ -255,5 +255,13 @@ public class OrderTransferNabCardTests
 
         public Task<bool> PublishNabCardAsync(string dealId, string signatureRequestId, NabCard card, CancellationToken ct) =>
             throw new HttpRequestException("HubSpot 500");
+
+        public Task<OrderReceivedResult> MarkOrderReceivedAsync(string dealId, string planningProjectId, string signatureRequestId, CancellationToken ct) =>
+            Task.FromResult(new OrderReceivedResult());
+
+        public bool OfferLinksConfigured => true;
+
+        public Task<OfferLinksOutcome> PublishOfferLinksAsync(string dealId, string? externalUrl, string? internalUrl, CancellationToken ct) =>
+            Task.FromResult(OfferLinksOutcome.Unchanged);
     }
 }

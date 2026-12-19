@@ -151,7 +151,7 @@ public class NetzeDuisburgReviewFixTests
         Assert.Equal("Zaehlerantrag_1.pdf", antrag.FileName);
         var read = PdfReadback.Of(antrag.Content);
         Assert.Equal("1", read.Radio(F.Zaehlerantrag.Auftrag));
-        Assert.Equal($"Hauptzähler {Hauptzaehlernummer}", read.Text(F.Zaehlerantrag.BemerkungenInstallateur));
+        Assert.Equal($"PV-Anlage 9 kWp – Netzanmeldung Erzeugungsanlage; Hauptzähler {Hauptzaehlernummer}", read.Text(F.Zaehlerantrag.BemerkungenInstallateur));
     }
 
     [Fact]
@@ -178,7 +178,8 @@ public class NetzeDuisburgReviewFixTests
         var read = PdfReadback.Of(antrag.Content);
         Assert.Equal("4", read.Radio(F.Zaehlerantrag.Auftrag));
         Assert.Equal(Zaehlernummer, read.Text(F.Zaehlerantrag.ZaehlernummerWechsel));
-        Assert.Null(read.Text(F.Zaehlerantrag.BemerkungenInstallateur));
+        // Ohne Fertigmeldung nur der Hinweis auf die Erzeugungsanlage, kein Hauptzähler.
+        Assert.Equal("PV-Anlage 9 kWp – Netzanmeldung Erzeugungsanlage", read.Text(F.Zaehlerantrag.BemerkungenInstallateur));
     }
 
     [Fact]

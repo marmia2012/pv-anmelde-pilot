@@ -6,7 +6,7 @@
   },
 
   "HubSpot": {
-    "_comment": "Objekttyp (Default Deal = 0-3), Trigger-Stage und Property-Namen aus dem HubSpot-Portal von reinsolar. Interne Namen und Optionswerte liefert GET /admin/hubspot/structure.",
+    "_comment": "Objekttyp (Default Deal = 0-3; bleibt vorerst 0-3, bis die Projekt-Struktur gelesen ist, dann Projekt-ID eintragen), Trigger-Stage und Property-Namen aus dem HubSpot-Portal von reinsolar. Interne Namen und Optionswerte liefert GET /admin/hubspot/structure.",
     "DefaultTaskOwnerId": "",
     "_commentEinspeiseartValues": "Interner Optionswert der Einspeiseart-Property → Teileinspeisung | Volleinspeisung, z. B. { \"voll\": \"Volleinspeisung\", \"ueberschuss\": \"Teileinspeisung\" }. Leer am Deal = Teileinspeisung. Kein _comment im Objekt selbst (würde als Optionswert gelesen).",
     "EinspeiseartValues": {},
@@ -86,7 +86,31 @@
         "Values": [ "MStR registriert" ]
       }
     ],
-    "_commentContactProperties": "Kundendaten stehen beim reinsolar am verknüpften Kontakt, nicht am Deal (Kunde*-Schlüssel gehören entweder hierher oder nach Properties). HubSpot-Standardnamen, am 09.12. geprüft: alle vorhanden; Telefon = phone (1152 Kontakte, mobilephone nur 40). Ältere Kontakte haben PLZ/Ort teils nur im Feld address, neue (seit Okt. 2026) meist getrennt in zip/city; fehlen sie, entsteht eine Aufgabe. Auch der MaStR-Login steht am Kontakt (mstr__benutzername, mstr___passwort, Plan 09.12.). Kein _comment im Objekt selbst (würde als Schlüssel validiert).",
+    "_commentStatusProperties": "Status je Karte am Projekt (Plan A3): je Eintrag eine Auswahl-Property; der Autopilot schreibt den Optionswert zum aktuellen Zustand (Values: { \"<ProcessState>\": \"<interner Optionswert>\" }), nicht abgebildete Zustände lassen die Property unverändert. PropertyName leer = Eintrag inaktiv. Property-Namen und Optionswerte nach dem Lesen der HubSpot-Struktur eintragen. Startprüfung (Echo-Regel): ein Wert, den der Autopilot schreibt, darf nicht Auslöserwert einer Trigger-Regel auf derselben Property sein; eine Trigger-Regel ohne Values (auch Datum) auf derselben Property ist immer ein Konflikt. Kein _comment in Values (würde als Zustand validiert).",
+    "StatusProperties": [
+      {
+        "_comment": "Karte Netzanmeldung. Vorschlag: Created, DataCardAggregated, NetzbetreiberResolved, NetzanmeldungPrepared, NetzanmeldungAwaitingReview → offen; NetzanmeldungSubmitted → eingereicht; EinspeisezusageReceived → bestätigt; RueckfrageOpen → Rückfrage/Mangel. Sind „bestätigt“ bzw. „Rückfrage/Mangel“ Auslöserwerte (Michael setzt sie, TriggerRules EinspeisezusageReceived/RueckfrageReceived auf dieser Property), dürfen diese Zustände hier nicht abgebildet werden (Echo-Regel).",
+        "PropertyName": "",
+        "Values": {}
+      },
+      {
+        "_comment": "Karte MaStR. Vorschlag: ZaehlerwechselCompleted (wartet auf den Login) → angefordert; MastrPrepared, MastrAwaitingReview → angefordert; MastrRegistered, Completed → Registrierung erfolgt. „Zugangsdaten erhalten“ ist Auslöserwert (MastrCredentialsProvided) und wird nie vom Autopiloten geschrieben.",
+        "PropertyName": "",
+        "Values": {}
+      },
+      {
+        "_comment": "Karte Zählerwechsel. Vorschlag analog: ZaehlerwechselPrepared, ZaehlerwechselAwaitingReview → offen; ZaehlerwechselRequested → beantragt; ZaehlerwechselCompleted → erfolgt. Ein Datum/Wert, den Michael als Auslöser setzt (ZaehlerwechselCompleted), gehört in eine eigene Property.",
+        "PropertyName": "",
+        "Values": {}
+      }
+    ],
+    "_commentContactAssociationLabel": "Bei mehreren verknüpften Kontakten: Verknüpfungslabel (associationTypes[].label, ohne Groß-/Kleinschreibung), an dem der Kunde erkannt wird. Leer = es muss genau ein Kontakt verknüpft sein. Wert nach dem Lesen der Struktur eintragen.",
+    "ContactAssociationLabel": "",
+    "_commentNotePrefix": "Alle Notizen des Autopiloten beginnen mit „<Präfix>: “ (zum Filtern der Aktivitäten).",
+    "NotePrefix": "PV-Pilot",
+    "_commentDealProperties": "Nur wenn ObjectTypeId nicht der Deal ist (Projekt als Arbeitsobjekt): Schlüssel, deren Wert am verknüpften Deal steht, z. B. \"ReonicProjectId\": \"reonic_projekt_id\". Ein Schlüssel steht nur in einer der Maps Properties, ContactProperties, DealProperties. Solange ObjectTypeId = 0-3 bleibt, leer lassen (sonst Startfehler). Kein _comment im Objekt selbst.",
+    "DealProperties": {},
+    "_commentContactProperties": "Kundendaten stehen beim reinsolar am verknüpften Kontakt, nicht am Deal (Kunde*-Schlüssel gehören entweder hierher oder nach Properties). HubSpot-Standardnamen, am 09.12. geprüft: alle vorhanden; Telefon = phone (1152 Kontakte, mobilephone nur 40). Ältere Kontakte haben PLZ/Ort teils nur im Feld address, neue (seit Okt. 2026) meist getrennt in zip/city; fehlen sie, entsteht eine Aufgabe. Auch der MaStR-Login steht heute am Kontakt (mstr__benutzername, mstr___passwort, Plan 09.12.). Laut Termin 5 (09.12.) steht der MaStR-Login künftig am Projekt: mit dem Umschalten auf das Projekt MastrBenutzername/MastrPasswort von hier nach Properties (Projekt-Properties) verschieben. Kein _comment im Objekt selbst (würde als Schlüssel validiert).",
     "ContactProperties": {
       "KundeAnrede": "salutation",
       "KundeVorname": "firstname",
@@ -94,17 +118,14 @@
       "KundeEmail": "email",
       "KundeTelefon": "phone",
       "KundeIban": "",
+      "KundeSteuernummer": "",
+      "KundeGeburtsdatum": "",
       "KundeStrasse": "address",
       "KundeHausnummer": "",
       "KundePlz": "zip",
       "KundeOrt": "city",
       "MastrBenutzername": "mstr__benutzername",
       "MastrPasswort": "mstr___passwort"
-    },
-    "_commentNabStatusValues": "Optionswerte der Auswahl-Property nab__status (NabStatus): Complete = Karte ohne Lücken, Incomplete = Lücken in nab__fehlende_daten. Pflicht, solange NabStatus zugeordnet ist.",
-    "NabStatusValues": {
-      "Complete": "Karte bereit",
-      "Incomplete": "Daten fehlen"
     },
     "Properties": {
       "BetreiberVorname": "",
@@ -131,7 +152,7 @@
       "MastrNummerAnlage": "",
       "MastrNummerSpeicher": "",
       "AuftragUnterschriftsdatum": "",
-      "AuftragKwp": "pv_gesamtleistung_kwp",
+      "AuftragKwp": "",
       "AuftragModule": "",
       "AuftragWechselrichter": "",
       "AuftragWrLeistungKw": "",
@@ -141,10 +162,54 @@
       "AuftragWallboxVorhanden": "",
       "AuftragWallbox": "",
       "AuftragWallboxKw": "",
-      "NabDatenkarte": "nab__datenkarte",
-      "NabStatus": "nab__status",
-      "NabFehlendeDaten": "nab__fehlende_daten",
-      "NabZuletztAktualisiert": "nab__zuletzt_aktualisiert"
+      "NabDatenkarte": "",
+      "NabStatus": "",
+      "NabFehlendeDaten": "",
+      "NabZuletztAktualisiert": "",
+      "ReonicAngebotExtern": "",
+      "ReonicAngebotIntern": ""
+    },
+    "_commentOrderReceived": "Nach der Unterschrift in Reonic: Deal-Stage „Auftrag erhalten“ (Sales-Pipeline) als OrderReceivedDealStage; der Deal wird nur aus den Stages in OrderReceivedFromStages verschoben (z. B. „Angebot versendet“), nie zurück. Stage-IDs folgen (GET /admin/hubspot/structure). Beide leer = aus; Ziel ohne Ausgangs-Stages = Startfehler. Properties ReonicAngebotExtern/-Intern (Angebotslinks bei „Detailplanung fertig“): interne Namen folgen, leer = nicht geschrieben.",
+    "OrderReceivedDealStage": "",
+    "OrderReceivedFromStages": []
+  },
+
+  "Reonic": {
+    "_comment": "Ablauf Sales → Projekt (Termin 5). Schreiben nach Reonic nur mit Reonic__WriteEnabled=true (ENV, Default false).",
+    "_commentOrderTransfer": "Auftragsübernahme schlank (Beschluss 09.12.): keine Artikel und kein unterschriebenes PDF am Deal; Auftrag*/Nab*-Properties sind über leere Zuordnungen aus.",
+    "OrderTransfer": {
+      "LineItems": false,
+      "SignedPdf": false
+    },
+    "_commentDetailplanungFertigColumnId": "Spalten-ID der Kanban-Spalte „Detailplanung fertig“ (GET /kanbanBoards); folgt. Leer = Angebotslinks aus.",
+    "DetailplanungFertigColumnId": "",
+    "_commentOfferWebUrlTemplate": "URL-Vorlage des externen Angebotslinks („Finalisieren → Web“) mit {tenantId}, {projectId}, {variantId}; Muster liest Martin am Testprojekt ab. Leer = kein externer Link (Warnung).",
+    "OfferWebUrlTemplate": "",
+    "_commentAuftragErhalten": "Kanban-Spalte „Auftrag erhalten“ (BoardId und ColumnId aus GET /kanbanBoards); folgen. Beide leer = keine Verschiebung; nur einer gesetzt = Startfehler. Stage = Phase des Boards (projectStage aus GET /kanbanBoards), bei reinsolar installation.",
+    "AuftragErhalten": {
+      "BoardId": "",
+      "ColumnId": "",
+      "Stage": "installation"
+    },
+    "_commentBeratung": "Checkliste „Beratung“ (Version 15) und ZEREZ-ID-Feld. ChecklistTemplateId ist Pflicht (ohne sie startet der Host nicht). ZerezId: Feld der Reonic-Komponente, in dem Michael die ZEREZ-ID pflegt (articleNumber | gtin | description | technicalInfo); Pattern optional (Regex, Gruppe id).",
+    "ChecklistTemplateId": "0b10b277-5aed-4193-9f74-a91155c959f1",
+    "ZerezId": {
+      "Field": "articleNumber",
+      "Pattern": ""
+    },
+    "_commentWriteEnabled": "Schreiben nach Reonic: (1) PDF-Export der Baustellendokumentation (Rückfall für nicht einbettbare Schaltplan-Bilder, Scope checklists:write) und (2) Projekt nach der Unterschrift nach „Auftrag erhalten“ verschieben (Scope projects:write). Default false; je Umgebung per Reonic__WriteEnabled=true freigeben (ENV überschreibt instance.json), vorerst nur für Testprojekte.",
+    "WriteEnabled": false,
+    "Schaltplan": {
+      "_comment": "Schaltplan aus der Checkliste „Baustellendokumentation“: ID der Vorlage eintragen (leer = aus, nur der Schaltplan-Platz der Beratung). Die hochgeladene Datei wird direkt geladen; der PDF-Export ist nur Rückfall. PageMarker: Text im Titel des Schaltplan-Platzes (und auf den Export-Seiten).",
+      "ChecklistTemplateId": "",
+      "PageMarker": "Schaltplan"
+    }
+  },
+
+  "Netzbetreiber": {
+    "NetzeDuisburg": {
+      "_comment": "Mantelbogen (steuerbare Verbrauchseinrichtung) ab dieser Wallbox-Leistung in kW; Default 4,2.",
+      "MantelbogenWallboxKw": 4.2
     }
   },
 
