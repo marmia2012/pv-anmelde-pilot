@@ -1,6 +1,6 @@
 # Prozesssteuerung: der komplette Ablauf eines Vorgangs
 
-Stand 06.11.2026 (HubSpot-Deal statt -Projekt). Interne Doku. Beschreibt, wie der Kern einen Vorgang von der Vollmacht bis zur MaStR-Registrierung führt.
+Stand 06.11.2026 (HubSpot-Deal statt -Projekt). Interne Doku. Beschreibt, wie der Kern einen Vorgang von der Vollmacht über die MaStR-Registrierung und das E.8 bis zum Zählerwechsel führt (Reihenfolge seit 19.12.: MaStR vor dem E.8).
 
 ## Grundprinzip: Ereignisse halten Fakten fest, Schritte entscheiden
 
@@ -99,9 +99,9 @@ MaStR-Registrierung und E.8 melden eine erfolgte Inbetriebnahme. Der Vorgang geh
 
 Zwischen Netzanmeldung und Fertigmeldung kann sich die Anlage ändern (andere Module, Speicher, Wechselrichter oder ein anderes Messkonzept). Gemeldet werden muss der tatsächlich gebaute Stand. Vorschlag:
 
-1. Bevor das E.8 bzw. die Fertigmeldung erzeugt wird, geht der Vorgang in einen Wartezustand „Prüfung vor Fertigmeldung“. Der Autopilot setzt den Status am Projekt und legt eine Aufgabe an, die das Gemeldete zusammenfasst: Module, Wechselrichter, Speicher, Messkonzept. Diese Werte stammen aus der Netzanmeldung.
+1. Sobald das Inbetriebnahmedatum erreicht ist und **bevor die MaStR-Registrierung** läuft, geht der Vorgang (seit 19.12. kommt das MaStR vor dem E.8, und auch das MaStR muss den gebauten Stand enthalten) in einen Wartezustand „Prüfung vor Fertigmeldung“. Der Autopilot setzt den Status am Projekt und legt eine Aufgabe an, die das Gemeldete zusammenfasst: Module, Wechselrichter, Speicher, Messkonzept. Diese Werte stammen aus der Netzanmeldung.
 2. Michael antwortet über eine Auswahl-Property am Projekt: „passt“ oder „geändert: Module | Speicher | WR | Messkonzept“ (Mehrfachauswahl). Die Property ist eine Trigger-Regel. Für sie gilt die Echo-Regel: Der Autopilot schreibt sie nie.
-3. Bei „passt“ läuft die Fertigmeldung mit dem gemeldeten Stand weiter. Bei „geändert“ liest der Autopilot die geänderten Werte aus der Baustellendokumentation in Reonic, aggregiert die Datenkarte für die Fertigmeldung neu und vermerkt die Abweichungen in der Notiz.
+3. Bei „passt“ laufen MaStR und Fertigmeldung mit dem gemeldeten Stand weiter. Bei „geändert“ liest der Autopilot die geänderten Werte aus der Baustellendokumentation in Reonic, aggregiert die Datenkarte für MaStR und Fertigmeldung neu und vermerkt die Abweichungen in der Notiz.
 4. Später optional: eine HubSpot-App-Karte mit Button statt der Auswahl-Property (Michaels Wunsch).
 
 Offen: In welchem Feld der Baustellendokumentation stehen die Änderungen (Michael legt es an)? Braucht der Netzbetreiber bei geänderten Komponenten neben dem E.8 eine Änderungsmeldung?
@@ -145,6 +145,8 @@ Nach jedem Zustandswechsel und zusätzlich am Ende jedes Laufs (wenn der aktuell
 ## Offene Punkte
 
 - ~~**Reihenfolge Zählerwechsel ↔ MaStR.**~~ Erledigt: MaStR läuft direkt nach der Inbetriebnahme und vor dem E.8 (Beschluss Termin 4, 09.11.; umgesetzt 19.12., Plan `docs/plans/2026-12-19-mastr-vor-fertigmeldung.md`).
+- **E.8 hängt an der MaStR-Klickstrecke.** Seit MaStR vor dem E.8 läuft, geht in Review/Live kein E.8 raus, solange `MastrPortalRegistrar` nicht umgesetzt ist (codegen-Aufnahme). Bis dahin endet der MaStR-Versand mit einer Exception: Der Ledger bleibt auf `Sending`, der Vorgang wird als „Versand unklar“ blockiert. Ausweg: Registrierung manuell im MaStR, dann `POST /admin/processes/{id}/submissions/Mastr/resolve` mit `Sent` und Referenz `anlage=SEE…;speicher=SSE…`; danach läuft das E.8 weiter.
+- **Storno nach der MaStR-Registrierung:** Der Rückzugs-Task nennt nur Einreichungen beim Netzbetreiber, nicht den MaStR-Eintrag. Seit MaStR vor dem E.8 liegt, ist ein Storno nach der Registrierung realistischer. Mit Michael klären, ob dann ein Hinweis „MaStR-Eintrag prüfen“ nötig ist.
 - **Woher kommen Einspeisezusage, Rückfrage und Zählerwechsel?** Bis das Postfach (Graph + KI) angebunden ist, über HubSpot-Properties, die Michael setzt, oder über den Admin-Endpunkt.
 - **Vorgaben aus der Einspeisezusage für das E.8** (Blindleistungsverfahren, TF-Sperren) sind noch nicht modelliert.
 - **Anlagen ≥ 25 kW**: weiterhin Task „nicht automatisiert“.

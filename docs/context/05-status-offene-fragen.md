@@ -69,7 +69,7 @@ Plan: `docs/plans/2026-12-09-termin-5-umsetzung.md`.
 | Errichter Straße/PLZ-Ort/Telefon/E-Mail/Ansprechperson (Portal: Pflicht) | Werte in `instance.json` (Martin) |
 | E.8 ab Abschnitt „Symmetrie“ | Klärung, Vorgaben aus der Einspeisezusage |
 | Lageplan-Adapter | TIM-online/WMS ALKIS |
-| MaStR-Klickstrecke (Playwright) | Login am Kontakt pflegen (Michael; Formular optional) |
+| MaStR-Klickstrecke (Playwright), **seit 19.12. Voraussetzung für das E.8** (MaStR läuft vor der Fertigmeldung) | codegen-Aufnahme im MaStR-Testsystem (Martin); Login am Kontakt pflegen (Michael). Übergangsweise manuell registrieren und über `…/submissions/Mastr/resolve` melden (`prozesssteuerung.md`, Offene Punkte) |
 | Alarm-Mail an Martin (Graph) | Graph-Zugang |
 | Bestätigung „Änderungen an der Anlage“ vor der Fertigmeldung | Konzept steht (`prozesssteuerung.md`, Abschnitt „Änderungen vor der Fertigmeldung“); Feld in der Baustellendokumentation (Michael) |
 | Auftragsübernahme gegen echte Daten | `Reonic__WebhookSecret`, Schreibfreigabe; Inhalt ändert sich laut Termin 5 (Paket 6) |
@@ -77,7 +77,10 @@ Plan: `docs/plans/2026-12-09-termin-5-umsetzung.md`.
 ## In Arbeit (Martin)
 - [ ] **Ziel: ab ca. 16.12. Testläufe gegen Netze Duisburg** (DryRun, nicht absenden), Screenshots an Michael zur fachlichen Prüfung, danach erster echter Kunde. Reihenfolge: `docs/plans/2026-12-09-aenderungen-termin-5.md`
 - [ ] Testprojekt in Reonic anlegen (Checkliste „Beratung“ vollständig, Testangebot selbst unterschreiben)
-- [ ] PRs Termin 5 prüfen und in dieser Reihenfolge mergen: #9 (A), #10 (C), B
+- [x] ~~PRs Termin 5 mergen~~ (19.12.: #9 mit A, B, C auf `main`)
+- [ ] HubSpot-Token: Scopes `crm.objects.projects.read` und `crm.schemas.projects.read` ergänzen (19.12. geprüft: Projekte, Projekt-Properties und -Pipelines liefern 403; Kontakte, Deals, Notizen, Aufgaben, Dateien lesbar). Für den Schreibbetrieb zusätzlich `crm.objects.projects.write`
+- [ ] Reonic-Testprojekt: Login braucht den 2FA-Code von Michael (Montag, 21.12.); am 19.12. gab es noch kein Projekt mit „Test“
+- [ ] MaStR: codegen-Aufnahme im Testsystem `test.marktstammdatenregister.de` (Login, Solaranlage, Speicher, Abschluss mit SEE/SSE-Nummern und Bestätigungs-PDF; prüfen, ob 2FA oder Captcha)
 - [x] ~~Paket 1: Umbau auf HubSpot-Projekt~~ (Code, PR #9; Aktivierung siehe Tabelle)
 - [x] ~~Paket 2/3: Checkliste-Mapping, Schaltplan, ZEREZ-ID, Speicher-Gesamtwert, Mantelbogen, Hinweis „PV-Anlage“, Unterschrift~~ (Code, PR B)
 - [x] ~~Paket 5: NAB-Karte und `Auftrag*` in `instance.json` abschalten~~ (PR #9)

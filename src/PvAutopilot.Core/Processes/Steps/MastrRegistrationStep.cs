@@ -73,7 +73,7 @@ public sealed class MastrRegistrationStep(
                 // Idempotent; läuft auch im Wiederholungslauf nach AlreadySent, falls der erste Lauf vorher abbrach.
                 await credentials.DeleteAsync(process.CrmProjectId, token);
             },
-            "Die Daten für die MaStR-Registrierung liegen am Projekt. Nach Prüfung bitte freigeben.",
+            "Die MaStR-Registrierung ist bereit (Inbetriebnahme erfolgt); das E.8 bzw. die Fertigmeldung wartet darauf. Nach Prüfung bitte freigeben.",
             ChannelName,
             files: null,
             ct);

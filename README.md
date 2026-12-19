@@ -1,6 +1,6 @@
 # PV Autopilot
 
-Automatisiert die Netzbetreiber-Prozesse für PV-Anlagen: Netzanmeldung → Einspeisezusage → Inbetriebnahme (E.8) → Zählerwechsel → MaStR. Projektkontext: [CLAUDE.md](CLAUDE.md) und [docs/context/](docs/context/).
+Automatisiert die Netzbetreiber-Prozesse für PV-Anlagen: Netzanmeldung → Einspeisezusage → Inbetriebnahme → MaStR → Fertigmeldung (E.8) → Zählerwechsel. Projektkontext: [CLAUDE.md](CLAUDE.md) und [docs/context/](docs/context/).
 
 ## Aufbau
 

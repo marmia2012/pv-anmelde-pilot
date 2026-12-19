@@ -1,6 +1,6 @@
 # PV Autopilot – Instanz reinsolar (Pilotkunde)
 
-Automatisiert für Solarteure die Netzbetreiber-Prozesse rund um PV-Anlagen: **Einspeiseanfrage/Netzanmeldung → Einspeisezusage → Inbetriebnahme (E.8) → Zählerwechsel → Marktstammdatenregister (MaStR)**. Datenquellen sind HubSpot, Reonic und SharePoint.
+Automatisiert für Solarteure die Netzbetreiber-Prozesse rund um PV-Anlagen: **Einspeiseanfrage/Netzanmeldung → Einspeisezusage → Inbetriebnahme → Marktstammdatenregister (MaStR) → Fertigmeldung (E.8) → Zählerwechsel**. Datenquellen sind HubSpot, Reonic und SharePoint.
 
 Pilotkunde: reinsolar GmbH (Duisburg), Ansprechpartner Michael Roquet. Umfang V1: 8 Netzbetreiber, Datenquellen Reonic + HubSpot.
 
