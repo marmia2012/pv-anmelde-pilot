@@ -26,7 +26,7 @@ public sealed class ProcessWatchdogOptions
         [ProcessState.MastrAwaitingReview] = TimeSpan.FromDays(2),
         [ProcessState.EinspeisezusageReceived] = TimeSpan.FromDays(180),
         [ProcessState.ZaehlerwechselRequested] = TimeSpan.FromDays(42),
-        [ProcessState.ZaehlerwechselCompleted] = TimeSpan.FromDays(7),
+        [ProcessState.MastrReady] = TimeSpan.FromDays(7),
         // Erinnerung zusätzlich zum Sofort-Task und Alarm beim Blockieren – blockierte Vorgänge geraten sonst in Vergessenheit.
         [ProcessState.Blocked] = TimeSpan.FromDays(1),
     };
@@ -112,8 +112,8 @@ public sealed class ProcessWatchdog(
                 "Die Einreichung wartet auf Freigabe.",
             ProcessState.EinspeisezusageReceived => "Das Inbetriebnahmedatum fehlt im Projekt.",
             ProcessState.ZaehlerwechselRequested => "Der Zählerwechsel ist noch nicht erfolgt. Bitte beim Netzbetreiber nachfassen.",
-            ProcessState.ZaehlerwechselCompleted =>
-                "Die MaStR-Registrierung steht aus (meist fehlt der Kundenlogin). Frist: 1 Monat nach Inbetriebnahme.",
+            ProcessState.MastrReady =>
+                "MaStR-Registrierung steht aus (meist fehlt der Kundenlogin); E.8/Fertigmeldung wartet. Frist: 1 Monat nach Inbetriebnahme.",
             ProcessState.Blocked => "Der Vorgang ist blockiert und muss geprüft und fortgesetzt werden.",
             _ => "Der Vorgang wartet ungewöhnlich lange.",
         };

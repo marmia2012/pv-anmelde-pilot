@@ -22,10 +22,13 @@ public class ProcessStepTests
     private AnmeldeProcess NetzanmeldungSubmitted() => Process(
         ProcessState.DataCardAggregated, ProcessState.NetzbetreiberResolved, ProcessState.NetzanmeldungSubmitted);
 
-    private AnmeldeProcess ZaehlerwechselCompleted() => Process(
+    private AnmeldeProcess MastrReady() => Process(
         ProcessState.DataCardAggregated, ProcessState.NetzbetreiberResolved, ProcessState.NetzanmeldungSubmitted,
-        ProcessState.EinspeisezusageReceived, ProcessState.InbetriebnahmeReady, ProcessState.InbetriebnahmeSubmitted,
-        ProcessState.ZaehlerwechselRequested, ProcessState.ZaehlerwechselCompleted);
+        ProcessState.EinspeisezusageReceived, ProcessState.MastrReady);
+
+    private AnmeldeProcess MastrRegistered() => Process(
+        ProcessState.DataCardAggregated, ProcessState.NetzbetreiberResolved, ProcessState.NetzanmeldungSubmitted,
+        ProcessState.EinspeisezusageReceived, ProcessState.MastrReady, ProcessState.MastrRegistered);
 
     // Rückmeldung des Netzbetreibers
 
@@ -150,7 +153,7 @@ public class ProcessStepTests
 
         Assert.IsType<StepResult.WaitResult>(await step.ExecuteAsync(process, default));
 
-        // Vorab gemeldetes Datum: kein E.8 vor der Inbetriebnahme.
+        // Vorab gemeldetes Datum: weder MaStR noch E.8 vor der Inbetriebnahme.
         process.RecordInbetriebnahme(new DateOnly(2027, 1, 20), TestData.Now);
         Assert.IsType<StepResult.WaitResult>(await step.ExecuteAsync(process, default));
         Assert.Equal(ProcessState.EinspeisezusageReceived, process.State);
@@ -160,14 +163,14 @@ public class ProcessStepTests
         Assert.IsType<StepResult.WaitResult>(await step.ExecuteAsync(process, default));
         _h.Time.Now = new DateTimeOffset(2027, 1, 19, 23, 30, 0, TimeSpan.Zero);
         Assert.Same(StepResult.Continue, await step.ExecuteAsync(process, default));
-        Assert.Equal(ProcessState.InbetriebnahmeReady, process.State);
+        Assert.Equal(ProcessState.MastrReady, process.State);
     }
 
     [Fact]
     public async Task Zaehlerwechsel_step_waits_for_date()
     {
         var process = Process(ProcessState.DataCardAggregated, ProcessState.NetzbetreiberResolved,
-            ProcessState.NetzanmeldungSubmitted, ProcessState.EinspeisezusageReceived, ProcessState.InbetriebnahmeReady,
+            ProcessState.NetzanmeldungSubmitted, ProcessState.EinspeisezusageReceived, ProcessState.MastrReady, ProcessState.MastrRegistered,
             ProcessState.InbetriebnahmeSubmitted, ProcessState.ZaehlerwechselRequested);
         var step = new AwaitZaehlerwechselStep(_h.Time);
 
@@ -179,15 +182,80 @@ public class ProcessStepTests
     }
 
     [Fact]
-    public async Task Complete_step_finishes_registered_process()
+    public async Task Complete_step_finishes_process_after_zaehlerwechsel()
     {
-        var process = ZaehlerwechselCompleted();
-        process.TransitionTo(ProcessState.MastrRegistered, TestData.Now);
+        var process = MastrRegistered();
+        foreach (var state in new[] { ProcessState.InbetriebnahmeSubmitted, ProcessState.ZaehlerwechselRequested, ProcessState.ZaehlerwechselCompleted })
+            process.TransitionTo(state, TestData.Now);
+        var step = new CompleteStep(_h.Time);
 
-        await new CompleteStep(_h.Time).ExecuteAsync(process, default);
+        Assert.True(step.CanHandle(ProcessState.ZaehlerwechselCompleted));
+        Assert.False(step.CanHandle(ProcessState.MastrRegistered));
+
+        await step.ExecuteAsync(process, default);
 
         Assert.Equal(ProcessState.Completed, process.State);
     }
+
+    [Fact]
+    public async Task E8_is_created_and_sent_after_mastr_registration()
+    {
+        var process = MastrRegistered();
+
+        var result = await _h.SubmissionStep(SubmissionStages.Inbetriebnahme).ExecuteAsync(process, default);
+
+        Assert.Equal(SubmissionKind.Inbetriebnahme, Assert.IsType<StepResult.ContinueResult>(result).Submission?.Kind);
+        Assert.Equal(ProcessState.InbetriebnahmeSubmitted, process.State);
+        Assert.Equal(SubmissionKind.Inbetriebnahme, Assert.Single(_h.Adapter.FakeChannel.Sent).Kind);
+    }
+
+    [Fact]
+    public async Task E8_review_needs_its_own_approval_after_the_mastr_approval()
+    {
+        _h.Submission.Mode = SubmissionMode.Review;
+        var process = MastrReady();
+        var mastr = _h.MastrStep();
+        await mastr.ExecuteAsync(process, default);
+        Assert.Equal(ProcessState.MastrAwaitingReview, process.State);
+        Assert.True(process.ApproveReview(SubmissionKind.Mastr, TestData.Now));
+        await mastr.ExecuteAsync(process, default);
+        Assert.Equal(ProcessState.MastrRegistered, process.State);
+
+        var e8 = _h.SubmissionStep(SubmissionStages.Inbetriebnahme);
+        var action = Assert.IsType<StepResult.HumanActionResult>(await e8.ExecuteAsync(process, default));
+
+        Assert.StartsWith($"review:{process.Id:N}:Inbetriebnahme:", action.TaskKey);
+        Assert.Equal(ProcessState.InbetriebnahmeAwaitingReview, process.State);
+        Assert.Empty(_h.Adapter.FakeChannel.Sent);
+        // Die MaStR-Freigabe gibt das E.8 nicht frei.
+        Assert.False(process.ApproveReview(SubmissionKind.Mastr, TestData.Now));
+        Assert.True(process.ApproveReview(SubmissionKind.Inbetriebnahme, TestData.Now));
+        await e8.ExecuteAsync(process, default);
+        Assert.Equal(ProcessState.InbetriebnahmeSubmitted, process.State);
+        Assert.Single(_h.Adapter.FakeChannel.Sent);
+    }
+
+    [Theory]
+    [InlineData(SubmissionMode.Live)]
+    [InlineData(SubmissionMode.Review)]
+    public async Task Without_mastr_login_the_process_stays_in_MastrReady_and_no_E8_is_created(SubmissionMode mode)
+    {
+        _h.Submission.Mode = mode;
+        _h.Credentials.Logins.Clear();
+        var process = MastrReady();
+
+        var action = Assert.IsType<StepResult.HumanActionResult>(await _h.MastrStep().ExecuteAsync(process, default));
+
+        Assert.Equal("MaStR-Login fehlt", action.Title);
+        // Der Mensch muss erfahren, dass das E.8 bzw. die Fertigmeldung auf die Registrierung wartet.
+        Assert.Contains("E.8", action.Body);
+        Assert.Equal(ProcessState.MastrReady, process.State);
+        Assert.False(ProcessState.MastrReady.IsActive());
+        Assert.Empty(_h.Ledger.Records);
+        Assert.Empty(_h.Adapter.FakeChannel.Sent);
+        Assert.Equal(0, _h.Registrar.Calls);
+    }
+
 
     // Einreichung beim Netzbetreiber
 
@@ -196,7 +264,7 @@ public class ProcessStepTests
     {
         _h.Adapter.Einreichungen = new HashSet<SubmissionKind> { SubmissionKind.Netzanmeldung, SubmissionKind.Inbetriebnahme };
         var process = Process(ProcessState.DataCardAggregated, ProcessState.NetzbetreiberResolved,
-            ProcessState.NetzanmeldungSubmitted, ProcessState.EinspeisezusageReceived, ProcessState.InbetriebnahmeReady,
+            ProcessState.NetzanmeldungSubmitted, ProcessState.EinspeisezusageReceived, ProcessState.MastrReady, ProcessState.MastrRegistered,
             ProcessState.InbetriebnahmeSubmitted);
 
         var result = await _h.SubmissionStep(SubmissionStages.Zaehlerwechsel).ExecuteAsync(process, default);
@@ -313,7 +381,7 @@ public class ProcessStepTests
     [Fact]
     public async Task Mastr_live_registers_records_numbers_and_deletes_password()
     {
-        var process = ZaehlerwechselCompleted();
+        var process = MastrReady();
 
         var result = await _h.MastrStep().ExecuteAsync(process, default);
 
@@ -330,14 +398,16 @@ public class ProcessStepTests
     public async Task Mastr_without_login_asks_for_it_and_waits()
     {
         _h.Credentials.Logins.Clear();
-        var process = ZaehlerwechselCompleted();
+        var process = MastrReady();
 
         var result = await _h.MastrStep().ExecuteAsync(process, default);
 
         var action = Assert.IsType<StepResult.HumanActionResult>(result);
         Assert.Equal($"mastr-login-missing:{process.Id:N}", action.TaskKey);
         Assert.Equal("MaStR-Login fehlt", action.Title);
-        Assert.Equal(ProcessState.ZaehlerwechselCompleted, process.State);
+        // Der Mensch muss erfahren, dass das E.8 bzw. die Fertigmeldung auf die Registrierung wartet.
+        Assert.Contains("E.8", action.Body);
+        Assert.Equal(ProcessState.MastrReady, process.State);
         Assert.Equal(0, _h.Registrar.Calls);
         Assert.Empty(_h.Ledger.Records);
     }
@@ -347,13 +417,14 @@ public class ProcessStepTests
     {
         _h.Credentials.Logins.Clear();
         _h.Credentials.Problem = "mehrere verknüpfte Deals am Vorgang (2), genau einen verknüpfen";
-        var process = ZaehlerwechselCompleted();
+        var process = MastrReady();
 
         var action = Assert.IsType<StepResult.HumanActionResult>(await _h.MastrStep().ExecuteAsync(process, default));
 
         Assert.Equal($"mastr-login-missing:{process.Id:N}", action.TaskKey);
         Assert.Contains("mehrere verknüpfte Deals", action.Title);
         Assert.Contains("mehrere verknüpfte Deals", action.Body);
+        Assert.Contains("E.8", action.Body);
         Assert.Equal(0, _h.Registrar.Calls);
     }
 
@@ -382,7 +453,7 @@ public class ProcessStepTests
     {
         // Erster Lauf hat registriert und das Passwort gelöscht, ist aber vor dem Speichern des Zustands abgebrochen.
         _h.Credentials.Logins.Clear();
-        var process = ZaehlerwechselCompleted();
+        var process = MastrReady();
         _h.Ledger.Put(new SubmissionKey(process.Id, SubmissionKind.Mastr), SubmissionStatus.Sent,
             "anlage=SEE900000000001;speicher=SSE900000000002");
 
@@ -398,13 +469,13 @@ public class ProcessStepTests
     [Fact]
     public async Task Mastr_failure_after_registration_is_retried_without_second_registration()
     {
-        var process = ZaehlerwechselCompleted();
+        var process = MastrReady();
         var credentials = new ThrowingOnceDeleteStore(_h.Credentials);
         var step = new MastrRegistrationStep(_h.Registrar, credentials, _h.Ledger, _h.Gate(),
             Microsoft.Extensions.Options.Options.Create(_h.Submission), _h.Time);
 
         await Assert.ThrowsAsync<HttpRequestException>(() => step.ExecuteAsync(process, default));
-        Assert.Equal(ProcessState.ZaehlerwechselCompleted, process.State);
+        Assert.Equal(ProcessState.MastrReady, process.State);
 
         await step.ExecuteAsync(process, default);
 
@@ -417,7 +488,7 @@ public class ProcessStepTests
     public async Task Mastr_dry_run_needs_no_login_and_keeps_it()
     {
         _h.Submission.Mode = SubmissionMode.DryRun;
-        var process = ZaehlerwechselCompleted();
+        var process = MastrReady();
 
         var result = await _h.MastrStep().ExecuteAsync(process, default);
 
@@ -434,7 +505,7 @@ public class ProcessStepTests
         _h.Submission.Mode = SubmissionMode.DryRun;
         _h.Submission.ContinueAfterDryRun = true;
         _h.Credentials.Logins.Clear();
-        var process = ZaehlerwechselCompleted();
+        var process = MastrReady();
 
         await _h.MastrStep().ExecuteAsync(process, default);
 
@@ -447,7 +518,7 @@ public class ProcessStepTests
     public async Task Mastr_review_waits_for_approval_of_its_own_stage()
     {
         _h.Submission.Mode = SubmissionMode.Review;
-        var process = ZaehlerwechselCompleted();
+        var process = MastrReady();
         var step = _h.MastrStep();
 
         var action = Assert.IsType<StepResult.HumanActionResult>(await step.ExecuteAsync(process, default));
@@ -469,7 +540,7 @@ public class ProcessStepTests
     [Fact]
     public async Task Mastr_uncertain_blocks()
     {
-        var process = ZaehlerwechselCompleted();
+        var process = MastrReady();
         _h.Ledger.Put(new SubmissionKey(process.Id, SubmissionKind.Mastr), SubmissionStatus.Sending);
 
         var result = await _h.MastrStep().ExecuteAsync(process, default);
@@ -483,7 +554,7 @@ public class ProcessStepTests
     [Fact]
     public async Task Mastr_crash_during_registration_leaves_uncertain_state()
     {
-        var process = ZaehlerwechselCompleted();
+        var process = MastrReady();
         _h.Registrar.Failure = new TimeoutException("Portal antwortet nicht");
 
         await Assert.ThrowsAsync<TimeoutException>(() => _h.MastrStep().ExecuteAsync(process, default));

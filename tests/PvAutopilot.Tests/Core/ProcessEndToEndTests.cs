@@ -18,6 +18,19 @@ public class ProcessEndToEndTests
     private static void OnDay(ProcessHarness h, DateOnly day) =>
         h.Time.Now = new DateTimeOffset(day.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero);
 
+    /// <summary>Die Zustände wurden in genau dieser Reihenfolge durchlaufen (andere Zustände dazwischen sind erlaubt).</summary>
+    private static void AssertVisitedInOrder(AnmeldeProcess process, params ProcessState[] expected)
+    {
+        var visited = process.Transitions.Select(t => t.To).ToList();
+        var last = -1;
+        foreach (var state in expected)
+        {
+            var index = visited.IndexOf(state);
+            Assert.True(index > last, $"{state} nicht in der erwarteten Reihenfolge durchlaufen: {string.Join(" > ", visited)}");
+            last = index;
+        }
+    }
+
     [Fact]
     public async Task Live_runs_through_all_stages()
     {
@@ -32,10 +45,17 @@ public class ProcessEndToEndTests
         OnDay(h, Inbetriebnahme);
         await h.TriggerAsync(ProcessTriggerKind.InbetriebnahmeReported, date: Inbetriebnahme);
         Assert.Equal(ProcessState.ZaehlerwechselRequested, h.Process.State);
+        // MaStR vor dem E.8: bei Erreichen von ZaehlerwechselRequested ist beides erledigt.
+        Assert.Equal(1, h.Registrar.Calls);
 
         await h.TriggerAsync(ProcessTriggerKind.ZaehlerwechselCompleted, date: Zaehlerwechsel);
 
         var process = h.Process;
+        AssertVisitedInOrder(process, ProcessState.EinspeisezusageReceived, ProcessState.MastrReady, ProcessState.MastrRegistered,
+            ProcessState.InbetriebnahmeSubmitted, ProcessState.ZaehlerwechselRequested, ProcessState.ZaehlerwechselCompleted, ProcessState.Completed);
+        Assert.DoesNotContain(process.Transitions, t => t.To == ProcessState.MastrRegistered && t.From == ProcessState.ZaehlerwechselCompleted);
+        var ledgerOrder = h.Ledger.Records.Values.Select(r => r.Kind).ToList();
+        Assert.True(ledgerOrder.IndexOf(SubmissionKind.Mastr) < ledgerOrder.IndexOf(SubmissionKind.Inbetriebnahme), string.Join(",", ledgerOrder));
         Assert.Equal(ProcessState.Completed, process.State);
         Assert.Equal([SubmissionKind.Netzanmeldung, SubmissionKind.Inbetriebnahme, SubmissionKind.Zaehlerwechsel],
             h.Adapter.FakeChannel.Sent.Select(p => p.Kind));
@@ -83,11 +103,25 @@ public class ProcessEndToEndTests
         await h.TriggerAsync(ProcessTriggerKind.EinspeisezusageReceived, date: Zusage);
         OnDay(h, Inbetriebnahme);
         await h.TriggerAsync(ProcessTriggerKind.InbetriebnahmeReported, date: Inbetriebnahme);
-        Assert.Equal(ProcessState.InbetriebnahmeAwaitingReview, h.Process.State);
+        // Zuerst das MaStR; das E.8 wartet.
+        Assert.Equal(ProcessState.MastrAwaitingReview, h.Process.State);
+        Assert.Equal(0, h.Registrar.Calls);
+        Assert.Single(h.Adapter.FakeChannel.Sent);
 
-        // Eine stehengebliebene Freigabe der Netzanmeldung gilt nicht für das E.8.
+        // Eine stehengebliebene Freigabe der Netzanmeldung oder eine vorweggenommene des E.8 gilt nicht für das MaStR.
         Assert.Equal(TriggerResult.Ignored,
             await h.TriggerAsync(ProcessTriggerKind.ReviewApproved, submission: SubmissionKind.Netzanmeldung));
+        Assert.Equal(TriggerResult.Ignored,
+            await h.TriggerAsync(ProcessTriggerKind.ReviewApproved, submission: SubmissionKind.Inbetriebnahme));
+        Assert.Equal(ProcessState.MastrAwaitingReview, h.Process.State);
+
+        await h.TriggerAsync(ProcessTriggerKind.ReviewApproved, submission: SubmissionKind.Mastr);
+        // Die MaStR-Freigabe gibt das E.8 nicht frei: eigene Freigabe je Stufe.
+        Assert.Equal(ProcessState.InbetriebnahmeAwaitingReview, h.Process.State);
+        Assert.Equal(1, h.Registrar.Calls);
+        Assert.Single(h.Adapter.FakeChannel.Sent);
+        Assert.Equal(TriggerResult.Ignored,
+            await h.TriggerAsync(ProcessTriggerKind.ReviewApproved, submission: SubmissionKind.Mastr));
 
         await h.TriggerAsync(ProcessTriggerKind.ReviewApproved, submission: SubmissionKind.Inbetriebnahme);
         Assert.Equal(ProcessState.ZaehlerwechselAwaitingReview, h.Process.State);
@@ -96,10 +130,6 @@ public class ProcessEndToEndTests
         Assert.Equal(ProcessState.ZaehlerwechselRequested, h.Process.State);
 
         await h.TriggerAsync(ProcessTriggerKind.ZaehlerwechselCompleted, date: Zaehlerwechsel);
-        Assert.Equal(ProcessState.MastrAwaitingReview, h.Process.State);
-        Assert.Equal(0, h.Registrar.Calls);
-
-        await h.TriggerAsync(ProcessTriggerKind.ReviewApproved, submission: SubmissionKind.Mastr);
 
         Assert.Equal(ProcessState.Completed, h.Process.State);
         Assert.Equal(3, h.Adapter.FakeChannel.Sent.Count);
@@ -142,6 +172,10 @@ public class ProcessEndToEndTests
         Assert.All(h.Ledger.Records.Values, r => Assert.Equal(SubmissionStatus.DryRun, r.Status));
         Assert.Equal(4, h.Ledger.Records.Count);
         Assert.Empty(h.Tasks.Calls);
+        AssertVisitedInOrder(h.Process, ProcessState.EinspeisezusageReceived, ProcessState.MastrReady, ProcessState.MastrRegistered,
+            ProcessState.InbetriebnahmeSubmitted, ProcessState.ZaehlerwechselRequested, ProcessState.ZaehlerwechselCompleted, ProcessState.Completed);
+        var ledgerOrder = h.Ledger.Records.Values.Select(r => r.Kind).ToList();
+        Assert.True(ledgerOrder.IndexOf(SubmissionKind.Mastr) < ledgerOrder.IndexOf(SubmissionKind.Inbetriebnahme));
     }
 
     [Fact]
@@ -250,16 +284,60 @@ public class ProcessEndToEndTests
         await h.TriggerAsync(ProcessTriggerKind.EinspeisezusageReceived, date: Zusage);
         OnDay(h, Inbetriebnahme);
         await h.TriggerAsync(ProcessTriggerKind.InbetriebnahmeReported, date: Inbetriebnahme);
-        await h.TriggerAsync(ProcessTriggerKind.ZaehlerwechselCompleted, date: Zaehlerwechsel);
 
-        Assert.Equal(ProcessState.ZaehlerwechselCompleted, h.Process.State);
+        // Ohne Login bleibt der Vorgang in MastrReady; das E.8 wartet, nichts geht an den Netzbetreiber.
+        Assert.Equal(ProcessState.MastrReady, h.Process.State);
         Assert.Contains($"mastr-login-missing:{h.Process.Id:N}", h.Tasks.Keys);
+        Assert.Equal([SubmissionKind.Netzanmeldung], h.Adapter.FakeChannel.Sent.Select(p => p.Kind));
+        Assert.DoesNotContain(h.Ledger.Records.Values, r => r.Kind == SubmissionKind.Inbetriebnahme);
 
         h.Credentials.Logins[ProcessHarness.ProjectId] = new("kunde", "geheim");
         await h.TriggerAsync(ProcessTriggerKind.MastrCredentialsProvided);
 
-        Assert.Equal(ProcessState.Completed, h.Process.State);
+        // Login da: MaStR, dann E.8 samt Zählerantrag.
+        Assert.Equal(ProcessState.ZaehlerwechselRequested, h.Process.State);
+        Assert.Equal([SubmissionKind.Netzanmeldung, SubmissionKind.Inbetriebnahme, SubmissionKind.Zaehlerwechsel],
+            h.Adapter.FakeChannel.Sent.Select(p => p.Kind));
         Assert.Empty(h.Credentials.Logins);
+
+        await h.TriggerAsync(ProcessTriggerKind.ZaehlerwechselCompleted, date: Zaehlerwechsel);
+        Assert.Equal(ProcessState.Completed, h.Process.State);
+    }
+
+    [Fact]
+    public async Task Inbetriebnahme_date_in_the_future_waits_in_EinspeisezusageReceived_without_mastr()
+    {
+        var h = new ProcessHarness(SubmissionMode.Live);
+        await h.TriggerAsync(ProcessTriggerKind.Start);
+        await h.TriggerAsync(ProcessTriggerKind.EinspeisezusageReceived, date: Zusage);
+
+        await h.TriggerAsync(ProcessTriggerKind.InbetriebnahmeReported, date: Inbetriebnahme); // Zeit steht vor dem Datum
+
+        Assert.Equal(ProcessState.EinspeisezusageReceived, h.Process.State);
+        Assert.Equal(0, h.Registrar.Calls);
+
+        OnDay(h, Inbetriebnahme);
+        await h.TriggerAsync(ProcessTriggerKind.InbetriebnahmeReported, date: Inbetriebnahme);
+        Assert.Equal(ProcessState.ZaehlerwechselRequested, h.Process.State);
+        Assert.Contains(h.Process.Transitions, t => t.From == ProcessState.EinspeisezusageReceived && t.To == ProcessState.MastrReady);
+    }
+
+    [Fact]
+    public async Task Cancellation_from_MastrReady_cancels_the_process()
+    {
+        var h = new ProcessHarness(SubmissionMode.Live);
+        h.Credentials.Logins.Clear();
+        await h.TriggerAsync(ProcessTriggerKind.Start);
+        await h.TriggerAsync(ProcessTriggerKind.EinspeisezusageReceived, date: Zusage);
+        OnDay(h, Inbetriebnahme);
+        await h.TriggerAsync(ProcessTriggerKind.InbetriebnahmeReported, date: Inbetriebnahme);
+        Assert.Equal(ProcessState.MastrReady, h.Process.State);
+
+        await h.TriggerAsync(ProcessTriggerKind.Cancelled);
+
+        Assert.Equal(ProcessState.Cancelled, h.Process.State);
+        Assert.Equal([SubmissionKind.Netzanmeldung], h.Adapter.FakeChannel.Sent.Select(p => p.Kind));
+        Assert.Equal(0, h.Registrar.Calls);
     }
 
     [Fact]

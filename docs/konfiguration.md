@@ -266,7 +266,7 @@ Täglicher Hangfire-Job `process-watchdog`: Tasks für überfällige Wartezustä
 | `Watchdog__StalledAfter` | `01:00:00` | so lange in einem aktiven Zustand → Vorgang wird neu eingeplant | ✗ wenn ≤ 0 |
 | `Watchdog__MaxWait__<Zustand>` | siehe unten | Frist je Wartezustand, danach HubSpot-Task. Format `d.hh:mm:ss`, z. B. `Watchdog__MaxWait__RueckfrageOpen=5.00:00:00` | ✗ wenn ≤ 0 |
 
-Default-Fristen: `NetzanmeldungSubmitted` 30 d · `RueckfrageOpen` 5 d · `*AwaitingReview` (alle vier Stufen) 2 d · `EinspeisezusageReceived` 180 d · `ZaehlerwechselRequested` 42 d · `ZaehlerwechselCompleted` 7 d · `Blocked` 1 d.
+Default-Fristen: `NetzanmeldungSubmitted` 30 d · `RueckfrageOpen` 5 d · `*AwaitingReview` (alle vier Stufen) 2 d · `EinspeisezusageReceived` 180 d · `MastrReady` 7 d (MaStR-Login fehlt, E.8 wartet) · `ZaehlerwechselRequested` 42 d · `Blocked` 1 d.
 
 ### Logging (`Serilog`)
 

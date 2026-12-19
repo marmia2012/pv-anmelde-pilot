@@ -183,6 +183,15 @@ public class HubSpotStatusPropertiesTests
     }
 
     [Fact]
+    public void New_mastr_ready_state_is_accepted_as_a_value_key()
+    {
+        _rig.Options.StatusProperties[1].Values[nameof(ProcessState.MastrReady)] = "angefordert";
+
+        Assert.Equal("angefordert", _rig.Options.StatusProperties[1].ValueFor(ProcessState.MastrReady));
+        Assert.Empty(Errors());
+    }
+
+    [Fact]
     public async Task Unmapped_state_leaves_the_property_out_and_logs_property_and_state_on_debug()
     {
         var process = new AnmeldeProcess(Deal, TestData.Now);
@@ -265,6 +274,7 @@ public class HubSpotStatusPropertiesTests
     [InlineData("Eingereicht")]
     [InlineData("3")]
     [InlineData("_comment")]
+    [InlineData("InbetriebnahmeReady")] // entfallen: MaStR läuft vor dem E.8
     public void Unknown_state_name_fails_even_for_an_inactive_entry(string key)
     {
         _rig.Options.StatusProperties.Add(new() { PropertyName = "", Values = new() { [key] = "x" } });

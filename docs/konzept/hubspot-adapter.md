@@ -90,7 +90,7 @@ Leerer Property-Name = Feld wird nicht geschrieben. Ist keiner gesetzt, entfäll
 | Stufe | Ereignisse |
 |---|---|
 | `Error` | `blocked` (Blockade nach allen Retries), Zustandswechsel nach `Blocked` |
-| `Info` | `human-action` (Aufgabe angelegt), `submission-resolved` (unklarer Versand geklärt), Zustandswechsel nach: Einreichung vorbereitet (`*Prepared`), Freigabe wartet (`*AwaitingReview`), eingereicht (`NetzanmeldungSubmitted`, `InbetriebnahmeSubmitted`, `ZaehlerwechselRequested`), `RueckfrageOpen`, `EinspeisezusageReceived`, `InbetriebnahmeReady`, `ZaehlerwechselCompleted`, `MastrRegistered`, `Completed`, `Cancelled` |
+| `Info` | `human-action` (Aufgabe angelegt), `submission-resolved` (unklarer Versand geklärt), Zustandswechsel nach: Einreichung vorbereitet (`*Prepared`), Freigabe wartet (`*AwaitingReview`), eingereicht (`NetzanmeldungSubmitted`, `InbetriebnahmeSubmitted`, `ZaehlerwechselRequested`), `RueckfrageOpen`, `EinspeisezusageReceived`, `MastrReady`, `MastrRegistered`, `ZaehlerwechselCompleted`, `Completed`, `Cancelled` |
 | `Verbose` | Zustandswechsel nach `Created` (neue Revision), `DataCardAggregated`, `NetzbetreiberResolved` |
 
 ## Idempotenz

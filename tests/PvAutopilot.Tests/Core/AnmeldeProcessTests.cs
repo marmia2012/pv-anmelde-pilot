@@ -109,9 +109,10 @@ public class AnmeldeProcessTests
     [InlineData(ProcessState.RueckfrageOpen, ProcessState.NetzanmeldungSubmitted, true)]
     [InlineData(ProcessState.RueckfrageOpen, ProcessState.EinspeisezusageReceived, true)]
     [InlineData(ProcessState.RueckfrageOpen, ProcessState.Created, true)]
-    [InlineData(ProcessState.EinspeisezusageReceived, ProcessState.InbetriebnahmeReady, true)]
+    [InlineData(ProcessState.EinspeisezusageReceived, ProcessState.MastrReady, true)]
     [InlineData(ProcessState.ZaehlerwechselRequested, ProcessState.ZaehlerwechselCompleted, true)]
-    [InlineData(ProcessState.MastrRegistered, ProcessState.Completed, true)]
+    [InlineData(ProcessState.ZaehlerwechselCompleted, ProcessState.Completed, true)]
+    [InlineData(ProcessState.MastrRegistered, ProcessState.Completed, false)]
     [InlineData(ProcessState.NetzanmeldungSubmitted, ProcessState.Created, false)]
     [InlineData(ProcessState.EinspeisezusageReceived, ProcessState.InbetriebnahmeSubmitted, false)]
     [InlineData(ProcessState.Blocked, ProcessState.Cancelled, true)]
@@ -119,6 +120,26 @@ public class AnmeldeProcessTests
     public void Waiting_state_transitions(ProcessState from, ProcessState to, bool allowed)
     {
         Assert.Equal(allowed, ProcessTransitions.IsAllowed(from, to));
+    }
+
+    [Fact]
+    public void Mastr_stage_runs_before_the_inbetriebnahme_stage_and_waiting_states_are_not_active()
+    {
+        Assert.Equal(ProcessState.MastrReady, SubmissionStages.Mastr.Ready);
+        Assert.Equal(SubmissionStages.Mastr.Submitted, SubmissionStages.Inbetriebnahme.Ready);
+        Assert.False(ProcessState.MastrReady.IsActive());
+        Assert.True(ProcessState.MastrRegistered.IsActive());
+        Assert.True(ProcessState.ZaehlerwechselCompleted.IsActive());
+        Assert.False(ProcessState.ZaehlerwechselRequested.IsActive());
+        Assert.False(ProcessTransitions.IsAllowed(ProcessState.EinspeisezusageReceived, ProcessState.InbetriebnahmeSubmitted));
+        Assert.False(ProcessTransitions.IsAllowed(ProcessState.ZaehlerwechselRequested, ProcessState.MastrReady));
+    }
+
+    [Fact]
+    public void Cancellation_is_allowed_from_MastrReady()
+    {
+        Assert.True(ProcessTransitions.IsAllowed(ProcessState.MastrReady, ProcessState.Cancelled));
+        Assert.True(ProcessTransitions.IsAllowed(ProcessState.MastrReady, ProcessState.Blocked));
     }
 
     [Fact]

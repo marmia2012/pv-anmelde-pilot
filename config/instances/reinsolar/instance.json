@@ -94,12 +94,12 @@
         "Values": {}
       },
       {
-        "_comment": "Karte MaStR. Vorschlag: ZaehlerwechselCompleted (wartet auf den Login) → angefordert; MastrPrepared, MastrAwaitingReview → angefordert; MastrRegistered, Completed → Registrierung erfolgt. „Zugangsdaten erhalten“ ist Auslöserwert (MastrCredentialsProvided) und wird nie vom Autopiloten geschrieben.",
+        "_comment": "Karte MaStR (läuft seit 19.12. direkt nach der Inbetriebnahme, vor dem E.8). Vorschlag: MastrReady (Inbetriebnahmedatum erreicht, wartet ggf. auf den Login) → angefordert; MastrPrepared, MastrAwaitingReview → angefordert; MastrRegistered und alle späteren Zustände (E.8, Zählerwechsel, Completed) → Registrierung erfolgt. „Zugangsdaten erhalten“ ist Auslöserwert (MastrCredentialsProvided) und wird nie vom Autopiloten geschrieben.",
         "PropertyName": "",
         "Values": {}
       },
       {
-        "_comment": "Karte Zählerwechsel. Vorschlag analog: ZaehlerwechselPrepared, ZaehlerwechselAwaitingReview → offen; ZaehlerwechselRequested → beantragt; ZaehlerwechselCompleted → erfolgt. Ein Datum/Wert, den Michael als Auslöser setzt (ZaehlerwechselCompleted), gehört in eine eigene Property.",
+        "_comment": "Karte Zählerwechsel. Vorschlag analog: ZaehlerwechselPrepared, ZaehlerwechselAwaitingReview → offen; ZaehlerwechselRequested → beantragt; ZaehlerwechselCompleted, Completed → erfolgt (der Zählerwechsel ist der letzte Schritt). Ein Datum/Wert, den Michael als Auslöser setzt (ZaehlerwechselCompleted), gehört in eine eigene Property.",
         "PropertyName": "",
         "Values": {}
       }

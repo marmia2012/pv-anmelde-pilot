@@ -22,19 +22,22 @@ public static class SubmissionStages
         ProcessState.NetzbetreiberResolved, ProcessState.NetzanmeldungPrepared,
         ProcessState.NetzanmeldungAwaitingReview, ProcessState.NetzanmeldungSubmitted);
 
+    /// <summary>MaStR direkt nach der Inbetriebnahme, vor dem E.8 (Beschluss 09.11.).</summary>
+    public static readonly SubmissionStage Mastr = new(SubmissionKind.Mastr,
+        ProcessState.MastrReady, ProcessState.MastrPrepared,
+        ProcessState.MastrAwaitingReview, ProcessState.MastrRegistered);
+
+    /// <summary>E.8 bzw. Fertigmeldung erst nach der MaStR-Registrierung.</summary>
     public static readonly SubmissionStage Inbetriebnahme = new(SubmissionKind.Inbetriebnahme,
-        ProcessState.InbetriebnahmeReady, ProcessState.InbetriebnahmePrepared,
+        ProcessState.MastrRegistered, ProcessState.InbetriebnahmePrepared,
         ProcessState.InbetriebnahmeAwaitingReview, ProcessState.InbetriebnahmeSubmitted);
 
     public static readonly SubmissionStage Zaehlerwechsel = new(SubmissionKind.Zaehlerwechsel,
         ProcessState.InbetriebnahmeSubmitted, ProcessState.ZaehlerwechselPrepared,
         ProcessState.ZaehlerwechselAwaitingReview, ProcessState.ZaehlerwechselRequested);
 
-    public static readonly SubmissionStage Mastr = new(SubmissionKind.Mastr,
-        ProcessState.ZaehlerwechselCompleted, ProcessState.MastrPrepared,
-        ProcessState.MastrAwaitingReview, ProcessState.MastrRegistered);
-
-    public static readonly IReadOnlyList<SubmissionStage> All = [Netzanmeldung, Inbetriebnahme, Zaehlerwechsel, Mastr];
+    /// <summary>In Ablaufreihenfolge. Der Code wertet die Reihenfolge nicht aus.</summary>
+    public static readonly IReadOnlyList<SubmissionStage> All = [Netzanmeldung, Mastr, Inbetriebnahme, Zaehlerwechsel];
 
     public static SubmissionStage For(SubmissionKind kind) => All.Single(s => s.Kind == kind);
 
